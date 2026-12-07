@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <title>Dryer</title>
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4e55"/><stop offset=".55" stop-color="#2c2f34"/><stop offset="1" stop-color="#1e2024"/></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3e44"/><stop offset="1" stop-color="#2a2d32"/></linearGradient>
+    <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9dde2"/><stop offset=".45" stop-color="#7c838b"/><stop offset=".7" stop-color="#4a5058"/><stop offset="1" stop-color="#a9b0b8"/></linearGradient>
+    <radialGradient id="glass" cx=".38" cy=".35" r=".8"><stop offset="0" stop-color="#3a4654"/><stop offset=".6" stop-color="#141a21"/><stop offset="1" stop-color="#07090c"/></radialGradient>
+    <radialGradient id="knob" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#f2f4f6"/><stop offset=".5" stop-color="#9aa1a9"/><stop offset="1" stop-color="#565c63"/></radialGradient>
+    <clipPath id="window"><circle cx="100" cy="142" r="47"/></clipPath>
+  </defs>
+  <g transform="translate(20 0)">
+    <ellipse cx="100" cy="233" rx="86" ry="4" fill="#000" opacity=".25"/>
+    <rect x="10" y="8" width="180" height="222" rx="14" fill="url(#body)" stroke="#5a5f66" stroke-width="1.2"/>
+    <path d="M10 22a14 14 0 0 1 14-14h152a14 14 0 0 1 14 14v34H10z" fill="url(#panel)"/>
+    <line x1="10" y1="56" x2="190" y2="56" stroke="#17191c" stroke-width="1.5"/>
+    <rect x="22" y="22" width="34" height="22" rx="3" fill="#1b1d20" stroke="#4a4e54"/><path d="M28 33h22M28 38h14" stroke="#3a3d42" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="104" cy="33" r="15" fill="#1b1d20"/>
+    <circle cx="104" cy="33" r="12" fill="url(#knob)"/>
+    <line x1="104" y1="33" x2="104" y2="24" stroke="#2a2d32" stroke-width="2" stroke-linecap="round"/>
+    <rect x="145" y="24" width="34" height="18" rx="3" fill="#07090c" stroke="#4a4e54"/>
+    <rect x="151" y="31" width="22" height="4" rx="2" fill="#FFB74D" opacity=".9"/>
+    <circle cx="100" cy="142" r="64" fill="#15171a"/>
+    <circle cx="100" cy="142" r="60" fill="url(#chrome)"/>
+    <circle cx="100" cy="142" r="51" fill="#1a1c20"/>
+    <circle cx="100" cy="142" r="47" fill="url(#glass)"/>
+    <g clip-path="url(#window)"><g class="load"><g transform="translate(86 167) rotate(-25)"><path d="M-8-11h16l2.2 22h-7.4L0-1.5-2.8 11h-7.4z" fill="#3f6aa6"/><path d="M-8-8.2h16M0-8.2v6.7" stroke="#2d4f80" stroke-width="1.2" fill="none"/><path d="M-6.5 9.6h4.6M2 9.6h4.6" stroke="#8fb0dd" stroke-width=".8" stroke-dasharray="1 1"/></g><g transform="translate(111 163) rotate(14)"><path d="M-7-11h4q3 3.5 6 0h4l6 6-3.4 3.6-2.6-2.4V11H-7V-3.8l-2.6 2.4L-13-5z" fill="#e8735f"/><path d="M-3-11q3 3.5 6 0" fill="none" stroke="#b84d3c" stroke-width="1.6"/><path d="M-7 9h14" stroke="#b84d3c" stroke-width="1" opacity=".5"/></g><g transform="translate(101 177) rotate(4)"><rect x="-12" y="-7" width="24" height="14" rx="2.2" fill="#f1c453"/><path d="M-12 2.6h24M-12 4.8h24" stroke="#d99a2b" stroke-width="1.1"/><path d="M-10-7v14" stroke="#fff" stroke-opacity=".25" stroke-width="2"/></g><g transform="translate(124 172) rotate(35)"><path d="M-4.5-10h7.5v11.5l6.3 3.3q2.6 1.9.6 5.4-1.6 2.1-4.5.9L-2.6 8.4Q-5.8 6.9-4.5 2.6z" fill="#eef1f3"/><path d="M-4.5-7.4h7.5" stroke="#9fb3c1" stroke-width="2.2"/></g><g transform="translate(80 178) rotate(-40)"><path d="M-7-11h4q3 3.5 6 0h4l6 6-3.4 3.6-2.6-2.4V11H-7V-3.8l-2.6 2.4L-13-5z" fill="#5fb37a"/><path d="M-3-11q3 3.5 6 0" fill="none" stroke="#3f8a58" stroke-width="1.6"/><path d="M-7 9h14" stroke="#3f8a58" stroke-width="1" opacity=".5"/></g></g></g><path transform="translate(80 120) scale(1)" d="M0-6Q.8-.8 6 0Q.8.8 0 6Q-.8.8-6 0Q-.8-.8 0-6z" fill="#fff" opacity=".9"/><path transform="translate(118 128) scale(0.75)" d="M0-6Q.8-.8 6 0Q.8.8 0 6Q-.8.8-6 0Q-.8-.8 0-6z" fill="#fff" opacity=".9"/><circle cx="100" cy="142" r="36" fill="none" stroke="#3b3f45" stroke-width="1" stroke-dasharray="1.5 4"/>
+    <path d="M70 118 A40 40 0 0 1 104 100" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
+    <rect x="156" y="126" width="6" height="32" rx="3" fill="#6b7179"/>
+    <rect x="22" y="226" width="22" height="6" rx="2" fill="#16181b"/><rect x="156" y="226" width="22" height="6" rx="2" fill="#16181b"/>
+  </g>
+</svg>

@@ -1,0 +1,131 @@
+# Laundry Live Activity and "finished" alert for the Home Assistant iOS app (docs/card.md).
+# Paste into automations.yaml, or into a package. Set image: and url: below. Assumes appliances named Washer and Dryer.
+- id: laundry_live_activity
+  alias: Laundry Live Activity
+  description: >-
+    While the washer or dryer runs, keep a Live Activity on every phone and iPad signed in to the Home Assistant app (status, progress bar, on-device countdown to the
+    finish; tapping it opens the laundry view). Pushes on status changes, when the finish time moves by 2+ minutes,
+    and every 5 minutes for the progress bar, all silent but the passive one that starts it. When the cycle ends the activity is cleared and those devices get the
+    one notification that sounds and buzzes: a time-sensitive finished alert with a drawing of the machine (www/laundry).
+  triggers:
+  - trigger: state
+    entity_id: [sensor.washer_status, sensor.dryer_status]
+    id: status
+  - trigger: state
+    entity_id: [sensor.washer_finishes_at, sensor.dryer_finishes_at]
+    id: finish
+  - trigger: time_pattern
+    minutes: /5
+    id: tick
+  conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger.id == 'finish' %}
+        {# only a finish time that moved: its first value comes with the status change, which starts the activity #}
+        {% set a = as_timestamp(trigger.from_state.state, 0) if trigger.from_state else 0 %}
+        {% set b = as_timestamp(trigger.to_state.state, 0) %}
+        {{ a > 0 and b > 0 and (b - a) | abs >= 120 }}
+      {% elif trigger.id == 'status' %}
+        {{ trigger.from_state is not none and trigger.from_state.state != trigger.to_state.state }}
+      {% else %}
+        {{ is_state('binary_sensor.washer_running', 'on') or is_state('binary_sensor.dryer_running', 'on') }}
+      {% endif %}
+  actions:
+  - variables:
+      running: [detecting, filling, detergent, pre_wash, washing, rinsing, rinse_hold, spinning, drying, paused, door_open_pause, cooling]   # lg_laundry protocol.RUNNING
+      # Every device signed in to the Home Assistant app (its notify action is mobile_app_<device name>); people who
+      # don't want the Live Activity turn it off in iOS Settings → Home Assistant → Live Activities.
+      targets: "{{ integration_entities('mobile_app') | map('device_id') | reject('none') | unique | map('device_attr', 'name') | reject('none') | map('slugify') | map('regex_replace', '^', 'notify.mobile_app_') | list }}"
+      machines: >-
+        {% if trigger.id == 'tick' %}
+          {% set ns = namespace(on=[]) %}
+          {% for m in ['washer', 'dryer'] if is_state('binary_sensor.' ~ m ~ '_running', 'on') %}{% set ns.on = ns.on + [m] %}{% endfor %}
+          {{ ns.on }}
+        {% else %}
+          {{ [trigger.entity_id.split('.')[1].split('_')[0]] }}
+        {% endif %}
+  - repeat:
+      for_each: '{{ machines }}'
+      sequence:
+      # The appliance's sensors update one after another from the same report; let them all land before reading.
+      - delay: 2
+      - if: "{{ trigger.id == 'status' and states(trigger.entity_id) != trigger.to_state.state }}"
+        then:
+        - stop: A newer status change took over; its own run pushes.
+      - variables:
+          m: '{{ repeat.item }}'
+          name: '{{ m | title }}'
+          tag: 'laundry-{{ m }}'
+          status: '{{ states(''sensor.'' ~ m ~ ''_status'') }}'
+          was_running: '{{ trigger.id == ''status'' and trigger.from_state.state in running }}'
+          starting: '{{ trigger.id == ''status'' and trigger.from_state.state not in running }}'
+          icon: "{{ 'mdi:washing-machine' if m == 'washer' else 'mdi:tumble-dryer' }}"
+          color: "{{ '#4FC3F7' if m == 'washer' else '#FFB74D' }}"
+          # A full URL: the phone fetches it itself, and a relative path fails away from home. Use your external URL.
+          image: "https://YOUR-HOME-ASSISTANT.example.com/local/laundry/{{ m }}.png"
+      - choose:
+        - conditions: '{{ status in running }}'
+          sequence:
+          - variables:
+              remaining: '{{ states(''sensor.'' ~ m ~ ''_time_remaining'') | int(0) }}'
+              seconds_left: '{{ remaining * 60 }}'   # not finishes_at: it stands still through a pause
+              payload:
+                tag: '{{ tag }}'
+                live_update: true
+                progress: '{{ states(''sensor.'' ~ m ~ ''_progress'') | int(0) }}'
+                progress_max: 100
+                chronometer: '{{ status != ''paused'' }}'   # paused: the countdown stops on the phone too
+                when: '{{ seconds_left }}'
+                when_relative: true
+                critical_text: "{{ 'Paused' if status == 'paused' else remaining ~ 'm' }}"
+                notification_icon: '{{ icon }}'
+                notification_icon_color: '#FFFFFF'
+                progress_bar_color: '{{ color }}'
+                background_color: '#1E2024'
+                text_color: '#FFFFFF'
+                url: /lovelace/laundry   # your laundry view
+                # Only the push that starts the activity goes as a notification (iOS needs one to start it), and a
+                # passive one: no sound, no vibration, screen stays dark. Every update after it is silent; the
+                # phone buzzes once, when the cycle is done (below).
+                silent: '{{ not starting }}'
+                push:
+                  interruption-level: passive
+          - repeat:
+              for_each: '{{ targets }}'
+              sequence:
+              - action: '{{ repeat.item }}'
+                continue_on_error: true
+                data:
+                  title: '{{ name }}'
+                  message: '{{ state_translated(''sensor.'' ~ m ~ ''_status'') }} · {{ remaining }} min left'
+                  data: '{{ payload }}'
+        - conditions: '{{ was_running }}'
+          sequence:
+          - repeat:
+              for_each: '{{ targets }}'
+              sequence:
+              - action: '{{ repeat.item }}'
+                continue_on_error: true
+                data:
+                  message: clear_notification
+                  data:
+                    tag: '{{ tag }}'
+          - if: '{{ status == ''done'' }}'
+            then:
+            - repeat:
+                for_each: '{{ targets }}'
+                sequence:
+                - action: '{{ repeat.item }}'
+                  continue_on_error: true
+                  data:
+                    title: '{{ name }} finished'
+                    message: "{{ 'Time to move the load to the dryer.' if m == 'washer' else 'The load is dry.' }}"
+                    data:
+                      tag: '{{ tag }}-done'
+                      image: '{{ image }}'
+                      url: /lovelace/laundry   # your laundry view
+                      push:
+                        interruption-level: time-sensitive
+                        sound: default
+  mode: queued
+  max: 5

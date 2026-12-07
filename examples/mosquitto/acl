@@ -1,0 +1,14 @@
+# Add to Mosquitto's acl_file (docs/server-setup.md, step 6).
+
+# Home Assistant's MQTT user ("#" doesn't match topics starting with "$", hence the $aws line).
+user homeassistant
+topic read clip/provisioning/devices/#
+topic read $aws/rules/#
+topic write lime/devices/#
+
+# LG appliances on the anonymous TLS listener. %c is the client id, which for an appliance is its uuid: each may
+# register, report and read its own commands, nothing else.
+pattern write clip/provisioning/devices/%c
+pattern write $aws/rules/clip_provisioning_rule/clip/provisioning/devices/%c
+pattern write $aws/rules/clip_http_action_rule/clip/devices/%c/message
+pattern read lime/devices/%c

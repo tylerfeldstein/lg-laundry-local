@@ -1,0 +1,14 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+# Never commit keys, certificates, recordings with message payloads, or the setup tool's local files.
+*.key
+*.pem
+*.crt
+*.csr
+*.srl
+lg-ca/
+setup-tool/pki/
+setup-tool/captures/
+setup-tool/node_modules/

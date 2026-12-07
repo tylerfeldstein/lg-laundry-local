@@ -1,0 +1,18 @@
+# lg_laundry in configuration.yaml (docs/install.md). The uuids come from the setup tool.
+lg_laundry:
+  api_server: https://common.lgthinq.com
+  mqtt_server: ssl://lg-mqtt.home.arpa:8883
+  ca_dir: /config/lg_laundry_ca
+  appliances:
+    - id: 01234567-89ab-cdef-0123-456789abcdef
+      name: Washer
+      type: washer
+      model: WM8900HBA
+    - id: fedcba98-7654-3210-fedc-ba9876543210
+      name: Dryer
+      type: dryer
+
+# Optional: details of what the appliances send and what lg_laundry answers.
+logger:
+  logs:
+    custom_components.lg_laundry: debug

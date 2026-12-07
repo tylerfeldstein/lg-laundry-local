@@ -1,0 +1,15 @@
+# A Laundry Room view with both machines (docs/card.md). In a UI dashboard: Edit → ⋮ → Raw configuration editor,
+# and add this under views:. The card's resource (/local/laundry/laundry-machine-card.js) must be added first.
+title: Laundry
+path: laundry
+icon: mdi:washing-machine
+type: sections
+sections:
+  - type: grid
+    cards:
+      - type: custom:laundry-machine-card
+        kind: washer
+  - type: grid
+    cards:
+      - type: custom:laundry-machine-card
+        kind: dryer

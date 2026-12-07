@@ -1,0 +1,266 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "LG Laundry (local)",
+        "description": "LG Laundry is configured in configuration.yaml (lg_laundry:)."
+      }
+    },
+    "abort": {
+      "yaml_only": "LG Laundry is configured in configuration.yaml (lg_laundry:); see the documentation.",
+      "already_configured": "Already configured from configuration.yaml."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "off": "Off",
+          "idle": "Idle",
+          "detecting": "Sensing load",
+          "filling": "Filling",
+          "detergent": "Dispensing detergent",
+          "delayed": "Delay Wash",
+          "pre_wash": "Pre-wash",
+          "washing": "Washing",
+          "rinsing": "Rinsing",
+          "rinse_hold": "Rinse hold",
+          "spinning": "Spinning",
+          "drying": "Drying",
+          "paused": "Paused",
+          "cooling": "Cooling",
+          "done": "Done",
+          "refreshing": "FreshCare",
+          "wrinkle_care": "Wrinkle Care",
+          "error": "Error",
+          "diagnosis": "Smart Diagnosis",
+          "door_open_pause": "Paused, door open",
+          "confirm_start": "Press Start"
+        }
+      },
+      "remaining": {
+        "name": "Time remaining"
+      },
+      "cycle_time": {
+        "name": "Cycle time"
+      },
+      "finishes_at": {
+        "name": "Finishes at"
+      },
+      "progress": {
+        "name": "Progress"
+      },
+      "course": {
+        "name": "Course",
+        "state": {
+          "heavy_duty": "Heavy Duty",
+          "towels": "Towels",
+          "normal": "Normal",
+          "perm_press": "Perm Press",
+          "delicates": "Delicates",
+          "ultra_delicate": "Ultra Delicate",
+          "bedding": "Bedding",
+          "antibacterial": "Antibacterial",
+          "small_load": "Small Load",
+          "jeans": "Jeans",
+          "sportswear": "Sportswear",
+          "kidswear": "Kidswear",
+          "low_temp": "Low Temp",
+          "jumbo": "Jumbo",
+          "speed_dry": "Speed Dry",
+          "air_dry": "Air Dry",
+          "time_dry": "Time Dry",
+          "rack_dry": "Rack Dry",
+          "steam_fresh": "Steam Fresh",
+          "steam_sanitary": "Steam Sanitary",
+          "super_dry": "Super Dry",
+          "none": "None",
+          "allergiene": "Allergiene",
+          "bright_whites": "Bright Whites",
+          "sanitary": "Sanitary",
+          "speed_wash": "Speed Wash",
+          "spin_only": "Spin Only",
+          "tub_clean": "Tub Clean",
+          "downloaded": "Downloaded"
+        }
+      },
+      "dry_level": {
+        "name": "Dry level",
+        "state": {
+          "none": "None",
+          "damp": "Damp",
+          "less": "Less",
+          "normal": "Normal",
+          "more": "More",
+          "very": "Very"
+        }
+      },
+      "temperature_setting": {
+        "name": "Temperature",
+        "state": {
+          "none": "None",
+          "ultra_low": "Ultra Low",
+          "low": "Low",
+          "medium": "Medium",
+          "mid_high": "Mid High",
+          "high": "High"
+        }
+      },
+      "time_dry": {
+        "name": "Time Dry"
+      },
+      "more_less_time": {
+        "name": "More/Less Time"
+      },
+      "downloaded_course": {
+        "name": "Downloaded course",
+        "state": {
+          "none": "None",
+          "sweat_stains": "Sweat Stains",
+          "swimwear": "Swimwear",
+          "baby_clothes": "Baby Clothes",
+          "small_load": "Small Load",
+          "overnight": "Overnight",
+          "single_garments": "Single Garments",
+          "rainy_day": "Rainy Day",
+          "gym_clothes": "Gym Clothes",
+          "color_care": "Color Care",
+          "denim": "Denim",
+          "full_load": "Full Load",
+          "beachwear": "Beachwear",
+          "new_clothes": "New Clothes",
+          "half_load": "Half Load",
+          "econo_wash": "EconoWash",
+          "delicate_dresses": "Delicate Dresses",
+          "hand_wash_wool": "Hand Wash/Wool",
+          "super_dry": "Super Dry",
+          "kids_clothes": "Kids' Clothes",
+          "ultra_delicate": "Ultra Delicate",
+          "blankets": "Blankets",
+          "blanket_refresh": "Blanket Refresh",
+          "socks": "Socks",
+          "bedding_curtains": "Bedding / Curtains",
+          "wrinkle_prevention": "Wrinkle Prevention",
+          "static_reduce": "Static Reduce",
+          "rack_dry": "Rack Dry"
+        }
+      },
+      "wash_temperature": {
+        "name": "Temperature",
+        "state": {
+          "none": "None",
+          "tap_cold": "Tap Cold",
+          "cold": "Cold",
+          "eco_warm": "Eco Warm",
+          "warm": "Warm",
+          "warm_rinse": "Warm Rinse",
+          "hot": "Hot",
+          "extra_hot": "Extra Hot"
+        }
+      },
+      "spin": {
+        "name": "Spin",
+        "state": {
+          "none": "None",
+          "no_spin": "No Spin",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
+          "extra_high": "Extra High"
+        }
+      },
+      "soil": {
+        "name": "Soil level",
+        "state": {
+          "not_selected": "Not selected",
+          "light": "Light",
+          "light_normal": "Light-Normal",
+          "normal": "Normal",
+          "normal_heavy": "Normal-Heavy",
+          "heavy": "Heavy"
+        }
+      },
+      "extra_rinse": {
+        "name": "Extra rinse"
+      },
+      "rinses_left": {
+        "name": "Rinses left"
+      },
+      "delay_wash": {
+        "name": "Delay Wash"
+      },
+      "energy": {
+        "name": "Cycle energy"
+      },
+      "tub_clean_count": {
+        "name": "Washes since Tub Clean"
+      }
+    },
+    "binary_sensor": {
+      "running": {
+        "name": "Running"
+      },
+      "wrinkle_care": {
+        "name": "Wrinkle Care"
+      },
+      "damp_dry_signal": {
+        "name": "Damp Dry Signal"
+      },
+      "energy_saver": {
+        "name": "Energy Saver"
+      },
+      "turbo_steam": {
+        "name": "Turbo Steam"
+      },
+      "error": {
+        "name": "Error"
+      },
+      "turbo_wash": {
+        "name": "TurboWash"
+      },
+      "steam": {
+        "name": "Steam"
+      },
+      "pre_wash": {
+        "name": "Pre-wash"
+      },
+      "cold_wash": {
+        "name": "Cold Wash"
+      },
+      "fresh_care": {
+        "name": "FreshCare"
+      },
+      "rinse_spin": {
+        "name": "Rinse+Spin"
+      },
+      "signal": {
+        "name": "Signal"
+      },
+      "remote_start": {
+        "name": "Remote Start"
+      },
+      "child_lock": {
+        "name": "Child lock"
+      },
+      "add_item": {
+        "name": "Add Item"
+      },
+      "ai_dd": {
+        "name": "AI DD"
+      },
+      "reduce_static": {
+        "name": "Reduce Static"
+      },
+      "drum_light": {
+        "name": "Drum light"
+      },
+      "ai": {
+        "name": "AI"
+      },
+      "drum_turning": {
+        "name": "Drum turning"
+      }
+    }
+  }
+}

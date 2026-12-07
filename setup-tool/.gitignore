@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+# pnpm-lock.yaml is the lockfile; `bun install` would write its own.
+bun.lock
+bun.lockb
+# Local only, never committed: the setup key pair and run transcripts (appliance uuids, MACs).
+pki/
+captures/
+*.key
+*.pem
+*.crt
+*.pcap
+.env
+.env.*
+.DS_Store

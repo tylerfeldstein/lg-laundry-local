@@ -1,0 +1,25 @@
+{
+  "name": "lg-thinq-setup",
+  "private": true,
+  "type": "module",
+  "description": "Wi-Fi setup tool for LG ThinQ2 appliances: joins them to the home Wi-Fi and to a local stand-in for LG's cloud (Home Assistant lg_laundry)",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "setup": "bun src/setup.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "@biomejs/biome"
+    ]
+  }
+}
