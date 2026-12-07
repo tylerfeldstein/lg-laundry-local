@@ -30,7 +30,9 @@ code".
   `completeProvisioning` on `lime/devices/<uuid>`. After a *first* registration it stays connected but silent, with
   its Wi-Fi light blinking, until it reconnects. So `lg_laundry` connects to the broker once with the appliance's
   client id, which ends the appliance's session, and the appliance comes back with `deploy`. It does this for every
-  appliance at each start.
+  appliance at each start, and again (up to 5 times, 2 minutes apart) for one that doesn't register. A washer that is
+  off sends only short `20 0A 00 18` reports, not its status record, so one that sends no record within a minute of
+  registering is reported `off`.
 - After `deploy` the washer asks for the time (`req_timesync`) every 10 s until answered. `lg_laundry` answers with
   UTC, as LG's cloud does.
 

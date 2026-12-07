@@ -40,10 +40,17 @@ The card reads `lg_laundry`'s entities by prefix and leaves out the ones that do
 
 [examples/laundry-live-activity.yaml](../examples/laundry-live-activity.yaml) is an automation for the Home Assistant
 iOS app (Home Assistant 2026.7+, iOS 17.2+). While a machine runs, every phone and iPad signed in to the app shows a
-Live Activity with the status, a progress bar and a countdown.
+Live Activity with the cycle's steps as a tracker (`● Wash  ›  ◉ Rinse  ›  ○ Spin`, or `◉ Dry  ›  ○ Cool`), a progress
+bar and a countdown that the phone runs itself.
 
-Only the push that starts it is a notification, and a passive one. Updates are silent. When the cycle ends, the Live
-Activity is cleared and each device gets one time-sensitive "finished" alert, which shows the machine's drawing.
+It is pushed only at a checkpoint: a new step, a pause or a resume. The push that starts it is passive, and updates are
+silent. A status change to or from `unavailable` (Home Assistant restarting) pushes nothing. When the cycle ends, the
+Live Activity is cleared and each device gets one time-sensitive "finished" alert, which sounds and shows the
+machine's drawing.
+
+The Live Activity draws only one plain bar, so the checkpoints are text. Home Assistant keeps each activity's update
+token in memory only: after a restart mid-cycle, the next checkpoint starts the activity again, and that start can
+sound.
 
 Before you use it:
 
