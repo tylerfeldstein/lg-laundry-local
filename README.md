@@ -1,5 +1,9 @@
 # LG Laundry (local) for Home Assistant
 
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a-coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/tylerfeldstein)
+[![Donate with Bitcoin](https://img.shields.io/badge/Donate-Bitcoin-f7931a?logo=bitcoin&logoColor=white)](https://donate.tylerfeldstein.us)
+[![Hire me](https://img.shields.io/badge/hire-me-0a7ea4)](https://tylerfeldstein.us)
+
 Your LG ThinQ washer and dryer report to Home Assistant over your own network, with no LG cloud and no LG account.
 Status, time left, the course and every setting the panel shows become Home Assistant entities, updated as they
 change. An animated card draws what each machine is doing.
@@ -66,6 +70,27 @@ You need:
 | `examples/` | `configuration.yaml`, a dashboard view, the Live Activity automation, nginx and Mosquitto snippets |
 | `tools/` | `record.py` (record an appliance's frames from MQTT) and `show.py` (decode a recording, byte by byte) |
 | `tests/` | Decoder tests against recorded cycles (`pip install pytest && pytest`) |
+
+## Donate
+
+It's free, and it stays that way. My bank account is open source too: anyone can look, and there's not much to see. If this keeps your laundry out of LG's cloud, buy me a coffee, or toss a few sats my way. It keeps me fed, and it keeps me tinkering until someone hires me.
+
+Better yet, hire me. My washer has steady work; I'd like some too. I taught my washer and dryer to talk to Home Assistant without LG's cloud for fun, so imagine what I'd do for a salary: [tylerfeldstein.us](https://tylerfeldstein.us).
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="https://buymeacoffee.com/tylerfeldstein"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="50"></a><br>
+      <b>By card</b><br>
+      <sub>No account needed</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="https://donate.tylerfeldstein.us"><img src=".github/donate-bitcoin.svg" alt="Donate Bitcoin" height="50"></a><br>
+      <b>With Bitcoin</b><br>
+      <sub>Anonymous. Any wallet or exchange, Coinbase included</sub>
+    </td>
+  </tr>
+</table>
 
 ## Credits and license
 
