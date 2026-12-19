@@ -1,7 +1,7 @@
 # LG Laundry (local) for Home Assistant
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a-coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/tylerfeldstein)
-[![Donate with Bitcoin](https://img.shields.io/badge/Donate-Bitcoin-f7931a?logo=bitcoin&logoColor=white)](https://donate.tylerfeldstein.us)
+[![Donate with Bitcoin](https://img.shields.io/badge/Donate-Bitcoin-f7931a?logo=bitcoin&logoColor=white)](https://tylerfeldstein.us/?tip=1)
 [![Hire me](https://img.shields.io/badge/hire-me-0a7ea4)](https://tylerfeldstein.us)
 
 Your LG ThinQ washer and dryer report to Home Assistant over your own network, with no LG cloud and no LG account.
@@ -85,7 +85,7 @@ Better yet, hire me. My washer has steady work; I'd like some too. I taught my w
       <sub>No account needed</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <a href="https://donate.tylerfeldstein.us"><img src=".github/donate-bitcoin.svg" alt="Donate Bitcoin" height="50"></a><br>
+      <a href="https://tylerfeldstein.us/?tip=1"><img src=".github/donate-bitcoin.svg" alt="Donate Bitcoin" height="50"></a><br>
       <b>With Bitcoin</b><br>
       <sub>Anonymous. Any wallet or exchange, Coinbase included</sub>
     </td>
