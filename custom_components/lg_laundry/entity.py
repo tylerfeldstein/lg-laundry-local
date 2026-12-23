@@ -7,9 +7,9 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
+from .appliances import Status
 from .const import DOMAIN, signal
 from .hub import Appliance
-from .protocol import Status
 
 
 class LaundryEntity(Entity):

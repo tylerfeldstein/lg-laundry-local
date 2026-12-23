@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
 import pytest
 
-from lg_laundry import certs
+from lg_laundry.server import certs
 
 NAMES = [*certs.SETUP_HOSTS, "lg-mqtt.home.arpa"]
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)

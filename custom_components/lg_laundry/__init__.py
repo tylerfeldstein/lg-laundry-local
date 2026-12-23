@@ -2,11 +2,11 @@
 
 The appliances' Wi-Fi modules talk ThinQ2: at setup they ask https://common.lgthinq.com/route for their servers, get
 a client certificate signed, then connect over MQTTS and stream status. Here:
-- common.lgthinq.com resolves in the house (local DNS override) to this machine, where server.py answers both, with
-  certificates it makes itself (certs.py).
+- common.lgthinq.com resolves in the house (local DNS override) to this machine, where server/ answers both, with
+  certificates it makes itself.
 - hub.py answers the appliances' registration and reads their status; each appliance is a device with sensors.
 - With `mqtt_server` set, the appliances use your own MQTT broker instead, reached through Home Assistant's MQTT
-  integration, and your own reverse proxy passes the HTTPS requests to views.py (docs/server-setup.md).
+  integration, and your own reverse proxy passes the HTTPS requests to server/views.py (docs/server-setup.md).
 
 Configured in configuration.yaml (`lg_laundry:`), imported into one config entry at each start. See docs/install.md.
 """
@@ -28,8 +28,9 @@ from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from . import protocol
-from .certs import COMMON_HOST, SETUP_HOSTS, CAError, open_authority
+from .appliances import protocol
+from .server.certs import COMMON_HOST, SETUP_HOSTS, CAError, open_authority
+from .card import async_register_card
 from .const import (
     CONF_API_SERVER,
     CONF_APPLIANCES,
@@ -44,9 +45,9 @@ from .const import (
     DOMAIN,
 )
 from .hub import Appliance, Hub
-from .server import Enrollment
+from .server.https import Enrollment
 from .transport import Broker, BuiltIn
-from .views import register_views
+from .server.views import register_views
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -125,6 +126,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     if DOMAIN not in config:
         return True
     conf = config[DOMAIN]
+    await async_register_card(hass)
     mqtt_server = conf.get(CONF_MQTT_SERVER) or (
         f"ssl://{conf.get(CONF_MQTT_HOST, COMMON_HOST)}:{conf.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT)}"
     )

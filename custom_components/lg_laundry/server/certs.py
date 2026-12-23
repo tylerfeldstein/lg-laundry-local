@@ -1,5 +1,4 @@
-"""The private CA the appliances trust, and the server certificate they see. No Home Assistant imports, so the tests can
-load this file by itself.
+"""The private CA the appliances trust, and the server certificate they see.
 
 The folder (`ca_dir`) holds tls.crt and tls.key, the CA, and server.crt and server.key, the certificate for
 common.lgthinq.com and the MQTT server's name. What is missing is made, so nobody has to use openssl. An existing CA is
@@ -13,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 import ipaddress
 import os
 from pathlib import Path
+import ssl
+import tempfile
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -61,6 +62,18 @@ class Authority:
             .sign(self.key, hashes.SHA256())
         )
         return cert.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def tls_context(authority: Authority) -> ssl.SSLContext:
+    """TLS as these Wi-Fi modules speak it: 1.2, with older cipher suites some of them still prefer."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.set_ciphers("DEFAULT:ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:AES256-SHA:AES128-SHA:@SECLEVEL=1")
+    with tempfile.NamedTemporaryFile() as pem:  # load_cert_chain takes files only; this one is readable by us alone
+        pem.write(authority.server_cert + authority.server_key)
+        pem.flush()
+        context.load_cert_chain(pem.name)
+    return context
 
 
 def open_authority(folder: Path, names: list[str]) -> Authority:

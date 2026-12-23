@@ -1,6 +1,6 @@
 // SoftAP setup client: puts a ThinQ2 appliance in Wi-Fi setup mode on the home Wi-Fi. The appliance then asks
 // https://common.lgthinq.com/route and enrolls with Home Assistant's lg_laundry.
-// README.md has the steps; ../docs/protocol.md the protocol findings.
+// README.md has the steps; ../docs/developers/protocol.md the protocol findings.
 import { randomBytes } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'

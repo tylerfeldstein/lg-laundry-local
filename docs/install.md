@@ -147,7 +147,7 @@ Every appliance has these:
 - Drum turning, Drum light and AI, as diagnostics
 
 The enum sensors keep the raw byte in their `code` attribute. A code not seen yet makes the sensor `unknown` and logs a
-warning with the byte. Please report those (see [protocol.md](protocol.md), "Mapping a new model or code").
+warning with the byte. Please report those (see [protocol notes](developers/protocol.md), "Mapping a new model or code").
 
 24-inch dryers (the `RC90...` models) have status, times and progress only; their settings stay unknown.
 
@@ -184,6 +184,6 @@ A setup that works logs, within a minute: `asked for its servers`, `asked for th
 | Asked for its servers, but never connects to MQTT | The MQTT port, from the appliance's network. If the setup tool said that the appliance keeps its earlier registration, delete it in the LG ThinQ app and set it up again |
 | `doesn't finish its registration` | The module wants something this version doesn't know. Open an issue |
 | `sends its status in a layout this version can't read` | Your model needs its own decoder. Open an issue with the diagnostics file (Settings > Devices & services > LG Laundry > Download diagnostics); it holds the frames, and no uuid, name or address |
-| A sensor is `unknown` with a warning about a code | A setting or state that isn't mapped yet; see [protocol.md](protocol.md#mapping-a-new-model-or-code) |
+| A sensor is `unknown` with a warning about a code | A setting or state that isn't mapped yet; see [protocol notes](developers/protocol.md#mapping-a-new-model-or-code) |
 | `Can't open port` | Something else uses the port. For 443, see [server-setup.md](server-setup.md#port-443-is-taken); for MQTT, set `mqtt_port` |
 | `The CA in ... Using a corrected copy` | Nothing to do: a CA made with this guide's old command had a fault, and what the appliances get is now right. Set up again only an appliance that never finished |

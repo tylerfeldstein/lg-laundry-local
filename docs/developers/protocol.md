@@ -158,12 +158,12 @@ read. From rethink (`cloud/devices/RC90U2_WW.ts`), tested with its captures.
 
 1. Get the frames while `lg_laundry` runs. **Settings > Devices & services > LG Laundry > Download diagnostics** has the
    latest 200 different ones per appliance, with the time of each. With debug logging they are all in the log. With your
-   own broker, `python3 tools/record.py --broker <broker> --uuid <uuid> --out run.jsonl` records a whole cycle.
+   own broker, `python3 dev/record.py --broker <broker> --uuid <uuid> --out run.jsonl` records a whole cycle.
    For settings, change one thing at a time on the panel, a few seconds apart, and note the time of each change.
-2. Read it: `python3 tools/show.py washer run.jsonl --bytes`. Each line shows the decoded status and the record bytes
+2. Read it: `python3 dev/show.py washer run.jsonl --bytes`. Each line shows the decoded status and the record bytes
    that changed, as `rec[i]:old>new`.
-3. Add the code or offset to `protocol.py`, and the recording to `tests/fixtures/` with a test in
-   `tests/test_protocol.py`. Recordings hold only frames, but check one before you share it.
+3. Add the code or offset to `appliances/washer.py` or `dryer.py`, and the recording to `tests/recordings/` with a test in
+   `tests/unit/test_appliances.py`. Recordings hold only frames, but check one before you share it.
 
 If your model's records don't start with a marker described above, its entities stay `unknown` and the log says so once,
 with a frame. Open an issue with the diagnostics file: the model may need its own layout, as rethink has per model.

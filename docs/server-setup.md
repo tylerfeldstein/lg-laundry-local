@@ -34,7 +34,7 @@ lg_laundry:
   https_port: 0
 ```
 
-nginx ([examples/nginx/common-lgthinq.conf](../examples/nginx/common-lgthinq.conf)):
+nginx ([examples/own-servers/nginx/common-lgthinq.conf](../examples/own-servers/nginx/common-lgthinq.conf)):
 
 ```nginx
 server {
@@ -78,7 +78,7 @@ connect without a user name. Use the built-in server, or a Mosquitto you configu
    Restart. This also turns the built-in server off, HTTPS included, so set up the proxy as in
    [Port 443 is taken](#port-443-is-taken), without the `https_port` line.
 2. **DNS.** Point that name at your broker, with a TTL above 0.
-3. **Mosquitto 2.1 or later** ([examples/mosquitto/](../examples/mosquitto/)). Your existing listener stays as it is. Add
+3. **Mosquitto 2.1 or later** ([examples/own-servers/mosquitto/](../examples/own-servers/mosquitto/)). Your existing listener stays as it is. Add
    one for the appliances, with `server.crt` and `server.key`:
 
    ```conf

@@ -13,7 +13,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from . import protocol
+from . import appliances
+from .appliances import protocol, washer
 from .const import signal
 from .transport import BuiltIn, Broker
 
@@ -43,7 +44,7 @@ class Appliance:
     name: str
     type: str
     model: str | None
-    status: protocol.Status | None = None
+    status: appliances.Status | None = None
     registration: str | None = None  # preDeploy or deploy, from the latest registration; None after a kick until then
     registered_at: float = 0.0  # time.monotonic() of that registration
     status_at: float = 0.0  # time.monotonic() of the latest status record
@@ -55,7 +56,7 @@ class Appliance:
 
     @property
     def silent_when_off(self) -> bool:
-        return self.type == protocol.WASHER and self.thinq_model in protocol.SILENT_WHEN_OFF
+        return self.type == protocol.WASHER and self.thinq_model in washer.SILENT_WHEN_OFF
 
     def warn_once(self, key: str, message: str, *args) -> None:
         if key not in self.warned:
@@ -158,9 +159,9 @@ class Hub:
         if not appliance.frames or appliance.frames[-1][1] != data:
             appliance.frames.append((dt_util.utcnow(), data))
             _LOGGER.debug("%s sent %s", appliance.name, data)
-        status = protocol.decode(appliance.type, data)
+        status = appliances.decode(appliance.type, data)
         if status is None:
-            if protocol.unsupported(appliance.type, data):
+            if appliances.unsupported(appliance.type, data):
                 appliance.warn_once(
                     "layout", "%s (model %s) sends its status in a layout this version can't read, so its entities stay "
                     "unknown. Please open an issue at %s with the diagnostics file of the integration (Settings > Devices & "
@@ -217,7 +218,7 @@ class Hub:
         if appliance.status is not None and not appliance.status.running:
             return
         _LOGGER.info("%s sent no status after registering: it is off", appliance.name)
-        appliance.status = protocol.Status("off", 0, 0, 0)
+        appliance.status = appliances.Status("off", 0, 0, 0)
         async_dispatcher_send(self.hass, signal(appliance.did))
 
     @callback

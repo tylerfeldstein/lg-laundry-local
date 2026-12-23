@@ -1,4 +1,4 @@
-"""Running: on while a cycle is under way (protocol.RUNNING). Each appliance's options and error."""
+"""Running: on while a cycle is under way (appliances.RUNNING). Each appliance's options and error."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass, Bina
 from homeassistant.const import STATE_ON, EntityCategory
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from . import protocol
+from . import appliances
+from .appliances import dryer, protocol, washer
 from .entity import LaundryEntity
 
 
@@ -27,7 +28,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 Option(appliance, "washer", "child_lock", "mdi:account-lock-outline"),
                 Option(appliance, "washer", "add_item", "mdi:tshirt-crew-outline"),
                 Option(appliance, "washer", "ai_dd", "mdi:brain", EntityCategory.DIAGNOSTIC),
-                Error(appliance, "washer", protocol.WASHER_ERRORS),
+                Error(appliance, "washer", washer.ERRORS),
             ]
         if appliance.type == protocol.DRYER:
             entities += [
@@ -41,7 +42,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 Option(appliance, "dryer", "drum_light", "mdi:lightbulb-outline", EntityCategory.DIAGNOSTIC),
                 Option(appliance, "dryer", "drum_turning", "mdi:rotate-right", EntityCategory.DIAGNOSTIC),
                 Option(appliance, "dryer", "ai", "mdi:brain", EntityCategory.DIAGNOSTIC),
-                Error(appliance, "dryer", protocol.DRYER_ERRORS),
+                Error(appliance, "dryer", dryer.ERRORS),
             ]
     async_add_entities(entities)
 
@@ -58,7 +59,7 @@ class Running(_BinarySensor):
     def __init__(self, appliance) -> None:
         super().__init__(appliance, "running")
 
-    def update_from(self, status: protocol.Status) -> None:
+    def update_from(self, status: appliances.Status) -> None:
         self._attr_is_on = status.running
 
 
@@ -71,7 +72,7 @@ class Option(_BinarySensor):
         self._attr_icon = icon
         self._attr_entity_category = category
 
-    def update_from(self, status: protocol.Status) -> None:
+    def update_from(self, status: appliances.Status) -> None:
         if (settings := getattr(status, self._source)) is not None:
             self._attr_is_on = getattr(settings, self._attr_translation_key)
 
@@ -86,7 +87,7 @@ class Error(_BinarySensor):
         super().__init__(appliance, "error")
         self._source, self._codes = source, codes
 
-    def update_from(self, status: protocol.Status) -> None:
+    def update_from(self, status: appliances.Status) -> None:
         if (settings := getattr(status, self._source)) is None:
             return
         code = settings.error

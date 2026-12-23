@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install pytest cryptography aiohttp
-      - run: pytest -q tests
+      - run: pytest -q tests/unit
 
   end-to-end:
     name: Real Home Assistant (${{ matrix.setup }}, ${{ matrix.image }})
@@ -45,7 +45,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install cryptography
-      - run: python tests/e2e.py ${{ matrix.setup }}
+      - run: python tests/end-to-end/run.py ${{ matrix.setup }}
 
   setup-tool:
     name: Setup tool (${{ matrix.os }}, Node ${{ matrix.node }})

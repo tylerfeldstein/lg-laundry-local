@@ -1,6 +1,6 @@
-"""A simulated ThinQ2 appliance: does what the real ones were logged doing after Wi-Fi setup (docs/protocol.md).
+"""A simulated ThinQ2 appliance: does what the real ones were logged doing after Wi-Fi setup (docs/developers/protocol.md).
 
-    python3 tests/appliance.py --https 192.168.1.10:443 --type dryer --seconds 20
+    python3 tests/simulator/appliance.py --https 192.168.1.10:443 --type dryer --seconds 20
 
 talks to a running lg_laundry like a new appliance would, and prints each step. It needs `pip install cryptography`.
 Like the Wi-Fi modules it speaks TLS 1.2 with ECDHE-RSA and MQTT 3.1 with a 36-character client id, ends its JSON with a

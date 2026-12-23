@@ -1,4 +1,4 @@
-"""The built-in server (server.py) with a simulated appliance (appliance.py), over real sockets."""
+"""The built-in server (server/) with a simulated appliance (tests/simulator), over real sockets."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ import ssl
 import pytest
 
 from appliance import Appliance
-from lg_laundry import certs, protocol, server
+from lg_laundry import appliances
+from lg_laundry.appliances import protocol
+from lg_laundry.server import certs, https, mqtt
 
 DRYER_FRAME = protocol.aabb(bytes.fromhex("30EB001901021e00000700030102000000000804000000000000006b00"))
 
@@ -21,7 +23,7 @@ class Running:
     def __init__(self, tmp_path):
         self.authority = certs.open_authority(tmp_path, list(certs.SETUP_HOSTS))
         self.messages: list[tuple[str, dict]] = []
-        self.server = server.ApplianceServer(self.on_message)
+        self.server = mqtt.MqttServer(self.on_message)
 
     def on_message(self, did: str, payload: bytes) -> None:
         message = protocol.parse(payload)
@@ -34,17 +36,18 @@ class Running:
                 self.server.publish(did, protocol.packet(did, protocol.STATUS_REQUEST, 2))
 
     async def __aenter__(self):
-        context = server.tls_context(self.authority)
-        await self.server.start_mqtt(0, context)
+        context = certs.tls_context(self.authority)
+        await self.server.start(0, context)
         # Port 0 can give IPv4 and IPv6 a port each.
         self.mqtt = next(s.getsockname()[1] for s in self.server._mqtt.sockets if s.family == socket.AF_INET)
-        enrollment = server.Enrollment("https://common.lgthinq.com", f"ssl://common.lgthinq.com:{self.mqtt}", self.authority)
-        await self.server.start_https(0, context, enrollment)
-        self.https = next(a[1] for a in self.server._http.addresses if len(a) == 2)
+        enrollment = https.Enrollment("https://common.lgthinq.com", f"ssl://common.lgthinq.com:{self.mqtt}", self.authority)
+        self.runner = await https.serve(0, context, enrollment)
+        self.https = next(a[1] for a in self.runner.addresses if len(a) == 2)
         return self
 
     async def __aexit__(self, *_):
         await self.server.stop()
+        await self.runner.cleanup()
 
     def commands(self, did: str) -> list[str]:
         return [m["cmd"] for d, m in self.messages if d == did]
@@ -63,7 +66,7 @@ def test_whole_setup(tmp_path):
             task = asyncio.create_task(dryer.run(("127.0.0.1", home.https), "127.0.0.1"))
             await until(lambda: "device_packet" in home.commands(dryer.did))
             assert home.commands(dryer.did)[:3] == ["preDeploy", "completeProvisioning_ack", "deploy"]
-            assert protocol.decode("dryer", home.messages[-1][1]["data"]).state == "idle"
+            assert appliances.decode("dryer", home.messages[-1][1]["data"]).state == "idle"
             # A forced reconnect: it comes back and registers again.
             before = len(home.messages)
             home.server.disconnect(dryer.did)

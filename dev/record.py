@@ -1,13 +1,13 @@
 """Record an appliance's status frames from your MQTT broker, read-only (it never publishes).
 
     pip install paho-mqtt
-    python3 tools/record.py --broker 192.168.1.10 --user homeassistant --uuid <appliance uuid> --out washer.jsonl
+    python3 dev/record.py --broker 192.168.1.10 --user homeassistant --uuid <appliance uuid> --out washer.jsonl
 
 The password is asked for (hidden), or read from MQTT_PASSWORD. Run it while Home Assistant's lg_laundry is up: the
 appliance only reports after lg_laundry has answered its registration, and the dryer only when asked (lg_laundry asks
-every 30 s). Each line is {"t": seconds since the start, "data": "<AABB frame hex>"}, the format of tests/fixtures;
+every 30 s). Each line is {"t": seconds since the start, "data": "<AABB frame hex>"}, the format of tests/recordings;
 other messages are logged by command name only ({"t": ..., "cmd": "req_timesync"}), never their payload, since that
-carries the appliance's id. Then read it with tools/show.py.
+carries the appliance's id. Then read it with dev/show.py.
 """
 
 from __future__ import annotations

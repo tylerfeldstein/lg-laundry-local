@@ -6,11 +6,15 @@ from collections.abc import Callable
 import logging
 import threading
 
+from aiohttp import web
+
 from homeassistant.core import HomeAssistant, callback
 
-from . import protocol
-from .certs import Authority
-from .server import ApplianceServer, Enrollment, tls_context
+from .appliances import protocol
+from .server import https
+from .server.certs import Authority, tls_context
+from .server.https import Enrollment
+from .server.mqtt import MqttServer
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -18,7 +22,7 @@ type OnMessage = Callable[[str, bytes], None]  # the appliance's uuid, the paylo
 
 
 class BuiltIn:
-    """server.py inside Home Assistant."""
+    """The servers in server/, run by Home Assistant."""
 
     # Appliances connect by themselves once the server is there, so each one registers without help.
     reconnect_at_start = False
@@ -26,17 +30,18 @@ class BuiltIn:
     def __init__(self, hass: HomeAssistant, authority: Authority, enrollment: Enrollment, https_port: int, mqtt_port: int) -> None:
         self.hass, self.authority, self.enrollment = hass, authority, enrollment
         self.https_port, self.mqtt_port = https_port, mqtt_port
-        self.server: ApplianceServer | None = None
+        self.server: MqttServer | None = None
+        self.https: web.AppRunner | None = None
 
     async def async_start(self, on_message: OnMessage) -> None:
         """Raises OSError if the MQTT port can't be opened."""
         context = await self.hass.async_add_executor_job(tls_context, self.authority)
-        self.server = ApplianceServer(on_message)
-        await self.server.start_mqtt(self.mqtt_port, context)
+        self.server = MqttServer(on_message)
+        await self.server.start(self.mqtt_port, context)
         if not self.https_port:
             return
         try:
-            await self.server.start_https(self.https_port, context, self.enrollment)
+            self.https = await https.serve(self.https_port, context, self.enrollment)
         except OSError as err:
             # Appliances that are already set up don't need it.
             _LOGGER.error(
@@ -48,6 +53,9 @@ class BuiltIn:
     async def async_stop(self) -> None:
         if self.server is not None:
             await self.server.stop()
+        if self.https is not None:
+            await self.https.cleanup()
+            self.https = None
 
     @callback
     def publish(self, did: str, payload: str) -> None:

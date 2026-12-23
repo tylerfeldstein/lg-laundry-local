@@ -1,5 +1,6 @@
 __pycache__/
 .pytest_cache/
+.ruff_cache/
 *.pyc
 .DS_Store
 # Never commit keys, certificates, recordings with message payloads, or the setup tool's local files.

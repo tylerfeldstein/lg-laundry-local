@@ -6,7 +6,7 @@
     While the washer or dryer runs, keep a Live Activity on every phone and iPad signed in to the Home Assistant app: the
     steps of the cycle (Wash, Rinse, Spin; Dry, Cool) with the current one marked, a progress bar, and a countdown the
     phone runs itself. It is pushed only at a checkpoint (a new step, a pause, a resume), silently. The one notification
-    that sounds and buzzes is the time-sensitive finished alert, with a drawing of the machine (www/laundry), when the
+    that sounds and buzzes is the time-sensitive finished alert, with a drawing of the machine (from the integration), when the
     activity is cleared.
   triggers:
   - trigger: state
@@ -40,7 +40,7 @@
       icon: "{{ 'mdi:washing-machine' if m == 'washer' else 'mdi:tumble-dryer' }}"
       color: "{{ '#4FC3F7' if m == 'washer' else '#FFB74D' }}"
       # A full URL: the phone fetches it itself, and a relative path resolved against its home Wi-Fi server URL got a 404.
-      image: "https://YOUR-HOME-ASSISTANT.example.com/local/laundry/{{ m }}.png"   # your Home Assistant's external URL
+      image: "https://YOUR-HOME-ASSISTANT.example.com/lg_laundry/{{ m }}.png"   # your Home Assistant's external URL
   # The appliance's sensors update one after another from the same report; let them all land before reading.
   - delay: 2
   - if: "{{ states(trigger.entity_id) != new }}"

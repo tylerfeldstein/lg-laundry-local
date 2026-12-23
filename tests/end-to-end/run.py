@@ -1,8 +1,8 @@
-"""lg_laundry in a real Home Assistant (Docker), with simulated appliances (appliance.py). Needs Docker and
+"""lg_laundry in a real Home Assistant (Docker), with simulated appliances (tests/simulator). Needs Docker and
 `pip install cryptography`:
 
-    python3 tests/e2e.py                          the built-in server
-    python3 tests/e2e.py broker 2.0               your own Mosquitto (that version) and nginx, as in docs/server-setup.md
+    python3 tests/end-to-end/run.py                          the built-in server
+    python3 tests/end-to-end/run.py broker 2.0               your own Mosquitto (that version) and nginx, as in docs/server-setup.md
 
 HA_IMAGE picks another Home Assistant.
 """
@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -22,10 +23,10 @@ import time
 import urllib.error
 import urllib.request
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests/simulator"))
 from appliance import Appliance  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
 IMAGE = os.environ.get("HA_IMAGE", "ghcr.io/home-assistant/home-assistant:stable")
 WASHER, DRYER, SMALL, NEW, ODD = (f"00000000-0000-4000-8000-00000000000{n}" for n in range(1, 6))
 WM4000_WASHING = (
@@ -51,7 +52,7 @@ def aabb(body: str) -> str:
 
 
 def fixture(name: str) -> str:
-    for line in (ROOT / "tests/fixtures" / name).read_text().splitlines():
+    for line in (ROOT / "tests/recordings" / name).read_text().splitlines():
         if len(data := json.loads(line).get("data", "")) > 60 and (name.startswith("dryer") or "200A0042" in data.upper()):
             return data
     raise LookupError(name)
@@ -77,7 +78,7 @@ class Home:
         (self.dir / "ha/custom_components").mkdir(parents=True)
         shutil.copytree(ROOT / "custom_components/lg_laundry", self.dir / "ha/custom_components/lg_laundry")
         (self.dir / "ha/configuration.yaml").write_text(
-            f"http:\napi:\nconfig:\ndiagnostics:\nlogger:\n  default: warning\n  logs:\n    custom_components.lg_laundry: debug\n{config}"
+            f"http:\nfrontend:\napi:\nconfig:\ndiagnostics:\nlogger:\n  default: warning\n  logs:\n    custom_components.lg_laundry: debug\n{config}"
         )
 
     def setup_tool_check(self) -> None:
@@ -114,13 +115,19 @@ class Home:
         self.wait_for_ha()
 
     def wait_for_ha(self) -> None:
-        until(lambda: self.api("GET", "/api/onboarding") is not None, 150, "Home Assistant to start")
+        # Home Assistant drops the first address once it is set up, and the second needs the token.
+        path = "/api/config" if self.token else "/api/onboarding"
+        until(lambda: self.api("GET", path) is not None, 90, "Home Assistant to start")
         if self.token is None:
             user = {"name": "t", "username": "t", "password": "e2e-only", "language": "en", "client_id": self.url}
             code = self.api("POST", "/api/onboarding/users", user)["auth_code"]
             form = f"grant_type=authorization_code&code={code}&client_id={self.url}".encode()
             with urllib.request.urlopen(f"{self.url}/auth/token", form, timeout=10) as reply:
                 self.token = json.load(reply)["access_token"]
+            # The rest of the welcome screens; until then every page leads there.
+            for step in ("core_config", "analytics"):
+                self.api("POST", f"/api/onboarding/{step}", {})
+            self.api("POST", "/api/onboarding/integration", {"client_id": self.url, "redirect_uri": self.url})
         until(lambda: (self.api("GET", "/api/config") or {}).get("state") == "RUNNING", 60, "Home Assistant to run")
 
     def api(self, method: str, path: str, body=None):
@@ -201,6 +208,13 @@ async def check(home: Home, https: int, mqtt: int) -> None:
         await run(until, lambda: "layout this version can't read" in home.logs(), 40, "the warning about the unknown layout")
         await run(until, lambda: f"- id: {NEW}" in home.logs(), 40, "the lines to add for the new appliance")
         print("ok  warnings for the unknown layout and the appliance that isn't configured")
+        with urllib.request.urlopen(home.url, timeout=10) as page:
+            card = page.read().decode().partition('/lg_laundry/laundry-machine-card.js')[2].partition('"')[0]
+        assert card.startswith("?v="), f"{page.url} doesn't load the card"
+        for file in (f"laundry-machine-card.js{card}", "washer.png", "dryer.png"):
+            with urllib.request.urlopen(f"{home.url}/lg_laundry/{file}", timeout=10) as reply:
+                assert reply.status == 200
+        print("ok  the card is loaded and served")
         entry = next(e for e in home.api("GET", "/api/config/config_entries/entry") if e["domain"] == "lg_laundry")
         report = json.dumps(home.api("GET", f"/api/diagnostics/config_entry/{entry['entry_id']}")["data"])
         assert "ODD_MODEL" in report and "30eb0030" in report and "RV13_NEW" in report, report[:500]
@@ -256,9 +270,9 @@ def own_broker(version: str) -> None:
         # lg_laundry has made the certificate for both servers at its first start.
         servers = home.dir / "servers"
         servers.mkdir()
-        (servers / "acl").write_text((ROOT / "examples/mosquitto/acl").read_text())
+        (servers / "acl").write_text((ROOT / "examples/own-servers/mosquitto/acl").read_text())
         (servers / "mosquitto.conf").write_text(MOSQUITTO[version] + "certfile /m/server.crt\nkeyfile /m/server.key\n")
-        site = (ROOT / "examples/nginx/common-lgthinq.conf").read_text().replace("homeassistant.local:8123", "ha:8123")
+        site = (ROOT / "examples/own-servers/nginx/common-lgthinq.conf").read_text().replace("homeassistant.local:8123", "ha:8123")
         (servers / "site.conf").write_text(site.replace("/ssl/lgthinq/", "/m/"))
         broker = f"eclipse-mosquitto:{version}"
         copy = "cp /ha/lg_laundry_ca/server.* /m/ && mosquitto_passwd -b -c /m/passwords homeassistant e2e && chmod 644 /m/*"
@@ -285,6 +299,7 @@ def own_broker(version: str) -> None:
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that the containers are removed
     if sys.argv[1:2] == ["broker"]:
         own_broker(sys.argv[2])
     else:

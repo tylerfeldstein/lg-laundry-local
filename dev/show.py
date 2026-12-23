@@ -1,10 +1,10 @@
-"""Show a recording (tools/record.py, tests/fixtures) as decoded status, with the record bytes that changed.
+"""Show a recording (dev/record.py, tests/recordings) as decoded status, with the record bytes that changed.
 
-    python3 tools/show.py washer washer.jsonl          # one line per change: state, times, settings
-    python3 tools/show.py washer washer.jsonl --bytes  # also every record byte that changed (rec[i]:old>new)
-    python3 tools/show.py dryer dryer.jsonl --bytes
+    python3 dev/show.py washer washer.jsonl          # one line per change: state, times, settings
+    python3 dev/show.py washer washer.jsonl --bytes  # also every record byte that changed (rec[i]:old>new)
+    python3 dev/show.py dryer dryer.jsonl --bytes
 
-The byte offsets are into the record as protocol.py numbers them (washer: rec = body[12:], dryer: the last 29 bytes),
+The byte offsets are into the record as appliances/washer.py and dryer.py number them,
 so a byte that changes when you change one thing on the panel is easy to spot. To map a new setting: start a
 recording, change one setting at a time on the panel, a few seconds apart, and note the times.
 """
@@ -13,16 +13,18 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
-import importlib.util
 import json
 from pathlib import Path
 import sys
+import types
 
 ROOT = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location("lg_protocol", ROOT / "custom_components/lg_laundry/protocol.py")
-protocol = importlib.util.module_from_spec(_spec)
-sys.modules["lg_protocol"] = protocol
-_spec.loader.exec_module(protocol)
+# The parts without Home Assistant imports, without running the integration's __init__.py.
+package = types.ModuleType("lg_laundry")
+package.__path__ = [str(ROOT / "custom_components/lg_laundry")]
+sys.modules["lg_laundry"] = package
+from lg_laundry import appliances  # noqa: E402
+from lg_laundry.appliances import dryer, protocol, washer  # noqa: E402
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("kind", choices=[protocol.WASHER, protocol.DRYER])
@@ -34,22 +36,22 @@ args = parser.parse_args()
 NOISY = {protocol.WASHER: {19, 49}, protocol.DRYER: {19, 20}}  # washer: Wh used, check byte; dryer: drum counter
 NAMES = {
     protocol.WASHER: {
-        "course": protocol.WASHER_COURSES, "downloaded_course": protocol.DOWNLOADED_COURSES,
-        "temperature": protocol.WASH_TEMPERATURES, "spin": protocol.SPIN_SPEEDS, "soil": protocol.SOIL_LEVELS,
-        "error": protocol.WASHER_ERRORS,
+        "course": washer.COURSES, "downloaded_course": washer.DOWNLOADED_COURSES,
+        "temperature": washer.TEMPERATURES, "spin": washer.SPIN_SPEEDS, "soil": washer.SOIL_LEVELS,
+        "error": washer.ERRORS,
     },
     protocol.DRYER: {
-        "course": protocol.DRYER_COURSES, "dry_level": protocol.DRY_LEVELS, "temperature": protocol.TEMPERATURES,
-        "downloaded_course": protocol.DRYER_DOWNLOADED_COURSES, "error": protocol.DRYER_ERRORS,
+        "course": dryer.COURSES, "dry_level": dryer.DRY_LEVELS, "temperature": dryer.TEMPERATURES,
+        "downloaded_course": dryer.DOWNLOADED_COURSES, "error": dryer.ERRORS,
     },
 }
 
 
 def record(data: str) -> bytes | None:
-    body = protocol._frame(data)
+    body = protocol.frame(data)
     if body is None:
         return None
-    return body[12:] if args.kind == protocol.WASHER else body[-29:]
+    return (washer if args.kind == protocol.WASHER else dryer).record(body)
 
 
 prev_line = prev_rec = None
@@ -59,12 +61,12 @@ for line in Path(args.recording).read_text().splitlines():
     if "cmd" in row:
         print(t, "message", row["cmd"])
         continue
-    status = protocol.decode(args.kind, row["data"])
+    status = appliances.decode(args.kind, row["data"])
     if status is None:
-        body = protocol._frame(row["data"])
+        body = protocol.frame(row["data"])
         print(t, "other frame", body[:2].hex() if body else "(bad)", len(body or b""), "bytes")
         continue
-    settings = asdict(status.washer or status.dryer)
+    settings = asdict(status.washer or status.dryer) if status.washer or status.dryer else {}
     names = NAMES[args.kind]
     text = f"{status.state or hex(status.code)} {status.remaining}/{status.total} min | " + " ".join(
         f"{k}={names[k].get(v, hex(v)) if k in names else v}" for k, v in settings.items() if v not in (0, False)

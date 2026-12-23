@@ -8,7 +8,7 @@ Your LG ThinQ washer and dryer report to Home Assistant over your own network, w
 Status, time left, the course and every setting the panel shows become Home Assistant entities, updated as they
 change. An animated card draws what each machine is doing.
 
-<p align="center"><img src="www/laundry/washer.png" width="200" alt="Washer"> <img src="www/laundry/dryer.png" width="200" alt="Dryer"></p>
+<p align="center"><img src="custom_components/lg_laundry/frontend/washer.png" width="200" alt="Washer"> <img src="custom_components/lg_laundry/frontend/dryer.png" width="200" alt="Dryer"></p>
 
 - **Local push:** the appliances connect to Home Assistant over TLS; nothing leaves the house.
 - **Nothing else to run:** the integration makes the certificates and serves the appliances itself. Or use your own
@@ -42,7 +42,7 @@ on your network sends that name to Home Assistant, where the integration:
 - answers with itself as the MQTT server;
 - hands out its own CA and signs the appliance's client certificate;
 - takes the appliance's MQTT connection, answers its registration, and decodes the status it streams
-  ([docs/protocol.md](docs/protocol.md)).
+  ([docs/developers/protocol.md](docs/developers/protocol.md)).
 
 **The appliance stops working with the LG ThinQ app.** To go back, reset its Wi-Fi and add it in the app again.
 
@@ -54,19 +54,21 @@ Wi-Fi: Mac, Linux or Windows.
 1. **[Install the integration](docs/install.md)** and add the DNS record.
 2. **Run the setup tool.** It checks your network first, then puts each appliance on your Wi-Fi
    ([setup-tool/README.md](setup-tool/README.md)).
-3. **[Add the card](docs/card.md)**, and optionally the Live Activity and "finished" alert.
+3. **[Use the card](docs/card.md)**, and optionally the Live Activity and "finished" alert.
 
 ## Repository
 
 | Path | What |
 |---|---|
-| `custom_components/lg_laundry/` | The integration. `protocol.py` is the decoder, with no Home Assistant imports. |
-| `www/laundry/` | The card (`laundry-machine-card.js`) and the machine drawings (SVG, and PNG for notifications) |
+| `custom_components/lg_laundry/` | The integration |
+| `custom_components/lg_laundry/appliances/` | What the appliances say: the messages, and the washers' and dryers' status records. Start here to add a model |
+| `custom_components/lg_laundry/server/` | What takes the place of LG's cloud: certificates, HTTPS and MQTT |
+| `custom_components/lg_laundry/frontend/` | The card and the machine drawings |
 | `setup-tool/` | The network check and Wi-Fi setup (TypeScript, Node.js; Mac, Linux, Windows) |
-| `docs/` | Install, your own proxy or broker, card, protocol notes |
-| `examples/` | `configuration.yaml`, a dashboard view, the Live Activity automation, nginx and Mosquitto snippets |
-| `tools/` | `record.py` (record an appliance's frames from MQTT) and `show.py` (decode a recording, byte by byte) |
-| `tests/` | `pytest` for the decoder, certificates and server (`pip install pytest cryptography aiohttp`); `e2e.py` runs a real Home Assistant in Docker with simulated appliances |
+| `docs/` | Install, your own proxy or broker, the card; `docs/developers/` has the protocol notes |
+| `examples/` | `home-assistant/`: configuration, a dashboard, the Live Activity. `own-servers/`: nginx and Mosquitto |
+| `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |
+| `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte |
 
 ## Donate
 
@@ -93,7 +95,7 @@ Better yet, hire me. My washer has steady work; I'd like some too. I taught my w
 
 The status records were decoded from these appliances, guided by
 [anszom/rethink](https://github.com/anszom/rethink). Its per-model decoders (WM4000HWA, RV13 dryers) share many of
-these offsets and codes, which are credited inline in `protocol.py` and [docs/protocol.md](docs/protocol.md).
+these offsets and codes, which are credited inline in `appliances/` and [docs/developers/protocol.md](docs/developers/protocol.md).
 Released under the GNU General Public License v2, the same as rethink ([LICENSE](LICENSE)).
 
 This project isn't affiliated with or endorsed by LG Electronics. LG and ThinQ are trademarks of LG Electronics.

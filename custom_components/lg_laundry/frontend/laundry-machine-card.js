@@ -1,4 +1,4 @@
-// Laundry Room machine card: the washer or dryer drawing (same as www/laundry/*.svg), alive with what the machine is
+// Laundry Room machine card: the washer or dryer drawing (same as the .svg files here), alive with what the machine is
 // doing, beside its status, time and settings. Everything comes from lg_laundry's entities, found by prefix:
 // sensor.<p>_status, _time_remaining, _progress, _finishes_at, _cycle_time, _course, _temperature, (washer) _spin,
 // _soil_level, _extra_rinse, _delay_wash, _washes_since_tub_clean, (dryer) _dry_level, _time_dry, _more_less_time;
@@ -30,7 +30,7 @@
 // lock and phone lights show Child Lock and Remote Start.
 // prefers-reduced-motion keeps it still.
 
-// lg_laundry protocol.RUNNING
+// lg_laundry appliances.RUNNING
 const RUNNING = ["detecting", "filling", "detergent", "pre_wash", "washing", "rinsing", "rinse_hold", "spinning", "drying",
   "paused", "door_open_pause", "cooling"];
 const ENDED = ["done", "wrinkle_care", "refreshing"]; // Wrinkle Care and FreshCare tumble a finished load
@@ -550,6 +550,7 @@ class LaundryMachineCard extends HTMLElement {
   }
 }
 
-customElements.define("laundry-machine-card", LaundryMachineCard);
+// Not twice: an older copy may still be installed by hand as a dashboard resource.
+if (!customElements.get("laundry-machine-card")) customElements.define("laundry-machine-card", LaundryMachineCard);
 window.customCards = window.customCards || [];
 window.customCards.push({ type: "laundry-machine-card", name: "Laundry machine", description: "LG washer or dryer, animated with its state" });

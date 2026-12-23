@@ -1,7 +1,7 @@
 """The appliances' HTTPS requests during Wi-Fi setup, on Home Assistant's own web server.
 
 Only used when a reverse proxy serves https://common.lgthinq.com and passes /route and /device/ here
-(docs/server-setup.md); otherwise server.py serves that name itself. The answers are the same (server.Enrollment).
+(docs/server-setup.md); otherwise https.py serves that name itself. The answers are the same (https.Enrollment).
 
 The views answer only for the API server's host names, so /route on Home Assistant's own address is a 404.
 """
@@ -17,7 +17,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
 from .certs import SETUP_HOSTS
-from .server import Enrollment
+from .https import Enrollment
 
 type Answer = Callable[[web.Request], Awaitable[web.Response]]
 

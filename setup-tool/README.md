@@ -64,7 +64,7 @@ In Home Assistant, **Developer tools > States**:
   `lg_laundry:` `appliances:` in `configuration.yaml`, with its type (`washer` or `dryer`) ([install.md](../docs/install.md), step 5).
 
 If it stays unavailable, Home Assistant's log (`lg_laundry`) shows whether the appliance asked `/route`, had its
-certificate signed and registered over MQTT ([install.md](../docs/install.md), "Troubleshooting"). [protocol.md](../docs/protocol.md),
+certificate signed and registered over MQTT ([install.md](../docs/install.md), "Troubleshooting"). [protocol.md](../docs/developers/protocol.md),
 "The order of requests", shows what comes when.
 
 ## What it sends

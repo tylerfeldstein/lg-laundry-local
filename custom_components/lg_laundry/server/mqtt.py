@@ -1,9 +1,8 @@
-"""The servers an appliance talks to, built in: HTTPS for its setup and MQTT for everything after. No Home Assistant
-imports, so the tests can run this file by itself.
+"""The MQTT server the appliances connect to, built in.
 
-The MQTT part is only what these appliances need, not a broker. They connect without a user name, which many brokers don't
-allow (the Mosquitto app for Home Assistant among them), speak MQTT 3.1 with a 36-character client id, and each one has
-a single topic to listen to. An appliance is known by its client id, its uuid: it can only speak for itself.
+It is only what these appliances need, not a broker. They connect without a user name, which many brokers don't allow (the
+Mosquitto app for Home Assistant among them), speak MQTT 3.1 with a 36-character client id, and each one has a single
+topic to listen to. An appliance is known by its client id, its uuid: it can only speak for itself.
 """
 
 from __future__ import annotations
@@ -11,17 +10,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-import json
 import logging
-import re
 import ssl
-import tempfile
 
-from aiohttp import web
-from cryptography import x509
-
-from .certs import Authority
-from .protocol import command_topic, did_from_topic
+from ..appliances.protocol import command_topic, did_from_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,74 +29,13 @@ class ProtocolError(Exception):
     """The client sent something that isn't MQTT 3.1 or 3.1.1."""
 
 
-class Enrollment:
-    """The answers to an appliance's HTTPS requests, whichever server they arrive through."""
-
-    def __init__(self, api_server: str, mqtt_server: str, authority: Authority) -> None:
-        self.servers = {"apiServer": api_server, "mqttServer": mqtt_server}
-        self.authority = authority
-
-    async def route(self, request: web.Request) -> web.Response:
-        _LOGGER.info("Setup: %r (%r) asked for its servers", request.headers.get("x-device-id"), request.headers.get("x-model-name"))
-        return _ok(self.servers)
-
-    async def roots(self, request: web.Request) -> web.Response:
-        # Without ?name= the appliance asks which roots exist; it then fetches the one it needs. Both are our CA:
-        # "common-server" is for this server, "aws-iot" for the MQTT server.
-        name = request.query.get("name")
-        _LOGGER.info("Setup: %r asked for %s", request.headers.get("x-device-id"), f"the CA {name!r}" if name else "the list of CAs")
-        return _ok({"certificatePem": self.authority.pem} if name else ["common-server", "aws-iot"])
-
-    async def certificate(self, request: web.Request) -> web.Response:
-        did = request.match_info["did"]
-        try:
-            csr = x509.load_pem_x509_csr(extract_csr(await request.text()).encode())
-            pem = self.authority.sign_request(csr)
-        except ValueError as err:
-            _LOGGER.error("Setup: certificate request from %r not signed: %s", did, err)
-            return web.json_response({"resultCode": "9999", "result": None})
-        _LOGGER.info("Setup: signed a client certificate for %r", did)
-        return _ok({"certificatePem": pem})
-
-
-def _ok(result) -> web.Response:
-    return web.json_response({"resultCode": "0000", "result": result})
-
-
-def extract_csr(body: str) -> str:
-    """The PEM certificate request in the appliance's JSON body ({"otp": ..., "csr": "-----BEGIN ..."})."""
-    try:
-        data = json.loads(body)
-        if isinstance(data, dict) and isinstance(data.get("csr"), str):
-            body = data["csr"]
-    except ValueError:
-        pass
-    body = body.replace("\\n", "\n").replace("\r", "")
-    found = re.search(r"-----BEGIN [A-Z ]*REQUEST-----[\s\S]*?-----END [A-Z ]*REQUEST-----", body)
-    if not found:
-        raise ValueError("no certificate request in the body")
-    return found.group(0) + "\n"
-
-
-def tls_context(authority: Authority) -> ssl.SSLContext:
-    """TLS as these Wi-Fi modules speak it: 1.2, with older cipher suites some of them still prefer."""
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.set_ciphers("DEFAULT:ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:AES256-SHA:AES128-SHA:@SECLEVEL=1")
-    with tempfile.NamedTemporaryFile() as pem:  # load_cert_chain takes files only; this one is readable by us alone
-        pem.write(authority.server_cert + authority.server_key)
-        pem.flush()
-        context.load_cert_chain(pem.name)
-    return context
-
-
 @dataclass(eq=False)
 class _Client:
     did: str
     writer: asyncio.StreamWriter
 
 
-class ApplianceServer:
+class MqttServer:
     """Runs until stop(). `on_message(did, payload)` gets everything an appliance publishes."""
 
     def __init__(self, on_message: Callable[[str, bytes], None]) -> None:
@@ -112,30 +43,11 @@ class ApplianceServer:
         self.clients: dict[str, _Client] = {}
         self._open: set[asyncio.StreamWriter] = set()
         self._mqtt: asyncio.Server | None = None
-        self._http: web.AppRunner | None = None
 
-    async def start_mqtt(self, port: int, context: ssl.SSLContext) -> None:
+    async def start(self, port: int, context: ssl.SSLContext) -> None:
         self._mqtt = await asyncio.start_server(
             self._serve, None, port, ssl=context, limit=MAX_PACKET, ssl_handshake_timeout=CONNECT_TIMEOUT
         )
-
-    async def start_https(self, port: int, context: ssl.SSLContext, enrollment: Enrollment) -> None:
-        app = web.Application()
-        app.add_routes(
-            [
-                web.get("/route", enrollment.route),
-                web.get("/route/certificate", enrollment.roots),
-                web.post("/device/{did}/certificate", enrollment.certificate),
-            ]
-        )
-        runner = web.AppRunner(app, access_log=None)
-        await runner.setup()
-        try:
-            await web.TCPSite(runner, None, port, ssl_context=context).start()
-        except OSError:
-            await runner.cleanup()
-            raise
-        self._http = runner
 
     async def stop(self) -> None:
         if self._mqtt is not None:
@@ -143,9 +55,6 @@ class ApplianceServer:
             self._mqtt = None
         for writer in list(self._open):
             writer.close()
-        if self._http is not None:
-            await self._http.cleanup()
-            self._http = None
 
     def publish(self, did: str, payload: str) -> bool:
         """Send a command to an appliance; False if it isn't connected."""

@@ -17,11 +17,12 @@ Tapping the card opens the status entity.
 
 ### Install
 
-1. Copy [`www/laundry/`](../www/laundry/) to your Home Assistant `config/www/laundry/`.
-2. Add the card as a dashboard resource: Settings → Dashboards → ⋮ → Resources → Add resource, URL
-   `/local/laundry/laundry-machine-card.js`, type *JavaScript module*. In a YAML dashboard, add it under
-   `lovelace: resources:` instead.
-3. After updating the file, add or change `?v=<anything>` at the end of the URL so browsers load the new one.
+Nothing to do: the integration loads the card in every dashboard. If it doesn't show up right after an update, reload the
+page.
+
+**If you installed the card by hand before version 1.2.0,** remove its dashboard resource
+(`/local/laundry/laundry-machine-card.js`) and the folder `config/www/laundry/`, or browsers may keep using the old one.
+Change `/local/laundry/` to `/lg_laundry/` in automations that show the drawings.
 
 ### Use
 
@@ -34,11 +35,11 @@ preview: washing      # optional, for trying it out: show this state whatever th
 ```
 
 The card reads `lg_laundry`'s entities by prefix and leaves out the ones that don't exist.
-[examples/dashboard.yaml](../examples/dashboard.yaml) is a Laundry Room view with both machines.
+[examples/home-assistant/dashboard.yaml](../examples/home-assistant/dashboard.yaml) is a Laundry Room view with both machines.
 
 ## The "finished" notification and iPhone Live Activity
 
-[examples/laundry-live-activity.yaml](../examples/laundry-live-activity.yaml) is an automation for the Home Assistant
+[examples/home-assistant/laundry-live-activity.yaml](../examples/home-assistant/laundry-live-activity.yaml) is an automation for the Home Assistant
 iOS app (Home Assistant 2026.7+, iOS 17.2+). While a machine runs, every phone and iPad signed in to the app shows a
 Live Activity with the cycle's steps as a tracker (`● Wash  ›  ◉ Rinse  ›  ○ Spin`, or `◉ Dry  ›  ○ Cool`), a progress
 bar and a countdown that the phone runs itself.
@@ -54,9 +55,8 @@ sound.
 
 Before you use it:
 
-- Set `image:` to your Home Assistant's **external** URL (`https://<your Home Assistant>/local/laundry/washer.png`).
-  The phone fetches the picture itself, and a relative path fails away from home. `washer.png` and `dryer.png` are in
-  `www/laundry/`. iOS notifications don't take SVG.
+- Set `image:` to your Home Assistant's **external** URL (`https://<your Home Assistant>/lg_laundry/washer.png`).
+  The phone fetches the picture itself, and a relative path fails away from home. `dryer.png` is next to it. iOS notifications don't take SVG.
 - Set `url:` to your laundry view's path.
 - It sends to every device of the `mobile_app` integration. To limit that, replace `targets` with a list of your
   `notify.mobile_app_…` actions.
