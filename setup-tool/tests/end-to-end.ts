@@ -306,6 +306,6 @@ if (plain && where === 'direct') {
 const log = (await (await fetch(`${base}/api/log`, { headers: { 'x-key': 'the-key' } })).json()) as string
 for (const secret of ['correct horse', 'e2e-only', 'the-key', '01234567-89ab', address.replace(/^https?:\/\//, '')])
   assert.ok(!log.toLowerCase().includes(secret), `the log has ${secret}`)
-for (const wanted of ['| signed_in |', '| received |', '| arrived |', '| done |', 'LG Laundry 1.', '| connected |'])
+for (const wanted of ['| signed_in |', '| received |', '| arrived |', '| done |', 'LG Laundry 1.', '| registered |'])
   assert.ok(log.includes(wanted), `the log has no ${wanted}`)
 await post('quit')
