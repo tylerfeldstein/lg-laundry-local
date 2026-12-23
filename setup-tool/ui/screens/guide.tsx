@@ -1,8 +1,7 @@
 // How it works and what to do, to read before, next to or after the setup. It has nothing that only works in the setup.
 import { type ReactNode, useState } from 'react'
 import cards from '../../../docs/images/card.png'
-import phoneDark from '../../../docs/images/live-activity/washer-and-dryer-dark.png'
-import phoneLight from '../../../docs/images/live-activity/washer-and-dryer-light.png'
+import phone from '../../../docs/images/live-activity/washer-and-dryer.png'
 import adguard from '../../../docs/images/servers/adguard-home.webp'
 import pihole from '../../../docs/images/servers/pi-hole.webp'
 import type { Go } from '../app.tsx'
@@ -317,9 +316,8 @@ export function Guide({ go }: { go: Go }) {
             </Picture>
             <div className="wide:w-96">
               <Picture
-                src={phoneLight}
-                dark={phoneDark}
-                alt="A washer and a dryer on a Lock Screen, each with the time that is left"
+                src={phone}
+                alt="A washer and a dryer on a Lock Screen, each with the time it will be done and its stages"
               >
                 On an iOS device, you can follow a running cycle on the Lock Screen.
               </Picture>

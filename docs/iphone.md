@@ -3,10 +3,11 @@
 While a machine runs, your iOS devices can show it on the Lock Screen, and iPhones that have one also in the Dynamic Island. You see
 when it will be done, which stage it's in, and how far along it is:
 
-<img src="images/live-activity/washer-and-dryer-dark.png" width="390" alt="Two Live Activities. The washer is rinsing and done at 6:42 PM, and the dryer is drying and done at 6:50 PM.">
+<img src="images/live-activity/washer-and-dryer.png" width="390" alt="Two Live Activities. The washer is rinsing and done at 6:42 PM, and the dryer is drying and done at 6:50 PM.">
 
-In the row of stages, a filled dot is done, a ring is the current one, and an empty dot is still to come. Each machine has its own
-card. If both run, the one that finishes first gets the Dynamic Island.
+The stages are checkpoints on a track. It's solid up to where the machine is, and dashed from there on. The ring is the current
+stage. The bar below shows how much of the time has passed. The washer's card is blue and the dryer's is amber, and both turn green
+when the load is done. If both machines run, the one that finishes first gets the Dynamic Island.
 
 Home Assistant sends the cards through the same service as its notifications. LG isn't involved.
 
@@ -51,12 +52,12 @@ phone. It plays a whole cycle by itself in under two minutes.
 | You swipe the card away | It stays away until the next cycle. |
 | Home Assistant restarts | The card continues where it was. |
 
-| | Dark | Light |
-|---|---|---|
-| Rinsing | <img src="images/live-activity/washer-rinsing-dark.png" width="300" alt="Washer done at 6:42 PM, Rinse is the current stage"> | <img src="images/live-activity/washer-rinsing-light.png" width="300" alt="The same in light"> |
-| Paused | <img src="images/live-activity/washer-paused-dark.png" width="300" alt="Washer, Paused"> | <img src="images/live-activity/washer-paused-light.png" width="300" alt="The same in light"> |
-| Done | <img src="images/live-activity/washer-done-dark.png" width="300" alt="Washer done, 6:42 PM, all stages filled, in green"> | <img src="images/live-activity/washer-done-light.png" width="300" alt="The same in light"> |
-| Drying | <img src="images/live-activity/dryer-drying-dark.png" width="300" alt="Dryer done at 7:35 PM, Dry is the current stage"> | <img src="images/live-activity/dryer-drying-light.png" width="300" alt="The same in light"> |
+| | |
+|---|---|
+| Rinsing | <img src="images/live-activity/washer-rinsing.png" width="360" alt="A blue card: Washer done at 6:42 PM. The track is solid from Wash to Rinse, and dashed from there to Spin."> |
+| Paused | <img src="images/live-activity/washer-paused.png" width="360" alt="The same card with Paused instead of the time"> |
+| Done | <img src="images/live-activity/washer-done.png" width="360" alt="A green card: Washer done, 6:42 PM. All checkpoints are filled."> |
+| Drying | <img src="images/live-activity/dryer-drying.png" width="360" alt="An amber card: Dryer done at 7:35 PM. The track is dashed from Dry to Cool."> |
 
 The time uses 12 or 24 hours, depending on the country in **Settings** > **System** > **General** in Home Assistant.
 
@@ -92,7 +93,10 @@ Turn the cards on as shown above, and copy the new automation if you want the no
 
 ## Why it looks the way it does
 
-The Home Assistant app draws the card. It has room for a title, a value, two lines of text, and one bar, so the stages are made of
-text. The app could also show a countdown, but on the Lock Screen that would replace the text. The card shows the time of day
-instead, which stays right between two updates. If you want to change it, `live_card.py` decides what the card shows and
-`live_activity.py` sends it.
+The Home Assistant app draws the card. It has room for a title, a value, two lines of text in one color, and one bar, so the track
+with its checkpoints is made of text. The app also takes a color for the card. The track is as long as a small iPhone allows. With a
+very large text size, the end of it can be cut off.
+
+The app could also show a countdown, but on the Lock Screen that would replace the text. The card shows the time of day instead,
+which stays right between two updates. If you want to change it, `live_card.py` decides what the card shows and `live_activity.py`
+sends it.

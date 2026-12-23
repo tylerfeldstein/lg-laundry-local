@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import dryerLockDark from '../../../docs/images/live-activity/dryer-drying-dark.png'
-import dryerLockLight from '../../../docs/images/live-activity/dryer-drying-light.png'
-import washerLockDark from '../../../docs/images/live-activity/washer-washing-dark.png'
-import washerLockLight from '../../../docs/images/live-activity/washer-washing-light.png'
+import dryerLock from '../../../docs/images/live-activity/dryer-drying.png'
+import washerLock from '../../../docs/images/live-activity/washer-rinsing.png'
 import type { Kind, Machine } from '../../src/web/home.ts'
 import type { Sample } from '../../src/web/state.ts'
 import type { Go } from '../app.tsx'
@@ -32,10 +30,10 @@ import { send, useJob, useLate, useSetup } from '../setup.ts'
 const card = (m: Machine) =>
   `type: custom:laundry-machine-card\nkind: ${m.type}\nprefix: ${m.prefix}\nname: ${JSON.stringify(m.name)}`
 
-type Pictures = Record<Kind, readonly [light: string, dark: string]>
+type Pictures = Record<Kind, readonly [light: string, dark?: string]>
 // Taken from the card and from an iPhone, so this is what the user gets.
 const CARDS: Pictures = { washer: [washerLight, washerDark], dryer: [dryerLight, dryerDark] }
-const LOCK_SCREEN: Pictures = { washer: [washerLockLight, washerLockDark], dryer: [dryerLockLight, dryerLockDark] }
+const LOCK_SCREEN: Pictures = { washer: [washerLock], dryer: [dryerLock] }
 
 /** What it looks like for the machines the user has. */
 const Look = ({ of, kinds, about }: { of: Pictures; kinds: Kind[]; about: string }) => (

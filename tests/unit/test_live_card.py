@@ -8,7 +8,7 @@ import pytest
 
 from lg_laundry import appliances
 from lg_laundry.appliances import Library, Status
-from lg_laundry.live_card import Cycle, clock
+from lg_laundry.live_card import Cycle, clock, stage_line
 
 RECORDINGS = Path(__file__).resolve().parents[1] / "recordings"
 MODELS = Library()
@@ -61,6 +61,33 @@ def test_a_cycle_that_only_spins_has_one_stage():
 def test_dryer():
     assert {dots(c) for c in cards("dryer-normal.jsonl")} == {"◉○"}
     assert cards("dryer-normal.jsonl")[0]["message"].split("\n")[1].split() == ["Dry", "Cool"]
+
+
+def test_the_track_fits_a_small_phone():
+    """Solid up to the current stage and dashed from there on. A line that is too wide would lose the names."""
+    for names, solid in ((["Wash", "Rinse", "Spin"], 3), (["Dry", "Cool"], 6)):
+        for now in range(len(names) + 1):
+            line, labels = stage_line(names, now).split("\n")
+            assert line.count("━") == solid * min(now, len(names) - 1)
+            assert ("╌" in line) == (now < len(names) - 1)
+            assert sum({"━": 17, "╌": 10.5}.get(c, 15.3) for c in line) <= 152
+            assert labels.split() == names and labels.startswith(names[0]) and not line.startswith(" ")
+
+
+def test_each_machine_has_its_color_and_done_is_green():
+    data = [Cycle.start(kind, Status(state, 0, 40, 48), NOON).content(kind, "US", NOON)["data"] for kind, state in (("washer", "washing"), ("dryer", "drying"))]
+    done = Cycle.start("washer", Status("spinning", 0, 4, 48), NOON).ended(NOON).content("Washer", "US", NOON)["data"]
+    assert len({d["background_color"] for d in (*data, done)}) == 3
+    for d in (*data, done):  # white text on it, and the bar, are easy to read (WCAG)
+        assert contrast("#FFFFFF", d["background_color"]) > 10 and contrast(d["notification_icon_color"], d["background_color"]) > 6
+
+
+def contrast(one: str, other: str) -> float:
+    def light(color: str) -> float:
+        parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        red, green, blue = (p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts)
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+    return max(light(one), light(other)) / min(light(one), light(other))
 
 
 def test_a_pause_keeps_the_stage_and_gives_no_time():

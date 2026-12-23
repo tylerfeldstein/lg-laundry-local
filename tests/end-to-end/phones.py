@@ -111,6 +111,7 @@ async def cycle(home: Home, phones: Phones, wash: list[str]) -> None:
     await asyncio.to_thread(run.until, lambda: "start" in events(phone="Holder"), 20, "the card to start")
     first = pushes[0]["data"]
     ok(first["critical_text"] in first["alert"]["body"] and first["url"] == "/lovelace/laundry", "it starts with the finish time")
+    ok(first["background_color"] and "◉╌" in pushes[0]["message"], "it has the washer's color and its checkpoints")
     await asyncio.sleep(4)
     ok("update" not in events(), "no change before a phone has told of its card")
     phones.has_card("Holder", started())

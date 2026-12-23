@@ -1,12 +1,13 @@
 """What the iPhone's Live Activity shows for a running washer or dryer. No Home Assistant imports, so it is easy to test.
 
     [icon]  Washer done at        6:49 PM
-            ●━━━◉───○
+            ●━━━◉╌╌╌╌╌○
             Wash  Rinse  Spin
     ################-------------
 
-Home Assistant's app draws the card: a title, a value at the right (also in the Dynamic Island), two lines of text and one
-bar. With its running countdown (`chronometer`) it hides the text, so the card gives the time of day instead: that also
+Home Assistant's app draws the card: a title, a value at the right (also in the Dynamic Island), two lines of text in one
+color, one bar, and the color behind it all. The stages are checkpoints on a track: solid up to where the machine is, dashed
+from there on. With its running countdown (`chronometer`) it hides the text, so the card gives the time of day instead: that also
 stays right between updates.
 """
 
@@ -28,13 +29,15 @@ STAGES = {
 PAUSED = {"paused", "door_open_pause"}
 DONE = {"done", "wrinkle_care"}
 ICON = {protocol.WASHER: "mdi:washing-machine", protocol.DRYER: "mdi:tumble-dryer"}
-COLOR = {protocol.WASHER: "#1E9BF0", protocol.DRYER: "#FF8A1F"}
-GREEN = "#34C759"
+# The icon and the bar, and the card behind them. The app writes in white on a dark card, so it reads well on any wallpaper.
+COLOR = {protocol.WASHER: ("#5AC8FA", "#0C2D48"), protocol.DRYER: ("#FFB25B", "#432408")}
+GREEN = ("#4ADE80", "#0F3A24")
 TWELVE_HOURS = {"AU", "BD", "CA", "CO", "EG", "IN", "MY", "NZ", "PH", "PK", "SA", "US"}
 
 # Widths in the iPhone's body font (17 pt), to put each name under its dot. They grow together with a larger text size.
 _NAME = {"Wash": 42.2, "Rinse": 41.7, "Spin": 33.6, "Dry": 26.8, "Cool": 34.8}
-_DOT, _LINE = 15.3, 17.0
+_DOT, _LINE, _DASH = 15.3, 17.0, 10.5
+_TRACK = 6 * _LINE  # from the first checkpoint to the last; a longer one doesn't fit on a small iPhone
 _SPACES = (("\u2003", 16.5), ("\u2002", 8.0), ("\u00a0", 4.3), ("\u2009", 1.9), ("\u200a", 0.7))
 
 
@@ -52,13 +55,21 @@ def _space(width: float) -> str:
 
 
 def stage_line(names: list[str], now: int) -> str:
-    """A dot for each stage, joined, over its name. `now` is the current one; len(names) when all are done."""
+    """A checkpoint for each stage on a track, over its name. `now` is the current one; len(names) when all are done."""
     dots = ["●" if i < now else "◉" if i == now else "○" for i in range(len(names))]
     if len(names) == 1:
         return f"{dots[0]} {names[0]}"
-    line = dots[0] + "".join(("━━━" if i < now else "───") + dot for i, dot in enumerate(dots[1:]))
-    labels = "".join(name + _space(_DOT + 3 * _LINE - _NAME[name]) for name in names[:-1]) + names[-1]
-    return f"{_space((_NAME[names[0]] - _DOT) / 2)}{line}\n{labels}"
+    way = _TRACK / (len(names) - 1)  # between two of them
+    solid, dashed = "━" * round(way / _LINE), "╌" * round(way / _DASH)
+    line = dots[0] + "".join((solid if i < now else dashed) + dot for i, dot in enumerate(dots[1:]))
+    # The first name starts with the track and the last one ends with it, so that nothing is wider; the others are centered.
+    labels, end = names[0], _NAME[names[0]]
+    for i, name in enumerate(names[1:], 1):
+        at = sum(len(solid) * _LINE if j < now else len(dashed) * _DASH for j in range(i)) + i * _DOT
+        at += (_DOT - _NAME[name]) / (1 if i == len(names) - 1 else 2)
+        labels += _space(at - end) + name
+        end = max(at, end) + _NAME[name]
+    return f"{line}\n{labels}"
 
 
 @dataclass(frozen=True)
@@ -124,9 +135,11 @@ class Cycle:
             title = f"{name} done at"
         # With both machines running, the one that finishes first gets the Dynamic Island.
         left = (self.finish - now).total_seconds() / 60 if self.finish and not self.held else 240
+        color, background = GREEN if done else COLOR[self.kind]
         data = {
             "notification_icon": ICON[self.kind],
-            "notification_icon_color": GREEN if done else COLOR[self.kind],
+            "notification_icon_color": color,
+            "background_color": background,
             "relevance_score": round(1 - min(240, max(0, left)) / 300, 2),
         }
         if value:
