@@ -87,7 +87,7 @@ on your network sends that name to Home Assistant, where the integration:
 | `docs/` | The guides above; `docs/developers/` has the protocol and the model files |
 | `examples/` | `home-assistant/`: configuration, a dashboard, the "finished" notification. `own-servers/`: nginx, Caddy, Traefik and Mosquitto |
 | `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |
-| `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte |
+| `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte; `states.html` shows the card in every state, `pictures.mjs` makes the still pictures from it |
 
 ## Donate
 

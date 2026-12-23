@@ -216,7 +216,7 @@ async def check(home: Home, https: int, mqtt: int) -> None:
         with urllib.request.urlopen(home.url, timeout=10) as page:
             card = page.read().decode().partition('/lg_laundry/laundry-machine-card.js')[2].partition('"')[0]
         assert card.startswith("?v="), f"{page.url} doesn't load the card"
-        for file in (f"laundry-machine-card.js{card}", "washer.png", "dryer.png"):
+        for file in (f"laundry-machine-card.js{card}", f"laundry-machine-3d.js{card}", "washer.png", "dryer.png", "washer.svg", "dryer.svg"):
             with urllib.request.urlopen(f"{home.url}/lg_laundry/{file}", timeout=10) as reply:
                 assert reply.status == 200
         print("ok  the card is loaded and served")

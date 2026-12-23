@@ -2,11 +2,16 @@
 
 <img src="images/card.png" width="620" alt="The card for a washer that is washing and a dryer that is drying">
 
-`custom:laundry-machine-card` draws the washer or dryer, animated to show what the machine is doing:
-- The display shows the time left, and the door's ring fills with progress.
-- The drum agitates, spins or tumbles, and water rises in the washer.
-- The dryer glows warm while drying and cool while cooling, and steam rises on steam courses.
-- The door opens on a door-open pause, and the ring turns red with the code on the display on an error.
+`custom:laundry-machine-card` draws the washer or dryer from the front in 3D, and it moves the way the machine does:
+- The display shows the time left, and the light around the window fills with progress.
+- The clothes tumble with the drum and stick to its wall in a spin. The faster the spin setting, the faster it turns.
+- Water runs in, rises and is let out. Its colour follows the temperature, and more soil means murkier water.
+- The dryer glows warm while drying and cool while cooling. A steam course fills the drum with steam.
+- The load follows the course: towels, jeans, bedding, or an empty drum for Tub Clean.
+- The door opens on a door-open pause, and the light turns red with the code on the display on an error.
+
+It only draws while it is on the screen and something moves, and draws less often on slow devices. With *reduce motion* on
+in the device's settings it stays still, and a browser without WebGL 2 shows a simpler drawing.
 
 Beside the drawing it shows:
 - the status, course and settings;
@@ -36,6 +41,7 @@ type: custom:laundry-machine-card
 kind: washer          # washer or dryer: the drawing, and the default prefix and name
 prefix: washer        # optional: the entity prefix (sensor.<prefix>_status); set it if you named the appliance differently
 name: Washer          # optional
+finish: black         # optional: black (black steel, the default) or white
 preview: washing      # optional, for trying it out: show this state whatever the machine reports
 ```
 

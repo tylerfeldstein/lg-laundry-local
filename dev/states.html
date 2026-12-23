@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- Every state of both machines as the card shows it, without Home Assistant. From the repository's folder:
+       python3 -m http.server 8000      then http://localhost:8000/dev/states.html
+     ?state=washing,done  only these     ?kind=dryer     ?theme=dark     ?width=420  a card's width
+     ?finish=white   ?flat=1  without WebGL   ?course=towels   ?temperature=hot   ?spin=low   ?steam=1   ?turbowash=1   ?progress=70   ?picture=1  the drawing only
+     dev/pictures.mjs makes the still pictures with it. -->
+<meta charset="utf-8"><title>Every state</title>
+<style>
+  body { margin: 16px; font: 14px/1.4 Roboto, system-ui, sans-serif; background: var(--page); color: var(--primary-text-color);
+    --page: #fafafa; --card: #fff; --primary-text-color: #141414; --secondary-text-color: #5e5e5e; --divider-color: #e0e0e0; --secondary-background-color: #ececec; }
+  body.dark { --page: #111; --card: #1c1c1c; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --divider-color: #333; --secondary-background-color: #2a2a2a; }
+  main { display: flex; flex-wrap: wrap; gap: 14px; align-items: start; }
+  figure { margin: 0; } figcaption { opacity: .6; margin: 0 0 4px 4px; }
+  ha-card { background: var(--card); border: 1px solid var(--divider-color); border-radius: 12px; }
+</style>
+<main></main>
+<script type="module">
+  if (new URLSearchParams(location.search).get("flat")) HTMLCanvasElement.prototype.getContext = () => null;
+  await import("../custom_components/lg_laundry/frontend/laundry-machine-card.js");
+  const ask = new URLSearchParams(location.search), get = (k, d) => ask.get(k) ?? d;
+  const dark = get("theme") === "dark", width = Number(get("width", 420));
+  document.body.classList.toggle("dark", dark);
+  const names = (await (await fetch("../custom_components/lg_laundry/translations/en.json")).json()).entity.sensor;
+  const WASHER = ["off", "idle", "delayed", "confirm_start", "detecting", "filling", "detergent", "pre_wash", "washing", "rinsing", "rinse_hold", "spinning",
+    "paused", "door_open_pause", "done", "refreshing", "error", "diagnosis", "unknown", "unavailable"];
+  const DRYER = ["off", "idle", "delayed", "drying", "cooling", "paused", "done", "wrinkle_care", "error", "diagnosis", "unknown", "unavailable"];
+  const RUNNING = ["detecting", "filling", "detergent", "pre_wash", "washing", "rinsing", "rinse_hold", "spinning", "drying", "cooling", "paused", "door_open_pause"];
+  const DONE = { detecting: 2, filling: 6, detergent: 9, pre_wash: 14, washing: 35, rinsing: 62, rinse_hold: 80, spinning: 90, drying: 45, cooling: 92, paused: 40, door_open_pause: 40 };
+  const title = (s) => String(s).replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+
+  export function hassFor(kind, state) {
+    const p = kind, on = RUNNING.includes(state), washer = kind === "washer", progress = Number(get("progress", DONE[state] ?? 0)), total = washer ? 58 : 41;
+    const states = {}, sensor = (n, state, attributes = {}) => { states[`sensor.${p}_${n}`] = { state: String(state), attributes, last_changed: "2026-01-15T10:30:00" }; };
+    const flag = (n, v, attributes = {}) => { states[`binary_sensor.${p}_${n}`] = { state: v ? "on" : "off", attributes }; };
+    sensor("status", state);
+    const minutes = on ? Math.round(total * (1 - progress / 100)) : 0;
+    sensor("time_remaining", minutes); sensor("progress", progress); sensor("cycle_time", total);
+    sensor("finishes_at", on ? new Date(new Date("2026-01-15T10:30:00").getTime() + minutes * 6e4).toISOString() : "2026-01-15T10:30:00");
+    const options = washer ? ["normal", "heavy_duty", "towels", "jeans", "bedding", "bright_whites", "delicates", "sportswear", "kidswear", "tub_clean"] : ["normal", "towels", "jeans", "bedding", "delicates", "time_dry"];
+    sensor("course", get("course", "normal"), { options });
+    if (washer) { sensor("temperature", get("temperature", "warm")); sensor("spin", get("spin", "high")); sensor("soil_level", get("soil", "normal")); sensor("delay_wash", state === "delayed" ? 190 : 0); sensor("washes_since_tub_clean", 12); }
+    else { sensor("temperature", get("temperature", "mid_high")); sensor("dry_level", "normal"); sensor("delay", state === "delayed" ? 190 : 0); }
+    flag("error", state === "error", { error: state === "error" ? (washer ? "OE" : "d80") : null });
+    flag("remote_start", washer); flag("child_lock", get("lock")); flag("steam", get("steam")); flag("turbowash", get("turbowash"));
+    if (!washer && !get("still")) flag("drum_turning", ["drying", "cooling", "wrinkle_care"].includes(state));
+    return { states, themes: { darkMode: dark }, locale: { language: "en" },
+      formatEntityState: (s) => Object.values(names).map((n) => n.state?.[s.state]).find(Boolean) || title(s.state) };
+  }
+
+  const only = get("state")?.split(","), kinds = get("kind") ? [get("kind")] : ["washer", "dryer"];
+  window.cards = [];
+  for (const kind of kinds) for (const state of only || (kind === "washer" ? WASHER : DRYER)) {
+    const figure = document.createElement("figure"); figure.style.width = `${width}px`;
+    if (!get("picture")) figure.innerHTML = `<figcaption>${kind}: ${state}</figcaption>`;
+    const card = document.createElement("laundry-machine-card");
+    card.setConfig({ type: "custom:laundry-machine-card", kind, finish: get("finish") });
+    if (state === "paused" || state === "door_open_pause") { card.hass = hassFor(kind, kind === "washer" ? "washing" : "drying"); }
+    card.hass = hassFor(kind, state);
+    figure.append(card); document.querySelector("main").append(figure); window.cards.push(card);
+  }
+</script>
