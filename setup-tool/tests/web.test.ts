@@ -284,6 +284,41 @@ describe('the jobs', () => {
     expect(engine.state.connection.ok).toBe(true)
   })
 
+  it('plays a sample cycle one step at a time', async () => {
+    const steps = [
+      { state: 'washing', left: 42 },
+      { state: 'spinning', left: 9 },
+    ]
+    let sample = { appliance: 'washer', steps, step: 0, reported: true, over: false }
+    const sampleStep = async (step: number) => {
+      const over = step >= steps.length
+      sample = { ...sample, step: over ? sample.step : step, over }
+      return sample
+    }
+    const { signIn, job, engine } = await start(parts({}, { startSample: async () => sample, sampleStep }))
+    await signIn()
+    expect(await job('preview-step')).toMatchObject({ text: 'No sample is running.' })
+    expect(await job('preview', { phone: 'phone', type: 'washer' })).toBeNull()
+    expect(engine.state.sample).toMatchObject({ step: 0, over: false })
+    await job('preview-step')
+    expect(engine.state.sample).toMatchObject({ step: 1, over: false })
+    await job('preview-step', { finish: true })
+    expect(engine.state.sample).toMatchObject({ over: true })
+  })
+
+  it('lets an older integration play the whole sample by itself', async () => {
+    const startSample = async () => {
+      throw new Refused('Not found', '404')
+    }
+    const played: unknown[] = []
+    const playSample = async (...input: unknown[]) => void played.push(input)
+    const { signIn, job, engine } = await start(parts({}, { startSample, playSample }))
+    await signIn()
+    expect(await job('preview', { phone: 'phone', type: 'dryer' })).toBeNull()
+    expect(played).toEqual([['phone', 'dryer']])
+    expect(engine.state.sample).toMatchObject({ steps: [], over: true })
+  })
+
   it('runs one at a time, and forgets everything after signing out', async () => {
     let go = () => {}
     const findHomes = () => new Promise<[]>((done) => (go = () => done([])))

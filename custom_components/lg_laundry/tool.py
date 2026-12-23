@@ -19,6 +19,7 @@ from homeassistant.components.http import KEY_HASS, HomeAssistantView, require_a
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import slugify
 
@@ -43,7 +44,7 @@ log = Log("tool")
 
 
 def register_tool_views(hass: HomeAssistant) -> None:
-    for view in (AppliancesView, ApplianceView, LiveActivityView, SettingsView, CertificateView, RecordsView, ModelView):
+    for view in (AppliancesView, ApplianceView, LiveActivityView, PreviewView, SettingsView, CertificateView, RecordsView, ModelView):
         hass.http.register_view(view())
 
 
@@ -159,15 +160,66 @@ class LiveActivityView(HomeAssistantView):
             page = (await request.json())[CONF_OPEN]
         except (ValueError, KeyError, TypeError) as err:
             raise web.HTTPBadRequest from err
-        if page is None:
-            if CONF_LIVE_ACTIVITY in request.app[KEY_HASS].data[DOMAIN].conf:
-                return self.json_message("live_activity is in configuration.yaml. Take it out there", HTTPStatus.CONFLICT)
-            await _save(request, _entry(request), {CONF_LIVE_ACTIVITY: None})
-            return self.json({CONF_OPEN: None})
-        if not isinstance(page, str) or not page.startswith("/") or len(page) > 200:
+        entry, hass = _entry(request), request.app[KEY_HASS]
+        in_yaml = CONF_LIVE_ACTIVITY in hass.data[DOMAIN].conf
+        if page is None and in_yaml:
+            return self.json_message("live_activity is in configuration.yaml. Take it out there", HTTPStatus.CONFLICT)
+        if page is not None and (not isinstance(page, str) or not page.startswith("/") or len(page) > 200):
             return self.json_message("It needs a page of Home Assistant, such as /lg-laundry", HTTPStatus.BAD_REQUEST)
-        await _save(request, _entry(request), {CONF_LIVE_ACTIVITY: {CONF_OPEN: page}})
+        chosen = None if page is None else {CONF_OPEN: page}
+        if entry.options.get(CONF_LIVE_ACTIVITY) != chosen:
+            hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_LIVE_ACTIVITY: chosen})
+            if not in_yaml and entry.state is ConfigEntryState.LOADED:
+                from . import async_show_cycles  # it imports this module
+
+                await async_show_cycles(hass, entry, chosen)  # not a reload, which would cut the appliances off
         return self.json({CONF_OPEN: page})
+
+
+class PreviewView(HomeAssistantView):
+    """A sample cycle on one iOS device, for trying it. post starts it, and put goes on to a step; after the last one it is
+    done. get says whether the device has the card, which it needs to have before it can change."""
+
+    url = "/api/lg_laundry/preview"
+    name = "api:lg_laundry:preview"
+
+    @require_admin
+    async def get(self, request: web.Request) -> web.Response:
+        return self.json(self._sample(request).state())
+
+    @require_admin
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app[KEY_HASS]
+        _entry(request)
+        now = hass.data[DOMAIN]
+        if now.live_activity is None or now.showing is None:
+            return self.json_message("Cycles on the Lock Screen are off", HTTPStatus.CONFLICT)
+        try:
+            data = vol.Schema({vol.Required("device_id"): str, vol.Required("appliance"): vol.In(["washer", "dryer"])})(await request.json())
+            sample = now.live_activity.Preview(hass, now.showing, data["device_id"], data["appliance"])
+        except (ValueError, vol.Invalid, ServiceValidationError) as err:
+            return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
+        if now.preview:
+            await now.preview.stop()
+        now.preview = sample
+        await sample.start()
+        return self.json(sample.state())
+
+    @require_admin
+    async def put(self, request: web.Request) -> web.Response:
+        sample = self._sample(request)
+        try:
+            step = vol.Schema({vol.Required("step"): vol.All(int, vol.Range(min=0))})(await request.json())["step"]
+        except (ValueError, vol.Invalid) as err:
+            raise web.HTTPBadRequest from err
+        await sample.go(step)
+        return self.json(sample.state())
+
+    def _sample(self, request: web.Request):
+        _entry(request)
+        if (sample := request.app[KEY_HASS].data[DOMAIN].preview) is None:
+            raise web.HTTPNotFound
+        return sample
 
 
 class SettingsView(HomeAssistantView):

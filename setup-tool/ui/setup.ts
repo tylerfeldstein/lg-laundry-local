@@ -115,3 +115,18 @@ export function useAtOnce(name: Job, needed: boolean, input: Record<string, unkn
     void send(name, input)
   })
 }
+
+/** How long a machine may take to come online before the page says what to look at. */
+export const USUAL = 2 * 60_000
+
+/** Whether something has been waited for longer than usual. */
+export function useLate(waiting: boolean, usual = USUAL): boolean {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    setLate(false)
+    if (!waiting) return
+    const timer = setTimeout(() => setLate(true), usual)
+    return () => clearTimeout(timer)
+  }, [waiting, usual])
+  return late
+}

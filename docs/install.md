@@ -171,6 +171,11 @@ Turn the dial once and see whether the values are right. If one is wrong or miss
 
 <img src="images/setup/complete.webp" width="720" alt="Setup is complete. The washer is connected, and there is a link to its dashboard page.">
 
+If you chose the Lock Screen, you can try it here. Choose your iPhone or iPad, select **Play a sample cycle**, and lock the device. Your
+machines don't do anything, and you decide when the sample goes on to the next stage and when it's done.
+
+<img src="images/setup/sample.webp" width="720" alt="A sample cycle on My iPhone, with its four stages. The buttons say Go to the next stage and Finish the cycle.">
+
 You can now select **Close the setup**, and press Ctrl+C in the terminal. Start the app again whenever you want to change
 something.
 

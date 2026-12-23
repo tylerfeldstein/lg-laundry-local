@@ -25,6 +25,7 @@ export type Job =
   | 'sign-out'
   | 'finish'
   | 'preview'
+  | 'preview-step'
   | 'codes'
   | 'name-code'
   | 'forget-codes'
@@ -60,6 +61,16 @@ export type DecodingState = {
   /** What was entered for the setting so far. */
   had: string[]
   result: { usable: boolean; found: string[]; missing: string[]; unsure: boolean } | null
+}
+
+/** A made-up cycle on an iOS device. `steps` is empty with an LG Laundry that plays all of it by itself. */
+export type Sample = {
+  appliance: Kind
+  steps: { state: string; left: number }[]
+  step: number
+  /** The device has told Home Assistant that it shows the card. It can't change before that. */
+  reported: boolean
+  over: boolean
 }
 
 export type State = {
@@ -101,6 +112,7 @@ export type State = {
   dashboard: string | null
   finished: boolean
   liveActivity: boolean
+  sample: Sample | null
   codes: CodesState | null
   decoding: DecodingState | null
 }

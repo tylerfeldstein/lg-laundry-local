@@ -3,6 +3,7 @@
     python3 tests/end-to-end/phones.py cycle    a wash, swiped away on one phone, with a restart in the middle
     python3 tests/end-to-end/phones.py after    a late phone, a restart after the end, the next wash, a cancelled cycle
     python3 tests/end-to-end/phones.py preview  the action that plays a cycle on one phone
+    python3 tests/end-to-end/phones.py steps    the same from the setup, one step at a time
 
 They can run at the same time. HA_IMAGE picks another Home Assistant.
 """
@@ -189,6 +190,43 @@ async def preview(home: Home, phones: Phones, wash: list[str]) -> None:
     ok(not events(phone="Other"), "only on the phone that was chosen")
 
 
+async def steps(home: Home, phones: Phones, wash: list[str]) -> None:
+    phones.add("Holder")
+    phones.add("Droid", iphone=False)
+    path, there = "/api/lg_laundry/preview", {"appliance": "washer"}
+
+    async def call(method: str, body: dict | None = None) -> dict:
+        return await asyncio.to_thread(home.api, method, path, body)
+
+    assert await call("GET") is None, "no sample yet"
+    droid = post(home, "/api/template", {"template": "{{ device_id('Droid') }}"})
+    for device in ("nothing", droid):
+        try:
+            await call("POST", {**there, "device_id": device})
+        except RuntimeError as err:
+            assert "show Live Activities" in str(err), err
+        else:
+            raise AssertionError("a device that can't show cards was accepted")
+    device = post(home, "/api/template", {"template": "{{ device_id('Holder') }}"})
+    said = await call("POST", {**there, "device_id": device})
+    ok(events() == ["start"] and not said["reported"] and len(said["steps"]) == 6, "the setup starts a sample, and is answered at once")
+    phones.has_card("Holder", started())
+    ok((await call("GET"))["reported"], "it knows when the phone has the card")
+    await call("PUT", {"step": 1})
+    await call("PUT", {"step": 1})
+    ok(events() == ["start", "update"], "one step at a time, also when it is asked twice")
+    said = await call("PUT", {"step": 6})
+    end = pushes[-1]
+    ok(said["over"] and events()[-1] == "end" and end["title"] == "Washer done", "it is finished when the user says so")
+
+    first, said = started(), len(pushes)
+    await asyncio.sleep(1.1)  # the tag has the second in it
+    await call("POST", {**there, "device_id": device})
+    phones.has_card("Holder", started())
+    await call("POST", {"appliance": "dryer", "device_id": device})
+    ok(started() != first and events(said) == ["start", "end", "start"], "another sample takes the place of the one before")
+
+
 def post(home: Home, path: str, body: dict) -> str:
     request = urllib.request.Request(home.url + path, json.dumps(body).encode())
     request.add_header("Content-Type", "application/json")
@@ -198,7 +236,7 @@ def post(home: Home, path: str, body: dict) -> str:
 
 
 def main() -> None:
-    part = {"cycle": cycle, "after": after, "preview": preview}[sys.argv[1]]
+    part = {"cycle": cycle, "after": after, "preview": preview, "steps": steps}[sys.argv[1]]
     server = ThreadingHTTPServer(("0.0.0.0", 0), PushServer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     finished = (ROOT / "examples/home-assistant/laundry-finished.yaml").read_text()

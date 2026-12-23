@@ -19,6 +19,7 @@ they do get the [notification](#get-a-notification-when-its-done).
 2. In the last step of the [setup app](install.md#step-6-choose-where-to-see-it), select **Show running cycles**, and then **Finish**.
 3. Choose your device under **Try it on an iOS device**, select **Play a sample cycle**, and lock it. The first time, iOS or the
    app asks whether to allow Live Activities.
+4. Select **Go to the next stage** to watch the card change, and **Finish the cycle** at the end.
 
 Every iOS device that's signed in to the app gets the cards. To turn them off on one of them, go to **Settings** > **Apps** > **Home
 Assistant** > **Live Activities** on that device.
@@ -35,7 +36,7 @@ lg_laundry:
 ```
 
 To try it, go to **Settings** > **Developer tools** > **Actions**, and run **LG Laundry (local): Preview the Live Activity** for your
-phone. It plays a whole cycle in under two minutes.
+phone. It plays a whole cycle by itself in under two minutes.
 
 </details>
 

@@ -224,11 +224,13 @@ class Follower:
         return bool(self.cycle.finish and status.state not in PAUSED and now > self.cycle.finish + LOST)
 
 
-async def async_follow(hass: HomeAssistant, entry: ConfigEntry, hub: Hub, conf: dict) -> None:
-    """Give each configured machine a card."""
+async def async_follow(hass: HomeAssistant, hub: Hub, conf: dict) -> Callable[[], None]:
+    """Give each configured machine a card. Returns what ends that."""
+    register_preview(hass, conf)
     store: Store[dict[str, dict]] = Store(hass, 1, f"{DOMAIN}.live_activity")
     known = await store.async_load() or {}
     followers: list[Follower] = []
+    ends: list[Callable[[], None]] = []
 
     @callback
     def save() -> None:
@@ -238,55 +240,113 @@ async def async_follow(hass: HomeAssistant, entry: ConfigEntry, hub: Hub, conf: 
         card = Card(hass, appliance.name, conf.get(CONF_OPEN))
         follower = Follower(hass, appliance, card, known.get(appliance.did), save)
         followers.append(follower)
-        entry.async_on_unload(async_dispatcher_connect(hass, signal(appliance.did), follower.changed))
-        entry.async_on_unload(follower.stop)
+        ends += [async_dispatcher_connect(hass, signal(appliance.did), follower.changed), follower.stop]
+        if appliance.status is not None:  # turned on while the machine runs
+            follower.changed()
 
     async def each_minute(now) -> None:
         # A phone may report its card late, and a machine may go quiet.
         await asyncio.gather(*(f.check() for f in followers if f.announced and f.cycle))
         await clear_left(hass)
 
-    entry.async_on_unload(async_track_time_interval(hass, each_minute, timedelta(minutes=1)))
+    ends.append(async_track_time_interval(hass, each_minute, timedelta(minutes=1)))
+
+    @callback
+    def end() -> None:
+        for each in ends:
+            each()
+
+    return end
+
+
+SAMPLE = {
+    protocol.WASHER: (("washing", 42), ("washing", 30), ("rinsing", 22), ("paused", 18), ("rinsing", 17), ("spinning", 9)),
+    protocol.DRYER: (("drying", 42), ("drying", 25), ("drying", 12), ("cooling", 5)),
+}
+LEFT_ALONE = timedelta(minutes=15)  # a sample nobody finishes goes away
+
+
+class Preview:
+    """A made-up cycle on one phone, for the action and for the setup."""
+
+    def __init__(self, hass: HomeAssistant, conf: dict, device_id: str, kind: str) -> None:
+        device = dr.async_get(hass).async_get(device_id)
+        entries = hass.data.get(MOBILE_APP, {}).get(DATA_CONFIG_ENTRIES, {}).values()
+        phone = next((e for e in entries if device and (MOBILE_APP, e.data[ATTR_DEVICE_ID]) in device.identifiers), None)
+        self.hass, self.kind, self.steps = hass, kind, SAMPLE[kind]
+        self.card = Card(hass, kind.title(), conf.get(CONF_OPEN), phone.entry_id if phone else "")
+        if not self.card.phones():
+            raise ServiceValidationError(
+                "This device can't show Live Activities, or its app hasn't told Home Assistant yet. Open the app on it once"
+            )
+        self.at = 0
+        self.cycle: Cycle | None = None
+        self.over = False
+        self._lock = asyncio.Lock()
+        self._timer: Callable[[], None] | None = None
+
+    def state(self) -> dict:
+        steps = [{"state": state, "left": left} for state, left in self.steps]
+        return {"appliance": self.kind, "steps": steps, "step": self.at, "reported": self.over or self.card.reported(), "over": self.over}
+
+    async def start(self) -> None:
+        self.cycle = Cycle.start(self.kind, self._status(), dt_util.now())
+        self._timer = async_call_later(self.hass, LEFT_ALONE, self._forgotten)
+        await self.card.start(self.cycle)
+
+    def _status(self) -> Status:
+        state, left = self.steps[self.at]
+        return Status(state, 0, left, 48)
+
+    async def go(self, step: int) -> None:
+        """On to a later step. After the last one the cycle is done."""
+        async with self._lock:
+            if self.over or step <= self.at:
+                return
+            if step >= len(self.steps):
+                await self._end(self.cycle.ended(dt_util.now()))
+                return
+            self.at = step
+            self.cycle = self.cycle.follow(self._status(), dt_util.now())
+            await self.card.update(self.cycle)
+
+    async def stop(self) -> None:
+        """Away at once."""
+        async with self._lock:
+            if not self.over:
+                await self._end(None)
+
+    async def _forgotten(self, _now) -> None:
+        self._timer = None
+        await self.stop()
+
+    async def _end(self, cycle: Cycle | None) -> None:
+        self.over = True
+        if self._timer:
+            self._timer()
+            self._timer = None
+        await self.card.end(cycle)
 
 
 def register_preview(hass: HomeAssistant, conf: dict) -> None:
     """The action lg_laundry.preview_live_activity: a whole cycle in two minutes, on one phone."""
 
     async def preview(call: ServiceCall) -> None:
-        device = dr.async_get(hass).async_get(call.data["device_id"])
-        entries = hass.data.get(MOBILE_APP, {}).get(DATA_CONFIG_ENTRIES, {}).values()
-        phone = next((e for e in entries if device and (MOBILE_APP, e.data[ATTR_DEVICE_ID]) in device.identifiers), None)
-        kind = call.data["appliance"]
-        card = Card(hass, kind.title(), conf.get(CONF_OPEN), phone.entry_id if phone else "")
-        if not card.phones():
-            raise ServiceValidationError(
-                "This device can't show Live Activities, or its app hasn't told Home Assistant yet. Open the app on it once"
+        sample = Preview(hass, conf, call.data["device_id"], call.data["appliance"])
+        await sample.start()
+        for _ in range(60):
+            if sample.card.reported():
+                break
+            await asyncio.sleep(1)
+        else:
+            await sample.stop()
+            raise HomeAssistantError(
+                "The phone hasn't reported the card within a minute, so it can't be updated. The app needs to reach Home "
+                "Assistant from where the phone is, and Live Activities must be on in its settings"
             )
-        steps = {
-            protocol.WASHER: (("washing", 42), ("washing", 30), ("rinsing", 22), ("paused", 18), ("rinsing", 17), ("spinning", 9)),
-            protocol.DRYER: (("drying", 42), ("drying", 25), ("drying", 12), ("cooling", 5)),
-        }[kind]
-        cycle = None
-        for state, left in steps:
-            status = Status(state, 0, left, 48)
-            if cycle is None:
-                cycle = Cycle.start(kind, status, dt_util.now())
-                await card.start(cycle)
-                for _ in range(60):
-                    if card.reported():
-                        break
-                    await asyncio.sleep(1)
-                else:
-                    await card.end(None)
-                    raise HomeAssistantError(
-                        "The phone hasn't reported the card within a minute, so it can't be updated. The app needs to reach Home "
-                        "Assistant from where the phone is, and Live Activities must be on in its settings"
-                    )
-            else:
-                cycle = cycle.follow(status, dt_util.now())
-                await card.update(cycle)
+        for step in range(1, len(sample.steps) + 1):
             await asyncio.sleep(15)
-        await card.end(cycle.ended(dt_util.now()))
+            await sample.go(step)
 
     hass.services.async_register(
         DOMAIN,

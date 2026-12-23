@@ -108,6 +108,8 @@ try {
       await run(`await press("Stop"); await title("What Washer reports"); await press("Back to my"); await title("is connected");`);
       await run(`await press("Continue"); await pick("Make a page"); await pick("Show running cycles");`); await shot("finish", TASK);
       await run(`await press("Finish"); await title("complete");`); await shot("complete", TASK);
+      await run(`await fill("iOS device", "phone"); await press("Play a sample"); await press("next stage"); await until(() => by("main li", "Rinsing")?.innerText.includes("This is on"), "the next stage");`);
+      await shot("sample", `rows(by("main h2", "Try it on"), by("main button", "Finish the cycle"))`);
     }),
     // A reverse proxy that Home Assistant doesn't trust yet, and a broker
     walk(browser, 5292, "docker,untrusted", async (page) => {

@@ -27,7 +27,7 @@ import { Failure } from '../components/failure.tsx'
 import { MachinePicture } from '../components/machine.tsx'
 import { Panel } from '../components/panel.tsx'
 import { LiveMachine } from '../components/washer.tsx'
-import { send, useJob, useSetup } from '../setup.ts'
+import { send, useJob, useLate, useSetup } from '../setup.ts'
 import { Codes } from './codes.tsx'
 
 const SECURITY: readonly (readonly [Security, string])[] = [
@@ -84,9 +84,6 @@ function about(m: Machine): string {
   return m.remaining && !NOT_RUNNING.includes(m.state) ? `${status}, ${minutes(m.remaining)} left` : status
 }
 
-/** How long a machine may take to come online before the page says what to look at. */
-const USUAL = 2 * 60_000
-
 function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: string) => void; go: Go }) {
   const { machines, arrivals, home } = useSetup()
   const remove = useJob('remove')
@@ -94,15 +91,12 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
   const codes = useJob('codes')
   const [sure, setSure] = useState<string | null>(null)
   const [asked, setAsked] = useState(false)
-  const [late, setLate] = useState(false)
   const offline = machines.filter((m) => !m.connected)
   const waiting = offline.length > 0
   const names = offline.map((m) => m.name).join(' and ')
+  const late = useLate(waiting)
   useEffect(() => {
-    setLate(false)
-    if (!waiting) return setAsked(false)
-    const timer = setTimeout(() => setLate(true), USUAL)
-    return () => clearTimeout(timer)
+    if (!waiting) setAsked(false)
   }, [waiting])
   return (
     <Screen

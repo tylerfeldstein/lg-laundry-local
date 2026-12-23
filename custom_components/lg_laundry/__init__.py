@@ -24,7 +24,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_USER, ConfigEntry
 from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE, EVENT_HOMEASSISTANT_STOP, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.importlib import async_import_module
@@ -135,6 +135,8 @@ class _Settings:
     problem: str = ""
     yaml: bool = True  # whether it is from configuration.yaml
     live_activity: ModuleType | None = None  # the module, when it is on
+    showing: ConfigType | None = None  # what it is on with
+    preview: object = None  # the sample that the setup plays
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -181,15 +183,30 @@ async def _prepare(hass: HomeAssistant, conf: ConfigType) -> None:
         register_views(hass, enrollment)
 
 
-async def _live_activity(hass: HomeAssistant, conf: ConfigType) -> ModuleType | None:
+async def _live_activity(hass: HomeAssistant) -> ModuleType | None:
     """Loaded only when asked for: it needs parts of mobile_app that may change, and the rest works without it."""
     try:
         module = await async_import_module(hass, f"{__package__}.live_activity")
     except ImportError as err:
         log.error("live_activity_off", "Live Activities don't work with this version of Home Assistant. Everything else does", reason=err)
         return None
-    module.register_preview(hass, conf)
     return module
+
+
+async def async_show_cycles(hass: HomeAssistant, entry: ConfigEntry, conf: ConfigType | None) -> None:
+    """Cycles on the Lock Screen: on, with another page, or off (None). The appliances stay connected."""
+    settings: _Settings = hass.data[DOMAIN]
+    hub: Hub = entry.runtime_data
+    if hub.unfollow:
+        hub.unfollow()
+        hub.unfollow = None
+    settings.showing = conf
+    if conf is None:
+        return
+    if settings.live_activity is None:
+        settings.live_activity = await _live_activity(hass)
+    if settings.live_activity is not None:
+        hub.unfollow = await settings.live_activity.async_follow(hass, hub, conf)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -238,12 +255,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except OSError as err:
             log.error("not_started", "The appliances can't be reached", reason=err)
 
-    live_activity = conf.get(CONF_LIVE_ACTIVITY, entry.options.get(CONF_LIVE_ACTIVITY))
-    if live_activity is not None:
-        if settings.live_activity is None:
-            settings.live_activity = await _live_activity(hass, live_activity)
-        if settings.live_activity is not None:
-            await settings.live_activity.async_follow(hass, entry, hub, live_activity)
+    await async_show_cycles(hass, entry, conf.get(CONF_LIVE_ACTIVITY, entry.options.get(CONF_LIVE_ACTIVITY)))
+
+    @callback
+    def unfollow() -> None:
+        if hub.unfollow:
+            hub.unfollow()
+
+    entry.async_on_unload(unfollow)
     if isinstance(transport, BuiltIn):
         try:
             await hub.async_start()

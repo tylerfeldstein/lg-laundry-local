@@ -73,6 +73,7 @@ const fresh = (): Omit<State, 'job' | 'doing' | 'error' | 'component' | 'homes' 
   arrivals: [],
   dashboard: null,
   finished: false,
+  sample: null,
   liveActivity: false,
   codes: null,
   decoding: null,
@@ -326,12 +327,32 @@ export class Engine {
       }),
     preview: (input) => {
       const [phone, type] = [text(input, 'phone'), text(input, 'type') as Kind]
-      return this.run(
-        'preview',
-        'Playing a cycle on your device',
-        async () => void (await this.signedIn().preview(phone, type)),
-      )
+      return this.run('preview', 'Sending the card', async () => {
+        const ha = this.signedIn()
+        this.change({ sample: null })
+        try {
+          this.change({ sample: await ha.startSample(phone, type) })
+        } catch (e) {
+          if ((e as Refused).code !== '404') throw e
+          const sample = { appliance: type, steps: [], step: 0, reported: true, over: false }
+          this.change({ sample })
+          try {
+            await ha.playSample(phone, type)
+            this.change({ sample: { ...sample, over: true } })
+          } catch (e) {
+            this.change({ sample: null })
+            throw e
+          }
+        }
+      })
     },
+    'preview-step': (input) =>
+      this.run('preview-step', 'Changing the card', async () => {
+        const sample = this.state.sample
+        if (!sample?.steps.length) throw new Refused('No sample is running.', 'input')
+        const step = input.finish === true ? sample.steps.length : sample.step + 1
+        this.change({ sample: await this.signedIn().sampleStep(step) })
+      }),
     codes: (input) => {
       const id = text(input, 'id')
       return this.run('codes', 'Asking Home Assistant', () => this.openCodes(id))
@@ -524,6 +545,13 @@ export class Engine {
       const { machines, arrivals: before, home } = this.state
       if (JSON.stringify(now) !== JSON.stringify({ machines, arrivals: before }) || !home.reachable)
         this.change({ ...now, home: { ...home, reachable: true } })
+      const { sample } = this.state
+      if (sample?.steps.length && !sample.over && !this.state.job) {
+        const next = await this.ha.sample().catch(() => null)
+        // A step that was taken meanwhile knows better.
+        if (next && this.state.sample === sample && JSON.stringify(next) !== JSON.stringify(sample))
+          this.change({ sample: next })
+      }
     } catch (e) {
       // This computer may be on the appliance's network now.
       if ((e as Refused).code === 'signed-out') this.change({ home: null })

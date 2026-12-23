@@ -265,6 +265,12 @@ assert.equal((await fetch(`${address}/lg-laundry`)).status, 404)
 await good('finish', { dashboard: true, liveActivity: true })
 assert.equal(now().dashboard, `${address}/lg-laundry`)
 assert.equal((await fetch(now().dashboard ?? '')).status, 200)
+// Neither choice cuts the washer off.
+for (const liveActivity of [true, false, true]) {
+  await good('finish', { dashboard: true, liveActivity })
+  await good('look')
+  assert.equal(now().machines[0]?.connected, true, 'the washer stays connected')
+}
 await washes()
 ok('made the dashboard and turned the Lock Screen on')
 

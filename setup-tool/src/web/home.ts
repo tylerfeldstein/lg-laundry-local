@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Records } from '../decoding/home.ts'
 import type { ModelFile } from '../decoding/models.ts'
+import type { Sample } from './state.ts'
 
 export const REPOSITORY = 'tylerfeldstein/lg-laundry-local'
 const COMPONENT = 'lg_laundry'
@@ -163,14 +164,14 @@ export class HomeAssistant {
     return this.access
   }
 
-  async api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async api<T>(method: string, path: string, body?: unknown, wait = 20_000): Promise<T> {
     const token = await this.bearer()
     const reply = await fetch(`${this.origin}/api/${path}`, {
       method,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       redirect: 'error',
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(wait),
     }).catch((e) => {
       throw unreachable(e, this.origin)
     })
@@ -458,8 +459,14 @@ export class HomeAssistant {
   forgetModel = (model: string) => this.api('DELETE', `${COMPONENT}/model?model=${encodeURIComponent(model)}`)
   /** null: off */
   liveActivity = (open: string | null) => this.api('PUT', `${COMPONENT}/live_activity`, { open })
-  preview = (phone: string, appliance: Kind) =>
-    this.api('POST', `services/${COMPONENT}/preview_live_activity`, { device_id: phone, appliance })
+  /** A made-up cycle on an iOS device. Throws Refused '404' if this version only has the one below. */
+  startSample = (phone: string, appliance: Kind) =>
+    this.api<Sample>('POST', `${COMPONENT}/preview`, { device_id: phone, appliance })
+  sample = () => this.api<Sample>('GET', `${COMPONENT}/preview`)
+  sampleStep = (step: number) => this.api<Sample>('PUT', `${COMPONENT}/preview`, { step })
+  /** It is answered when the whole cycle was played: at least a minute, and another one if the device is slow. */
+  playSample = (phone: string, appliance: Kind) =>
+    this.api('POST', `services/${COMPONENT}/preview_live_activity`, { device_id: phone, appliance }, 240_000)
 
   /** A dashboard of its own, so that none of the user's is changed. */
   async dashboard(machines: Machine[]): Promise<string> {

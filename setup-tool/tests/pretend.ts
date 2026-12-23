@@ -1,13 +1,15 @@
 // The whole setup in the browser without Home Assistant, a DNS server or an appliance, to work on the page:
 //   node tests/pretend.ts        or, with hot reload:   node src/web/dev.ts tests/pretend.ts
 // PRETEND picks what goes wrong or differs, separated by commas: no-home, not-admin, old, docker, yaml, proxy, port,
-// untrusted (with old-proxy-list: before 2026.12), new-model, unreadable, silent, no-record, other-dns, unifi, by-hand, two, not-arrived, no-phone.
+// untrusted (with old-proxy-list: before 2026.12), new-model, unreadable, silent, no-record, other-dns, unifi, by-hand, two, not-arrived, no-phone,
+// reconnects (at the end), and for the sample cycle: old-sample, no-card, silent-phone.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { type Check, Problem } from '../src/check.ts'
 import { knownModels, type ModelFile } from '../src/decoding/models.ts'
 import { type Parts, real } from '../src/web/engine.ts'
-import type { HomeAssistant, Machine, Overview, Settings } from '../src/web/home.ts'
+import { type HomeAssistant, type Kind, type Machine, type Overview, Refused, type Settings } from '../src/web/home.ts'
 import { main } from '../src/web/server.ts'
+import type { Sample } from '../src/web/state.ts'
 import { Simulated } from './panel.ts'
 
 const has = (what: string) => (process.env.PRETEND ?? '').split(',').includes(what)
@@ -131,14 +133,42 @@ const home = (address: string, client: string) =>
       await sleep(900)
       return `${new URL(address).origin}/lg-laundry`
     },
-    liveActivity: async () => {},
+    liveActivity: async () => {
+      if (!has('reconnects')) return
+      for (const m of machines) m.connected = false
+      setTimeout(() => {
+        for (const m of machines) m.connected = true
+      }, 9000)
+    },
     untrustedProxy: async () => ({ address: '192.168.1.30', here: !has('old-proxy-list') }),
     trustProxy: async () => {
       await sleep(3000)
       trusted = true
     },
-    preview: () => sleep(1500),
+    startSample: async (_: string, appliance: Kind) => {
+      if (has('old-sample')) throw new Refused('Not found', '404')
+      if (has('no-card')) throw new Refused("This device can't show Live Activities", '400')
+      const steps = [
+        { state: 'washing', left: 42 },
+        { state: 'rinsing', left: 22 },
+        { state: 'paused', left: 18 },
+        { state: 'spinning', left: 9 },
+      ]
+      sample = { appliance, steps, step: 0, reported: false, over: false }
+      if (!has('silent-phone')) setTimeout(() => (sample = { ...sample, reported: true }), 3000)
+      return sample
+    },
+    sample: async () => sample,
+    sampleStep: async (step: number) => {
+      await sleep(400)
+      const over = step >= sample.steps.length
+      sample = { ...sample, step: over ? sample.step : step, over }
+      return sample
+    },
+    playSample: () => sleep(6000),
   }) as unknown as HomeAssistant
+
+let sample: Sample
 
 const parts: Parts = {
   ...real,
