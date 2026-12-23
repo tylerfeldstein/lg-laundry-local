@@ -11,6 +11,8 @@ import {
   Actions,
   Button,
   Choices,
+  Fields,
+  Help,
   More,
   Notice,
   Rows,
@@ -194,21 +196,23 @@ export function Connection({ go }: { go: Go }) {
               <p>Add the MQTT integration with your broker first, under Settings &gt; Devices &amp; services.</p>
             </Notice>
           )}
-          <TextField
-            label="Name and port of the broker"
-            hint={`This has to be a name, such as ${MQTT_NAME}:8883. You can make one up, because you’ll add a DNS record for it in the next step.`}
-            code
-            value={broker}
-            onChange={(e) => setBroker(e.target.value.trim())}
-          />
-          <TextField
-            label="Address of the broker"
-            hint="The IP address of the system it runs on, which doesn’t have to be the one that runs Home Assistant."
-            code
-            inputMode="decimal"
-            value={brokerAddress}
-            onChange={(e) => setBrokerAddress(e.target.value.trim())}
-          />
+          <Fields>
+            <TextField
+              label="Name and port of the broker"
+              hint={`This has to be a name, such as ${MQTT_NAME}:8883. You can make one up, because you’ll add a DNS record for it in the next step.`}
+              code
+              value={broker}
+              onChange={(e) => setBroker(e.target.value.trim())}
+            />
+            <TextField
+              label="Address of the broker"
+              hint="The IP address of the system it runs on, which doesn’t have to be the one that runs Home Assistant."
+              code
+              inputMode="decimal"
+              value={brokerAddress}
+              onChange={(e) => setBrokerAddress(e.target.value.trim())}
+            />
+          </Fields>
           <Choices
             label="What has port 443?"
             value={port443}
@@ -308,7 +312,7 @@ export function Connection({ go }: { go: Go }) {
         )}
       </Actions>
 
-      <div>
+      <Help>
         {!home?.supervised && (
           <More title="Home Assistant runs in Docker">
             <p>
@@ -335,7 +339,7 @@ export function Connection({ go }: { go: Go }) {
             firewall from this computer, so you’ll find out when you set up the first machine.
           </p>
         </More>
-      </div>
+      </Help>
     </Screen>
   )
 }

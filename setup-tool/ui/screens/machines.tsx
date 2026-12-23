@@ -7,6 +7,9 @@ import {
   Actions,
   Button,
   Choices,
+  Fields,
+  Form,
+  Help,
   More,
   Notice,
   type Row,
@@ -95,7 +98,7 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
           : 'This is what Home Assistant knows about them right now. If you want to see it change, turn on a machine and move the dial.'
       }
     >
-      <ul className="divide-y divide-line">
+      <ul className="-my-4 divide-y divide-line">
         {machines.map((m) => (
           <li key={m.id} className="flex items-center gap-4 py-4">
             <MachinePicture kind={m.type} className="h-24 w-auto shrink-0" />
@@ -108,7 +111,7 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
                 </p>
               ) : sure === m.id ? (
                 <div className="flex flex-wrap items-center gap-x-5">
-                  <p className="text-small">Remove it and its entities from Home Assistant?</p>
+                  <p className="w-full text-small">Remove it and its entities from Home Assistant?</p>
                   <Button
                     kind="quiet"
                     busy={remove.busy}
@@ -160,12 +163,14 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
         )}
         <Button onClick={onMore}>Set up another machine</Button>
       </Actions>
-      <More title="Some values are missing">
-        <p>
-          Your model may not be on the list of known models yet. docs/other-models.md, in the folder you downloaded,
-          explains how to work out its values.
-        </p>
-      </More>
+      <Help>
+        <More title="Some values are missing">
+          <p>
+            Your model may not be on the list of known models yet. docs/other-models.md, in the folder you downloaded,
+            explains how to work out its values.
+          </p>
+        </More>
+      </Help>
     </Screen>
   )
 }
@@ -193,8 +198,7 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
       title="Choose your Wi-Fi"
       lead="This is the network your washer or dryer will join. It has to be a 2.4 GHz network, because the machines can’t use 5 GHz."
     >
-      <form
-        className="grid gap-5"
+      <Form
         onSubmit={(e) => {
           e.preventDefault()
           if (!ssid) setProblem('Choose your Wi-Fi.')
@@ -203,61 +207,65 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
           else onDone({ ssid, password: security === 'OPEN' ? '' : password, security })
         }}
       >
-        {scan.busy ? (
-          <Rows rows={[{ state: 'running', name: 'Looking for Wi-Fi networks…' }]} />
-        ) : (
-          around.length > 0 && (
-            <SelectField
-              label="Network"
-              value={picked}
-              onPick={(v) => {
-                setPicked(v)
-                setChosen(null)
-              }}
-              options={[
-                ...around.map((n) => [n.ssid, n.on24 === false ? `${n.ssid} (5 GHz only here)` : n.ssid] as const),
-                [OTHER, 'Another network'],
-              ]}
+        <Fields>
+          {scan.busy ? (
+            <Rows rows={[{ state: 'running', name: 'Looking for Wi-Fi networks…' }]} />
+          ) : (
+            around.length > 0 && (
+              <SelectField
+                label="Network"
+                value={picked}
+                onPick={(v) => {
+                  setPicked(v)
+                  setChosen(null)
+                }}
+                options={[
+                  ...around.map((n) => [n.ssid, n.on24 === false ? `${n.ssid} (5 GHz only here)` : n.ssid] as const),
+                  [OTHER, 'Another network'],
+                ]}
+              />
+            )
+          )}
+          {other && !scan.busy && (
+            <TextField
+              label="Name of your Wi-Fi"
+              hint="Type it exactly as it’s written, including capitals."
+              required
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
             />
-          )
-        )}
-        {other && !scan.busy && (
-          <TextField
-            label="Name of your Wi-Fi"
-            hint="Type it exactly as it’s written, including capitals."
-            required
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
+          )}
+          {network?.on24 === false && (
+            <Notice title="This network was only seen on 5 GHz">
+              <p>The machine can’t join that. Turn on 2.4 GHz in your router, or choose another network.</p>
+            </Notice>
+          )}
+          {security !== 'OPEN' && (
+            <TextField
+              label="Password"
+              secret
+              value={password}
+              hint="The setup sends it to the machine and doesn’t save it."
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+          <SelectField
+            label="Security"
+            hint={
+              !chosen && network?.security
+                ? 'Detected from the network.'
+                : 'You can find this in your router’s settings.'
+            }
+            value={security}
+            onPick={setChosen}
+            options={SECURITY}
           />
-        )}
-        {network?.on24 === false && (
-          <Notice title="This network was only seen on 5 GHz">
-            <p>The machine can’t join that. Turn on 2.4 GHz in your router, or choose another network.</p>
-          </Notice>
-        )}
-        {security !== 'OPEN' && (
-          <TextField
-            label="Password"
-            secret
-            value={password}
-            hint="The setup sends it to the machine and doesn’t save it."
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        )}
-        <SelectField
-          label="Security"
-          hint={
-            !chosen && network?.security ? 'Detected from the network.' : 'You can find this in your router’s settings.'
-          }
-          value={security}
-          onPick={setChosen}
-          options={SECURITY}
-        />
-        {security === 'WPA3_SAE' && (
-          <Notice title="Many machines don’t support WPA3">
-            <p>If yours doesn’t connect, set this Wi-Fi to WPA2 and WPA3 in your router.</p>
-          </Notice>
-        )}
+          {security === 'WPA3_SAE' && (
+            <Notice title="Many machines don’t support WPA3">
+              <p>If yours doesn’t connect, set this Wi-Fi to WPA2 and WPA3 in your router.</p>
+            </Notice>
+          )}
+        </Fields>
         <Failure of={['networks']} problem={problem || scan.problem} />
         <Actions main>
           <Button kind="main" type="submit" disabled={scan.busy}>
@@ -279,7 +287,7 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
             </Button>
           )}
         </Actions>
-      </form>
+      </Form>
     </Screen>
   )
 }
@@ -298,7 +306,9 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
       lead="Take this computer to the washer or dryer. The two have to be close to each other for about a minute."
     >
       <Failure of={['machine', 'networks']} problem={start.problem || scan.problem} />
-      <Panel />
+      <div className="rounded-field bg-frame p-4 sm:p-6">
+        <Panel />
+      </div>
       <Steps>
         <li>Turn the machine on, without starting a cycle.</li>
         <li>
@@ -338,7 +348,21 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
           )}
         </Notice>
       )}
-      <Actions main>
+      <Actions
+        main
+        note={
+          <>
+            The machine will join <b className="font-strong text-ink">{wifi.ssid}</b>.{' '}
+            <button
+              type="button"
+              onClick={onWifi}
+              className="font-strong text-ink underline decoration-edge underline-offset-4 hover:decoration-ink"
+            >
+              Change the Wi-Fi
+            </button>
+          </>
+        }
+      >
         {looked && !scan.busy && found.length > 0 ? (
           <Button kind="main" disabled={!network} onClick={() => start.start({ ...wifi, network })}>
             Set this machine up
@@ -365,12 +389,6 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
           </Button>
         )}
       </Actions>
-      <p className="text-small text-ink-soft">
-        The machine will join <b className="font-strong text-ink">{wifi.ssid}</b>.{' '}
-        <button type="button" onClick={onWifi} className="font-strong text-ink underline underline-offset-4">
-          Change the Wi-Fi
-        </button>
-      </p>
     </Screen>
   )
 }
@@ -443,19 +461,13 @@ function Progress({ state }: { state: State }) {
           <p>If it doesn’t appear, delete it in the LG ThinQ app and set it up again.</p>
         </Notice>
       )}
-      <Actions main>
-        {job ? (
-          (stage === 'joining' || stage === 'waiting' || stage === 'arriving') && (
-            <Button kind="quiet" onClick={() => send('cancel')}>
-              Cancel
-            </Button>
-          )
-        ) : (
-          <Button kind="main" onClick={() => send('cancel')}>
-            Set it up again
+      {(!job || stage === 'joining' || stage === 'waiting' || stage === 'arriving') && (
+        <Actions main>
+          <Button kind={job ? 'plain' : 'main'} onClick={() => send('cancel')}>
+            {job ? 'Cancel' : 'Set it up again'}
           </Button>
-        )}
-      </Actions>
+        </Actions>
+      )}
     </Screen>
   )
 }
@@ -474,37 +486,44 @@ function Name({ machine, now, onDone }: { machine: NewMachine; now: string | nul
           : `It’s connected to Home Assistant${machine.model ? `, and its model is ${machine.model}` : ''}. What do you want to call it?`
       }
     >
-      {machine.type && <MachinePicture kind={machine.type} className="h-48 w-auto justify-self-start" />}
-      <form
-        className="grid gap-5"
+      <Form
         onSubmit={async (e) => {
           e.preventDefault()
           setProblem(type ? '' : 'Choose whether it is a washer or a dryer.')
           if (type && (await add.start({ id: machine.id, name, type })).ok) onDone()
         }}
       >
-        <TextField
-          label="Name"
-          hint={
-            now ? undefined : 'The entities are named after it. Washer, for example, gives you sensor.washer_status.'
-          }
-          required
-          maxLength={40}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        {!machine.type && (
-          <SelectField
-            label="What is it?"
-            hint="The machine didn’t say."
-            value={type}
-            onPick={setType}
-            options={[
-              ['washer', 'Washer'],
-              ['dryer', 'Dryer'],
-            ]}
-          />
-        )}
+        <div className="flex items-start gap-6">
+          {machine.type && <MachinePicture kind={machine.type} className="h-24 w-auto shrink-0 sm:h-32" />}
+          <div className="min-w-0 flex-1">
+            <Fields>
+              <TextField
+                label="Name"
+                hint={
+                  now
+                    ? undefined
+                    : 'The entities are named after it. Washer, for example, gives you sensor.washer_status.'
+                }
+                required
+                maxLength={40}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              {!machine.type && (
+                <SelectField
+                  label="What is it?"
+                  hint="The machine didn’t say."
+                  value={type}
+                  onPick={setType}
+                  options={[
+                    ['washer', 'Washer'],
+                    ['dryer', 'Dryer'],
+                  ]}
+                />
+              )}
+            </Fields>
+          </div>
+        </div>
         <Failure of={['add']} problem={problem || add.problem} />
         <Actions main>
           <Button kind="main" type="submit" busy={add.busy}>
@@ -514,7 +533,7 @@ function Name({ machine, now, onDone }: { machine: NewMachine; now: string | nul
             {now ? 'Leave it as it is' : 'Not now'}
           </Button>
         </Actions>
-      </form>
+      </Form>
     </Screen>
   )
 }

@@ -19,10 +19,10 @@ export function Contents({ parts }: { parts: readonly (readonly [id: string, tit
   return (
     <nav
       aria-label="In this guide"
-      className="rounded-panel bg-surface p-4 ring-1 ring-line wide:sticky wide:top-24 wide:w-side wide:shrink-0 wide:bg-ground wide:p-0 wide:ring-0"
+      className="rounded-panel bg-surface p-3 ring-1 ring-line wide:tall:sticky wide:tall:top-24 wide:w-side wide:shrink-0 wide:bg-ground wide:p-0 wide:ring-0"
     >
-      <p className="pb-2 text-small font-strong text-ink-soft">In this guide</p>
-      <ul className="wide:border-l wide:border-line">
+      <p className="px-3 pb-2 text-small font-strong text-ink-soft">In this guide</p>
+      <ul className="sm:grid sm:grid-cols-2 wide:block">
         {parts.map(([id, title]) => (
           <li key={id}>
             <button
@@ -34,8 +34,8 @@ export function Contents({ parts }: { parts: readonly (readonly [id: string, tit
                 part?.querySelector('h2')?.focus({ preventScroll: true })
               }}
               className={cx(
-                'flex min-h-10 w-full items-center text-left wide:-ml-px wide:border-l-3 wide:pl-4',
-                here === id ? 'border-ink font-strong text-ink' : 'border-transparent text-ink-soft hover:text-ink',
+                'flex min-h-11 w-full items-center rounded-field px-3 text-left transition-colors duration-150 hover:bg-frame hover:text-ink',
+                here === id ? 'text-ink-soft wide:bg-picked wide:font-strong wide:text-ink' : 'text-ink-soft',
               )}
             >
               {title}

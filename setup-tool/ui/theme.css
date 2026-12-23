@@ -14,6 +14,11 @@
   }
 }
 
+/* The steps next to the task stay in place only where all of them fit on the screen. */
+@custom-variant tall (@media (min-height: 46rem));
+/* A phone on its side, or a page at 400%: the bar at the top scrolls away and leaves the room to the task. */
+@custom-variant low (@media (max-height: 26rem));
+
 @theme {
   --color-*: initial;
   --text-*: initial;
@@ -35,8 +40,10 @@
   --color-picked: light-dark(#e2eef6, #283841);
   --color-frame: light-dark(#e9edef, #171b1d);
   --color-dark: #20272b;
-  --color-action: #a9d3ee;
-  --color-action-deep: #8fc3e6;
+  --color-action: light-dark(#23587f, #a9d3ee);
+  --color-action-deep: light-dark(#18425f, #cbe5f5);
+  --color-on-action: light-dark(#ffffff, #20272b);
+  --color-water: #a9d3ee;
   --color-done: #c5dfcf;
   --color-panel: #3b4347;
   --color-metal: #cfd6da;
@@ -51,6 +58,7 @@
   --font-body: "Archivo Variable", system-ui, sans-serif;
   --font-code: ui-monospace, "SF Mono", "Cascadia Mono", "Liberation Mono", monospace;
   --font-weight-normal: 420;
+  --font-weight-medium: 540;
   --font-weight-strong: 620;
 
   --text-small: 0.875rem;
@@ -73,11 +81,12 @@
   --breakpoint-sm: 34rem;
   --breakpoint-wide: 60rem;
   --container-text: 65ch;
+  --container-field: 26rem;
   --container-picture: 32rem;
-  --container-task: 42rem;
-  --container-article: 52rem;
+  --container-menu: 18rem;
+  /* The one grid of the page: the side, 3rem, and the content of 50rem, with 2rem on both sides of it all. */
   --container-side: 16rem;
-  --container-page: 76rem;
+  --container-page: 73rem;
 
   --aspect-washer: 0.76;
   --grid-template-rows-steps: auto 1fr;
@@ -129,7 +138,7 @@
     font-variant-numeric: tabular-nums;
   }
   ::selection {
-    background: var(--color-action);
+    background: var(--color-water);
     color: var(--color-dark);
   }
   :focus-visible {

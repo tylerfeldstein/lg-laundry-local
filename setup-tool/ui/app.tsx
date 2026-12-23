@@ -1,7 +1,8 @@
 import { ChevronLeft } from 'lucide-react'
 import { type ReactElement, useEffect, useRef, useState } from 'react'
-import { Button, Notice, Screen, Spinner } from './components/basics.tsx'
+import { Notice, Screen, Spinner } from './components/basics.tsx'
 import { Navbar } from './components/navbar.tsx'
+import { PageLink } from './components/page-link.tsx'
 import { Progress } from './components/progress.tsx'
 import { Connection } from './screens/connection.tsx'
 import { Dns } from './screens/dns.tsx'
@@ -57,7 +58,7 @@ export function App() {
         : current(state)
 
   useEffect(() => {
-    document.title = `${NAMES[at]} – LG Laundry setup`
+    document.title = `${NAMES[at]} – Laundry Setup`
     scrollTo(0, 0)
     main.current?.querySelector('h1')?.focus({ preventScroll: true })
   }, [at])
@@ -100,24 +101,28 @@ export function App() {
     <SetupContext value={state}>
       <Navbar at={at} go={go} />
       {task ? (
-        <div className="mx-auto grid max-w-page gap-6 px-4 py-6 wide:flex wide:items-start wide:gap-12 wide:px-8 wide:py-10">
+        <div className="mx-auto grid max-w-page gap-4 px-4 pt-4 sm:gap-6 sm:px-6 sm:py-6 wide:flex wide:items-start wide:gap-12 wide:px-8 wide:py-8">
           <Progress at={task} go={go} />
           <main ref={main} className="grid min-w-0 flex-1 gap-4">
             {gone}
-            <div className="rounded-panel bg-surface p-5 ring-1 ring-line wide:p-10">
+            {/* On a phone from edge to edge: the room is for the task. */}
+            <div className="-mx-4 border-y border-line bg-surface px-4 py-6 sm:mx-0 sm:rounded-panel sm:border sm:px-6 wide:p-12">
               {before && (
-                <div className="pb-4">
-                  <Button kind="back" icon={ChevronLeft} onClick={() => go(before)}>
-                    Back to {NAMES[before]}
-                  </Button>
-                </div>
+                <PageLink
+                  to={before}
+                  go={go}
+                  className="-mt-2 mb-3 -ml-1 inline-flex min-h-8 items-center gap-1 rounded-field pr-1 text-small font-medium text-ink-soft hover:text-ink hover:underline wide:-mt-4 wide:mb-4"
+                >
+                  <ChevronLeft aria-hidden className="size-5 shrink-0" />
+                  Back to {NAMES[before]}
+                </PageLink>
               )}
               <Now key={at} go={go} onClose={() => setClosed(true)} />
             </div>
           </main>
         </div>
       ) : (
-        <main ref={main} className="mx-auto max-w-page px-4 py-6 wide:px-8 wide:py-10">
+        <main ref={main} className="mx-auto max-w-page px-4 py-6 sm:px-6 wide:px-8 wide:py-8">
           {gone}
           <Guide go={go} />
         </main>

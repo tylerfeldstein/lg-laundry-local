@@ -5,6 +5,7 @@ import {
   Actions,
   Button,
   Choices,
+  Help,
   Link,
   More,
   Notice,
@@ -116,7 +117,11 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
         ]}
       />
       <Actions>
-        {dashboard && <Link href={dashboard}>Open the page</Link>}
+        {dashboard && (
+          <Link button="plain" href={dashboard}>
+            Open the page
+          </Link>
+        )}
         <Button kind="quiet" onClick={() => setAgain(true)}>
           Change what is shown
         </Button>
@@ -161,7 +166,23 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
           </Actions>
         </Section>
       )}
-      <Section title="Keep it working">
+      {problem && <Notice tone="bad" title={problem} />}
+      <Actions main note="Closing the setup also signs the app out of Home Assistant.">
+        <Button
+          kind="main"
+          onClick={async () => {
+            const answer = await send('quit')
+            if (answer.ok) onClose()
+            else setProblem(answer.message)
+          }}
+        >
+          Close the setup
+        </Button>
+        <Button kind="quiet" onClick={() => go('machines')}>
+          Set up another machine
+        </Button>
+      </Actions>
+      <Help title="Keep it working">
         <More title="Keep Home Assistant’s address">
           <p>
             Reserve {address || 'it'} in your router’s DHCP settings. If the address ever changes, your machines can’t
@@ -180,24 +201,7 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
             history in Home Assistant.
           </p>
         </More>
-      </Section>
-      {problem && <Notice tone="bad" title={problem} />}
-      <Actions main>
-        <Button
-          kind="main"
-          onClick={async () => {
-            const answer = await send('quit')
-            if (answer.ok) onClose()
-            else setProblem(answer.message)
-          }}
-        >
-          Close the setup
-        </Button>
-        <Button kind="quiet" onClick={() => go('machines')}>
-          Set up another machine
-        </Button>
-        <p className="text-small text-ink-soft">This also signs the app out of Home Assistant.</p>
-      </Actions>
+      </Help>
     </Screen>
   )
 }

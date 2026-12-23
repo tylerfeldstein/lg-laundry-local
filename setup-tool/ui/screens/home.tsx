@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Go } from '../app.tsx'
-import { Actions, Button, Choices, Link, Notice, Rows, Screen, TextField } from '../components/basics.tsx'
+import { Actions, Button, Choices, Form, Link, Notice, Rows, Screen, TextField } from '../components/basics.tsx'
 import { Failure } from '../components/failure.tsx'
 import { Logo } from '../components/logo.tsx'
 import { useAtOnce, useJob, useSetup } from '../setup.ts'
@@ -70,8 +70,7 @@ export function Home({ go }: { go: Go }) {
         </Notice>
       )}
       <Failure of={['sign-in', 'homes']} problem={problem || enter.problem} />
-      <form
-        className="grid gap-6"
+      <Form
         onSubmit={(e) => {
           e.preventDefault()
           void signIn()
@@ -119,7 +118,15 @@ export function Home({ go }: { go: Go }) {
             onChange={(e) => setTyped(e.target.value)}
           />
         )}
-        <Actions main>
+        <Actions
+          main
+          note={
+            <>
+              You sign in on Home Assistant’s own login page. Don’t have Home Assistant yet?{' '}
+              <Link href="https://www.home-assistant.io/installation/">See how to install it</Link>
+            </>
+          }
+        >
           <Button kind="main" type="submit" busy={leaving} disabled={homes === null || find.busy}>
             Sign in
           </Button>
@@ -127,11 +134,7 @@ export function Home({ go }: { go: Go }) {
             Search again
           </Button>
         </Actions>
-      </form>
-      <p className="max-w-text text-small text-ink-soft">
-        You sign in on Home Assistant’s own login page. Don’t have Home Assistant yet?{' '}
-        <Link href="https://www.home-assistant.io/installation/">See how to install it</Link>
-      </p>
+      </Form>
     </Screen>
   )
 }

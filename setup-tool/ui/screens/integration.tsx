@@ -5,6 +5,7 @@ import {
   Actions,
   Button,
   Choices,
+  Form,
   Link,
   Notice,
   Rows,
@@ -78,7 +79,9 @@ export function Integration({ go }: { go: Go }) {
             </p>
             <Values rows={[{ name: 'Code', value: github.code }]} />
             <Actions>
-              <Link href={github.url}>Open GitHub</Link>
+              <Link button="main" href={github.url}>
+                Open GitHub
+              </Link>
               <Button kind="quiet" onClick={() => send('cancel')}>
                 Cancel
               </Button>
@@ -118,7 +121,7 @@ export function Integration({ go }: { go: Go }) {
       }
     >
       <Failure of={['install']} problem={problem || install.problem} />
-      <form className="grid gap-6" onSubmit={form}>
+      <Form onSubmit={form}>
         {!ready && (
           <Choices
             label="How do you want to install it?"
@@ -140,6 +143,7 @@ export function Integration({ go }: { go: Go }) {
             label="Configuration folder"
             hint="The folder that has configuration.yaml in it."
             code
+            long
             required
             value={folder}
             onChange={(e) => setFolder(e.target.value)}
@@ -157,7 +161,10 @@ export function Integration({ go }: { go: Go }) {
             <Snippet about="On the computer you are using now" text={component} />
           </>
         )}
-        <Actions main>
+        <Actions
+          main
+          note={now !== 'off' && 'Automations don’t run while Home Assistant restarts, which takes a minute or two.'}
+        >
           <Button kind="main" type="submit">
             {now === 'off'
               ? 'Turn it on'
@@ -170,13 +177,8 @@ export function Integration({ go }: { go: Go }) {
               Leave it as it is
             </Button>
           )}
-          {now !== 'off' && (
-            <p className="text-small text-ink-soft">
-              Automations don’t run while Home Assistant restarts, which takes a minute or two.
-            </p>
-          )}
         </Actions>
-      </form>
+      </Form>
     </Screen>
   )
 }

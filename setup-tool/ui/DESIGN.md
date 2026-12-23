@@ -3,7 +3,10 @@
 **Who and where.** Someone who runs Home Assistant, standing in the laundry room with a laptop on the machine. One hand may
 be holding a button. They look away often, and have to see in a second where they are and what to do now.
 
-**The idea: one washer in a quiet room.** Cool greys, dark text, and one flat pale blue, the water's. The washer has the
+**The name: Laundry Setup.** LG's name is not ours to use as a brand. The app is never called _LG_ anything: not in the bar,
+the tab or a step. _LG Laundry_ is only said where it is the integration of that name in Home Assistant.
+
+**The idea: one washer in a quiet room.** Cool greys, dark text, and one blue, for what can be done now. The washer has the
 detail, so everything else stays plain: ordinary buttons, fields and lists. The only other colours are the logos of the
 products people know, so that they find theirs at a glance.
 
@@ -13,41 +16,79 @@ shows something true, and nothing else on the page is decoration.
 
 ## Colour
 
-| Token                                    | For                                                                   |
-| ---------------------------------------- | --------------------------------------------------------------------- |
-| `ground`, `surface`                      | The page, and what is on it: the bar at the top, the task, tiles      |
-| `line`, `edge`                           | Between things; around fields and other things to use                 |
-| `frame`                                  | "In your home" in the diagrams                                        |
-| `ink`, `ink-soft`                        | Text; `ink-soft` for what is second in rank                           |
-| `picked`                                 | The chosen one of several                                             |
-| `action`, `action-deep`                  | Pale blue: the one main action on a screen, and the step that is next |
-| `done`                                   | A step that is done                                                   |
-| `dark`                                   | Text and marks on these, the same in light and dark                   |
-| `panel`, `metal`, `knob`                 | Only in the picture of a machine's panel                              |
-| `good`, `bad`, `note`, each with `-tint` | Checked, failed, worth knowing. Always with an icon and words         |
+| Token                                    | For                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| `ground`, `surface`                      | The page, and what is on it: the bar at the top, the task, tiles |
+| `line`, `edge`                           | Between things; around fields and other things to use            |
+| `frame`                                  | "In your home" in the diagrams, help, and what the pointer is on |
+| `ink`, `ink-soft`                        | Text; `ink-soft` for what is second in rank                      |
+| `picked`                                 | The chosen one of several                                        |
+| `action`, `action-deep`                  | The main button, buttons of words, what is chosen, and the step  |
+| `on-action`                              | Text on `action`                                                 |
+| `water`                                  | The water of the washer, and the display of the panel            |
+| `done`                                   | A step that is done                                              |
+| `dark`                                   | Text and marks on `water` and `done`, the same in light and dark |
+| `panel`, `metal`, `knob`                 | Only in the picture of a machine's panel                         |
+| `good`, `bad`, `note`, each with `-tint` | Checked, failed, worth knowing. Always with an icon and words    |
 
 Flat means flat: no shadows, no gradients, nothing see-through.
 
-Light and dark follow the system until someone chooses at the top right (`appearance.ts`). Each token has both values, in `theme.css`. `tests/design.test.ts` measures them for WCAG
+Light and dark follow the system until someone chooses in _Options_ (`appearance.ts`). Each token has both values, in `theme.css`. `tests/design.test.ts` measures them for WCAG
 2.2 AA: 4.5:1 for text, 3:1 for the edges of fields, marks and the focus ring. A new pair of colours goes into that test.
 Colour never says anything alone: a state has an icon of its own shape, and words.
 
 ## Type
 
 Archivo, one family. Titles are set a little wide (`font-wide`), as names on appliances are. Sizes: `small`, `body`, `lead`,
-`title`, `heading` (the parts of the guide), `display` (the title of a page). Text is at most 65 characters wide. Values that get typed or copied somewhere else are in `font-code`.
+`title`, `heading` (the parts of the guide, and titles on a phone), `display` (the title of a page). Three weights: `strong` for
+titles, questions and labels, `medium` for the names of choices and for navigation, `normal` for the rest. So a question is
+always larger and heavier than its answers. Text is at most 65 characters wide. Values that get typed or copied somewhere else
+are in `font-code`.
 
 ## Layout
 
-- The bar at the top is the same everywhere: the name, Setup and Guide, the Home Assistant that is signed in, the log, and
-  light or dark. It stays when the page scrolls.
-- Setup has two columns. Left are the washer and the steps, numbered because they are a sequence, each done one with its
-  result. Right is the task, on the one panel of the page. On a narrow screen they are below each other.
-- One task on a screen, aligned left: title, what it is for in a sentence, the task, then its buttons right below it.
-- Products to choose from are tiles with their logo. Other choices are rows, with a sentence each.
-- Guide is one long page with its contents at the side, which show where you are.
+**One grid.** The bar, Setup and Guide share it: the side (`side`, 16rem), 3rem, and the content, in a page of at most `page`.
+The name of the app is above the side, _Setup_ and _Guide_ start where the content starts, and _Options_ ends where it ends.
+Below 60rem (`wide`) there is one column. On a phone the task goes from edge to edge.
+
+**The bar at the top** has where you are and what it is about: the name, Setup and Guide, and the Home Assistant that is signed
+in. What is needed now and then is behind _Options_, each with its name in words: light or dark, and the log. No icon stands
+without a word. On a phone the Home Assistant is in there too.
+
+**The side** has the washer and the steps, numbered because they are a sequence, each done one with its result. One thing marks
+where you are: the tinted row. The mark in front says how far the step is: a tick, a filled number, a ring on the one that is
+next. On a narrow screen there is the washer, the step with its name, and _All steps_, which opens the list. The side stays in
+place only where all of it fits (`tall`).
+
+**The task** is on the one panel of the page, one on a screen, in this order:
+
+1. The way back, the title, and what it is for in a sentence or two.
+2. The task. Everything that has an edge (lists, notices, code, lines) is as wide as the panel; fields are as wide as what goes
+   into them (`field`), and only a path is `long`.
+3. A line, what to know before going on (`note`), and the buttons, aligned left: one main one, then the others.
+4. `Help`, on the foot of the panel: what may help but isn't needed. A field that a button uses is never below that button.
+
+Space comes in steps of 4 px. 8 and 12 are inside of a thing, 20 between fields, 24 on a phone and 32 on a wide screen between
+the parts of a task (`Form` and `Screen` do that), 48 around the panel's content. More room above a heading than below it.
+
+- Choices are one list with a line between them, and a sentence each. Products are tiles with their logo.
 - Lists are rows with a line between them, not cards. Nothing sits in a box in a box.
-- More room above a heading than below it.
+- Guide is one long page with its contents at the side, which show where you are.
+
+## Things to use
+
+- `main` is filled, one on a screen. `plain` has an edge, `quiet` is only words in `action`. Each has its own look under the
+  pointer, pressed, with the focus and turned off.
+- Going to another page is a link (`PageLink`), so it can be opened in a tab of its own. Doing something is a button.
+- At least 44 px high for buttons, fields, steps and choices. The way back has 32 px, and links in a line of text have none of it.
+- What opens says so (`aria-expanded`), and Escape closes _Options_ and gives the focus back.
+
+The rules behind this: [wizards](https://www.nngroup.com/articles/wizards/), [utility
+navigation](https://www.nngroup.com/articles/utility-navigation/), [icons](https://www.nngroup.com/articles/icon-usability/) and
+[forms](https://www.nngroup.com/articles/web-form-design/) by Nielsen Norman Group, [question
+pages](https://design-system.service.gov.uk/patterns/question-pages/) and
+[buttons](https://design-system.service.gov.uk/components/button/) by GOV.UK, [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
+by WAI-ARIA, and [WCAG 2.2](https://www.w3.org/TR/WCAG22/).
 
 ## Pictures
 

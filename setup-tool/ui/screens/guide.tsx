@@ -35,7 +35,7 @@ const Part = ({ id, lead, children }: { id: PartId; lead: string; children: Reac
   <section
     id={id}
     aria-labelledby={`${id}-title`}
-    className="grid scroll-mt-4 gap-6 border-t border-line pt-10 pb-14 first:border-0 first:pt-0"
+    className="grid gap-6 border-t border-line py-10 first:border-0 first:pt-0 wide:py-12"
   >
     <header className="grid gap-2">
       <h2 id={`${id}-title`} tabIndex={-1} className="font-wide text-heading font-strong outline-none">
@@ -82,7 +82,7 @@ const WHAT: Record<Step, [you: string, setup: string]> = {
     'Looks for it on your network and opens its login page.',
   ],
   integration: [
-    'Choose how LG Laundry gets into Home Assistant.',
+    'Choose how the LG Laundry integration gets into Home Assistant.',
     'Installs it, restarts Home Assistant and turns it on.',
   ],
   connection: [
@@ -272,22 +272,22 @@ export function Guide({ go }: { go: Go }) {
   )
   return (
     <>
-      <header className="mb-10 grid items-center gap-6 rounded-panel bg-surface p-6 ring-1 ring-line wide:mb-14 wide:flex wide:gap-12 wide:p-10">
+      <header className="-mx-4 -mt-6 mb-8 grid items-center gap-6 border-b border-line bg-surface px-4 py-6 sm:mx-0 sm:mt-0 sm:rounded-panel sm:border sm:px-6 wide:mb-12 wide:flex wide:gap-12 wide:p-12">
         <div className="grid flex-1 justify-items-start gap-4">
-          <h1 tabIndex={-1} className="font-wide text-display font-strong outline-none">
+          <h1 tabIndex={-1} className="font-wide text-heading font-strong outline-none sm:text-display">
             Connect your LG washer and dryer to Home Assistant
           </h1>
-          <p className="max-w-text text-lead text-ink-soft">
+          <p className="max-w-text text-ink-soft sm:text-lead">
             This guide explains what the setup changes in your network, what you need, and what to try when something
             doesn’t work. Read it first, or keep it open while you go.
           </p>
           {start}
         </div>
-        <Pair className="h-48 w-auto wide:h-64" />
+        <Pair className="h-32 w-auto sm:h-48 wide:h-60" />
       </header>
-      <div className="grid gap-10 wide:flex wide:items-start wide:gap-16">
+      <div className="grid gap-10 wide:flex wide:items-start wide:gap-12">
         <Contents parts={PARTS} />
-        <article className="min-w-0 max-w-article flex-1">
+        <article className="min-w-0 flex-1">
           <Part
             id="how"
             lead="LG’s machines look for a server called common.lgthinq.com. The setup makes that name lead to your Home Assistant, which then answers in LG’s place."
@@ -300,7 +300,7 @@ export function Guide({ go }: { go: Go }) {
             />
             <h3 className="pt-2 text-title font-strong">After</h3>
             <Flow
-              about="With the DNS record in place, the same name leads to Home Assistant. LG Laundry answers there, and from then on the machine reports to it over your own network. It doesn’t need internet access any more."
+              about="With the DNS record in place, the same name leads to Home Assistant. The LG Laundry integration answers there, and from then on the machine reports to it over your own network. It doesn’t need internet access any more."
               ways={[
                 [['1. Where is common.lgthinq.com?', 'dns']],
                 [['2. Where is my broker? Port 443', 'home']],
@@ -352,7 +352,7 @@ export function Guide({ go }: { go: Go }) {
               {STEPS.map((step, i) => (
                 <li key={step} className="flex gap-4">
                   <span aria-hidden className="grid grid-rows-steps justify-items-center">
-                    <span className="grid size-8 place-items-center rounded-round bg-action font-strong text-dark">
+                    <span className="grid size-8 place-items-center rounded-round bg-action font-strong text-on-action">
                       {i + 1}
                     </span>
                     {i < STEPS.length - 1 && <span className="w-0.5 bg-line" />}
@@ -414,7 +414,9 @@ export function Guide({ go }: { go: Go }) {
             id="machine"
             lead="While it’s in setup mode, the machine has a Wi-Fi network of its own. The setup joins it to pass on the name and password of yours."
           >
-            <Panel />
+            <div className="rounded-panel bg-frame p-4 ring-1 ring-line sm:p-6">
+              <Panel />
+            </div>
             <Steps>
               <li>Turn the machine on, without starting a cycle.</li>
               <li>
@@ -471,8 +473,8 @@ export function Guide({ go }: { go: Go }) {
               </More>
               <More title="You need help">
                 <p>
-                  Choose Copy the log at the top, and put it in an issue on GitHub. Passwords, addresses of your
-                  machines and their ids are left out.
+                  Open Options at the top, choose Copy the log, and put it in an issue on GitHub. Passwords, addresses
+                  of your machines and their ids are left out.
                 </p>
               </More>
             </div>

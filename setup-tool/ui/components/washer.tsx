@@ -47,7 +47,7 @@ export function Washer({ done, of, at, working }: { done: number; of: number; at
       fill: 0.1 + 0.8 * (done / of),
       display: done === of ? 'End' : `${at}-${of}`,
       soil: 0.06,
-      accent: getComputedStyle(document.documentElement).getPropertyValue('--color-action').trim(),
+      accent: getComputedStyle(document.documentElement).getPropertyValue('--color-water').trim(),
       finish: dark ? 'white' : '',
       dark,
       still: matchMedia(STILL).matches,
@@ -55,7 +55,7 @@ export function Washer({ done, of, at, working }: { done: number; of: number; at
   })
 
   const about = `A washer. ${done} of ${of} steps are done.`
-  const size = 'h-24 w-auto shrink-0 wide:h-72'
+  const size = 'h-20 w-auto shrink-0 wide:h-48 wide:tall:h-60'
   return plain ? (
     <img src={picture} alt={about} className={size} />
   ) : (

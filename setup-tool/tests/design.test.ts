@@ -31,14 +31,17 @@ const TEXT: Record<string, string[]> = {
   bad: ['ground', 'surface', 'bad-tint'],
   good: ['ground', 'surface', 'good-tint'],
   note: ['note-tint'],
-  dark: ['action', 'action-deep', 'done'],
+  action: ['surface', 'frame', 'picked'],
+  'on-action': ['action', 'action-deep'],
+  dark: ['water', 'done'],
 }
 /** 1.4.11 and 2.4.13: the edges of fields, the marks of a state, and the ring around what has the focus. */
 const MARKS: Record<string, string[]> = {
   edge: ['ground', 'surface', 'frame', 'picked'],
   ink: ['ground', 'surface', 'picked'],
   dark: ['metal', 'knob'],
-  action: ['dark', 'panel'],
+  action: ['ground', 'surface', 'picked'],
+  water: ['dark', 'panel'],
   knob: ['panel'],
 }
 
@@ -55,6 +58,11 @@ describe('contrast', () => {
             expect(ratio, `${mode ? 'dark' : 'light'}: ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(least)
           }
         })
+})
+
+it('the app isn’t named after LG', () => {
+  for (const file of ['index.html', 'public/icon.svg', 'components/navbar.tsx', 'steps.ts'])
+    expect(readFileSync(join(UI, file), 'utf8'), file).not.toMatch(/\bLG\b/)
 })
 
 describe('the theme has every value', () => {

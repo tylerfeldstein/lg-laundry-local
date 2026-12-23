@@ -11,7 +11,7 @@ export const Panel = () => (
     viewBox="0 0 420 172"
     role="img"
     aria-label="A machine’s panel. The Wi-Fi symbol is in small print below one of the buttons. Hold that button for 3 seconds, until the same symbol on the display blinks."
-    className="w-full max-w-picture"
+    className="mx-auto block w-full max-w-picture"
   >
     <rect x=".5" y=".5" width="419" height="117" rx="10" className="fill-panel stroke-edge" />
     <circle cx="58" cy="59" r="37" className="fill-dark" />
@@ -21,14 +21,14 @@ export const Panel = () => (
       <path d="M58 13v4M20 34l3.500 2M96 34l-3.500 2M14 78l4-2M102 78l-4-2" />
     </g>
     <rect x="122" y="27" width="112" height="64" rx="5" className="fill-dark" />
-    <text x="136" y="67" className="fill-action font-code text-title">
+    <text x="136" y="67" className="fill-water font-code text-title">
       0:42
     </text>
-    <g className="fill-none stroke-action motion-safe:animate-press">
+    <g className="fill-none stroke-water motion-safe:animate-press">
       <Wifi x={210} y={60} />
     </g>
     {[258, 310, 362].map((x) => (
-      <rect key={x} x={x} y="43" width="40" height="22" rx="11" className={x === 362 ? 'fill-action' : 'fill-metal'} />
+      <rect key={x} x={x} y="43" width="40" height="22" rx="11" className={x === 362 ? 'fill-water' : 'fill-metal'} />
     ))}
     <g className="fill-none stroke-knob">
       <Wifi x={382} y={83} />

@@ -5,8 +5,10 @@ import {
   Actions,
   Button,
   Choices,
+  Fields,
+  Form,
+  Help,
   More,
-  Notice,
   Rows,
   Screen,
   Section,
@@ -77,20 +79,22 @@ export function Dns({ go }: { go: Go }) {
             Change the record or the DNS server
           </Button>
         </Actions>
-        <More title="Will the machines use the same DNS server?">
-          <p>
-            They use whatever your router’s DHCP hands out. If this computer is on the same network and you haven’t set
-            a DNS server by hand, they get the same one. If your router hands out a second DNS server, add the record
-            there as well.
-          </p>
-        </More>
-        <More title="I have other LG appliances">
-          <p>
-            They use the same name, so they’ll be sent to Home Assistant too, and so will the ThinQ app while your phone
-            is on this Wi-Fi. When you’re done here, you can limit the record to the washer and dryer if your DNS server
-            has rules for single clients.
-          </p>
-        </More>
+        <Help>
+          <More title="Will the machines use the same DNS server?">
+            <p>
+              They use whatever your router’s DHCP hands out. If this computer is on the same network and you haven’t
+              set a DNS server by hand, they get the same one. If your router hands out a second DNS server, add the
+              record there as well.
+            </p>
+          </More>
+          <More title="I have other LG appliances">
+            <p>
+              They use the same name, so they’ll be sent to Home Assistant too, and so will the ThinQ app while your
+              phone is on this Wi-Fi. When you’re done here, you can limit the record to the washer and dryer if your
+              DNS server has rules for single clients.
+            </p>
+          </More>
+        </Help>
       </Screen>
     )
 
@@ -141,47 +145,48 @@ export function Dns({ go }: { go: Go }) {
       )}
 
       {system && byApp && (
-        <form
-          className="grid gap-4"
+        <Form
           onSubmit={(e) => {
             e.preventDefault()
             void add.start({ kind: system, url: address, user, password }).then((a) => a.ok && setAgain(false))
           }}
         >
-          <TextField
-            label={`Address of ${NAMES[system]}`}
-            hint={
-              found?.url && url === null
-                ? 'Found on your network. Change it if you use a different one.'
-                : 'The address of the page where you manage it, such as http://192.168.1.2'
-            }
-            code
-            required
-            inputMode="url"
-            value={address}
-            onChange={(e) => setUrl(e.target.value)}
-          />
-          {system === 'adguard' && (
-            <TextField label="User name" required value={user} onChange={(e) => setUser(e.target.value)} />
-          )}
-          <TextField
-            label="Password"
-            secret
-            required
-            hint={
-              system === 'pihole'
-                ? 'If you use two-factor sign-in, enter an app password. The setup signs in to Pi-hole with it and doesn’t save it.'
-                : 'The setup signs in to AdGuard Home with it and doesn’t save it.'
-            }
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <Fields>
+            <TextField
+              label={`Address of ${NAMES[system]}`}
+              hint={
+                found?.url && url === null
+                  ? 'Found on your network. Change it if you use a different one.'
+                  : 'The address of the page where you manage it, such as http://192.168.1.2'
+              }
+              code
+              required
+              inputMode="url"
+              value={address}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            {system === 'adguard' && (
+              <TextField label="User name" required value={user} onChange={(e) => setUser(e.target.value)} />
+            )}
+            <TextField
+              label="Password"
+              secret
+              required
+              hint={
+                system === 'pihole'
+                  ? 'If you use two-factor sign-in, enter an app password. The setup signs in to Pi-hole with it and doesn’t save it.'
+                  : 'The setup signs in to AdGuard Home with it and doesn’t save it.'
+              }
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Fields>
           <Actions>
             <Button kind="main" type="submit" busy={add.busy} disabled={add.blocked}>
               Add the record
             </Button>
           </Actions>
-        </form>
+        </Form>
       )}
 
       {system && (
@@ -200,6 +205,23 @@ export function Dns({ go }: { go: Go }) {
           </Steps>
           {paste ? <Snippet {...paste} /> : system !== 'none' && <Values rows={values} />}
         </Section>
+      )}
+      {system !== 'none' && (
+        <div>
+          <More title="My machines use a different DNS server">
+            <p>
+              Enter its address. If the check fails, the setup asks that server as well and shows you which one is
+              missing the record.
+            </p>
+            <TextField
+              label="Address of that DNS server"
+              code
+              inputMode="decimal"
+              value={server}
+              onChange={(e) => setServer(e.target.value.trim())}
+            />
+          </More>
+        </div>
       )}
       {system !== 'none' && (
         <Actions main>
@@ -221,25 +243,14 @@ export function Dns({ go }: { go: Go }) {
         </Actions>
       )}
 
-      <More title="My machines use a different DNS server">
-        <p>
-          Enter its address. If the check fails, the setup asks that server as well and shows you which one is missing
-          the record.
-        </p>
-        <TextField
-          label="Address of that DNS server"
-          code
-          inputMode="decimal"
-          value={server}
-          onChange={(e) => setServer(e.target.value.trim())}
-        />
-      </More>
-      <Notice title="What this changes">
-        <p>
-          The record only affects common.lgthinq.com, which LG’s appliances and the ThinQ app use. If you want to go
-          back to LG’s servers, delete it.
-        </p>
-      </Notice>
+      <Help>
+        <More title="What this changes" open>
+          <p>
+            The record only affects common.lgthinq.com, which LG’s appliances and the ThinQ app use. If you want to go
+            back to LG’s servers, delete it.
+          </p>
+        </More>
+      </Help>
     </Screen>
   )
 }

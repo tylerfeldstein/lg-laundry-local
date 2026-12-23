@@ -6,7 +6,7 @@ export type Page = Step | 'guide'
 
 export const NAMES: Record<Page, string> = {
   home: 'Home Assistant',
-  integration: 'LG Laundry',
+  integration: 'Integration',
   connection: 'Connection',
   dns: 'DNS',
   machines: 'Machines',
