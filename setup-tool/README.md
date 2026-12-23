@@ -5,8 +5,8 @@ Puts LG ThinQ2 appliances (washers, dryers) on your home Wi-Fi, where they enrol
 
 It runs on a computer with Wi-Fi, because the computer has to join the appliance's own network for a minute. It needs
 [Node.js](https://nodejs.org) 22.18 or later (or [Bun](https://bun.sh)) and nothing else: no packages to install. Two
-appliances were set up with it, from a Mac with Bun. With Node.js on a Mac it is tested against a simulated appliance;
-on Linux only the network check is, and Windows is untested.
+appliances were set up with it, from a Mac with Bun. With Node.js it is tested against a simulated appliance, on a Mac and
+on Linux. Windows is untested.
 
 ## When to run it
 
@@ -22,10 +22,11 @@ Don't run it against an appliance that already reports to Home Assistant: setup 
 
 ## Setting an appliance up
 
-Start on your home network:
+Start on your home network, in a terminal in the folder that contains `setup-tool`
+([install.md](../docs/install.md#3-check-it) shows how to get there):
 
 ```bash
-node src/setup.ts
+node setup-tool/src/setup.ts
 ```
 
 1. **It checks your network**, and stops with the reason if an appliance couldn't enroll.
@@ -50,20 +51,19 @@ node src/setup.ts
 | `--security X` | `WPA2_PSK` (default), `WPA3_SAE`, `WPA_PSK` or `OPEN`. Only the default was tried |
 | `--help` | Usage |
 
-Environment instead of the prompts: `THINQ_WIFI_SSID`, `THINQ_WIFI_PASSWORD` (put it in with `read -rs`, never on a
-command line). Others, rarely needed: `THINQ_DEVICE_IP` (default `192.168.120.254`), `THINQ_WIFI_INTERFACE` (Mac; found by itself),
+Environment instead of the prompts: `THINQ_WIFI_SSID`, `THINQ_WIFI_PASSWORD` (never type it on a
+command line, which is kept in the history). Others, rarely needed: `THINQ_DEVICE_IP` (default `192.168.120.254`), `THINQ_WIFI_INTERFACE` (Mac; found by itself),
 `THINQ_API_SERVER` and `THINQ_MQTT_SERVER` (see "What it sends").
 
 ## Check the result
 
-In Home Assistant, **Developer tools > States**:
+1. **On the appliance:** within a minute or two its Wi-Fi icon stops blinking and stays lit. It has reached Home Assistant.
+2. **A new appliance:** add the lines the tool printed to `configuration.yaml` and restart Home Assistant
+   ([install.md](../docs/install.md#5-add-it-to-home-assistant)). Until then it has no entities.
+3. **In Home Assistant,** Developer tools > States: `sensor.washer_status` or `sensor.dryer_status` reads `idle` or `off`
+   within three minutes, and turning the appliance on or off changes it.
 
-- washer: `sensor.washer_status`, dryer: `sensor.dryer_status`. Within a minute of setup it reads `idle` or `off`
-  instead of unavailable/unknown, and turning the appliance on or off changes it.
-- A new appliance shows up only after its uuid (printed by the tool as `Appliance: ... uuid=...`) is added under
-  `lg_laundry:` `appliances:` in `configuration.yaml`, with its type (`washer` or `dryer`) ([install.md](../docs/install.md), step 5).
-
-If it stays unavailable, Home Assistant's log (`lg_laundry`) shows whether the appliance asked `/route`, had its
+If the icon keeps blinking or the status stays `unknown`, Home Assistant's log (`lg_laundry`) shows whether the appliance asked `/route`, had its
 certificate signed and registered over MQTT ([install.md](../docs/install.md), "Troubleshooting"). [protocol.md](../docs/developers/protocol.md),
 "The order of requests", shows what comes when.
 

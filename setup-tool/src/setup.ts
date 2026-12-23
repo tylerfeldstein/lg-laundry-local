@@ -163,17 +163,16 @@ async function main(args: Args) {
   console.log('\nreleaseDev sent: the appliance is leaving setup mode and joining the home Wi-Fi.')
 
   if (args.noRejoin || !rejoin(ssid)) console.log('Switch this computer back to the home Wi-Fi now.')
+  console.log('\nWithin a minute or two the Wi-Fi icon on the appliance should stop blinking and stay lit.')
   if (type) {
     const name = type === 'washer' ? 'Washer' : 'Dryer'
     console.log(
-      '\nAdd it to configuration.yaml if it is new, and restart Home Assistant:\n\nlg_laundry:\n  appliances:\n' +
+      '\nIf it is new, add it to configuration.yaml and restart Home Assistant. If lg_laundry: and appliances: are ' +
+        'already there, add only the last three lines below them:\n\nlg_laundry:\n  appliances:\n' +
         `    - id: ${d.uuid?.toLowerCase()}\n      name: ${name}\n      type: ${type}`,
     )
   }
-  console.log(
-    "\nWithin a minute its Wi-Fi icon should stay lit, and Home Assistant's log should say that it registered " +
-      '(README.md, "Check the result").',
-  )
+  console.log('\nThen see README.md, "Check the result".')
 }
 
 let args: Args

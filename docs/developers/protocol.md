@@ -34,6 +34,7 @@ code".
   after the appliance acknowledged; some modules never finish without it
   ([rethink #317](https://github.com/anszom/rethink/issues/317)). The two machines here also do it when they reconnect.
   So `lg_laundry` sends `newProvisioning`, and ends the connection if no `deploy` follows within 10 s, up to 5 times.
+- An appliance that isn't configured yet gets the same answers, so its light stops blinking; its status is ignored.
 - **With your own broker,** `lg_laundry` ends a connection by connecting once with the appliance's client id. It does
   this for every appliance at each start, because a registration that arrived while Home Assistant was down got no answer,
   and again (up to 5 times, 2 minutes apart) for one that doesn't register.

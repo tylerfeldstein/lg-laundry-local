@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        setup: ["", "broker 2.0", "broker 2"]
+        setup: ["", "proxy nginx", "broker 2", "broker 2.0 nginx", "broker 2 caddy", "broker 2 traefik"]
         image: [stable]
         include:
           - setup: ""

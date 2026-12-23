@@ -26,6 +26,8 @@ Change `/local/laundry/` to `/lg_laundry/` in automations that show the drawings
 
 ### Use
 
+Edit a dashboard > Add card > Manual, and paste:
+
 ```yaml
 type: custom:laundry-machine-card
 kind: washer          # washer or dryer: the drawing, and the default prefix and name

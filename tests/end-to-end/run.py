@@ -2,7 +2,9 @@
 `pip install cryptography`:
 
     python3 tests/end-to-end/run.py                          the built-in server
-    python3 tests/end-to-end/run.py broker 2.0               your own Mosquitto (that version) and nginx, as in docs/server-setup.md
+    python3 tests/end-to-end/run.py proxy nginx              the built-in MQTT server behind your own proxy
+    python3 tests/end-to-end/run.py broker 2                 your own Mosquitto (that version), HTTPS from the integration
+    python3 tests/end-to-end/run.py broker 2.0 nginx         your own Mosquitto and proxy (nginx, caddy or traefik)
 
 HA_IMAGE picks another Home Assistant.
 """
@@ -68,7 +70,7 @@ def docker(*args: str, check: bool = True) -> str:
 class Home:
     """One Home Assistant and whatever stands next to it, on a network of their own."""
 
-    def __init__(self, config: str):
+    def __init__(self, config: str, http: str = ""):
         self.id = f"lg-e2e-{os.getpid()}-{int(time.time()) % 10000}"
         self.dir = Path(tempfile.mkdtemp(prefix="lg-e2e-"))
         self.containers: list[str] = []
@@ -78,7 +80,7 @@ class Home:
         (self.dir / "ha/custom_components").mkdir(parents=True)
         shutil.copytree(ROOT / "custom_components/lg_laundry", self.dir / "ha/custom_components/lg_laundry")
         (self.dir / "ha/configuration.yaml").write_text(
-            f"http:\nfrontend:\napi:\nconfig:\ndiagnostics:\nlogger:\n  default: warning\n  logs:\n    custom_components.lg_laundry: debug\n{config}"
+            f"http:\n{http}frontend:\napi:\nconfig:\ndiagnostics:\nlogger:\n  default: warning\n  logs:\n    custom_components.lg_laundry: debug\n{config}"
         )
 
     def setup_tool_check(self) -> None:
@@ -91,10 +93,10 @@ class Home:
         assert said.returncode == 0, said.stdout + said.stderr
         print("ok  the setup tool's check on Linux:\n" + "\n".join("      " + x for x in said.stdout.splitlines() if x.startswith("ok")))
 
-    def run(self, name: str, image: str, *args: str) -> str:
+    def run(self, name: str, image: str, *args: str, command: tuple[str, ...] = ()) -> str:
         container = f"{self.id}-{name}"
         self.containers.append(container)
-        docker("run", "-d", "--name", container, "--network", self.id, "--network-alias", name, *args, image)
+        docker("run", "-d", "--name", container, "--network", self.id, "--network-alias", name, *args, image, *command)
         return container
 
     def publish(self, *ports: int) -> list[str]:
@@ -207,6 +209,7 @@ async def check(home: Home, https: int, mqtt: int) -> None:
         await run(expect, home, "sensor.odd_dryer_status", "unknown")
         await run(until, lambda: "layout this version can't read" in home.logs(), 40, "the warning about the unknown layout")
         await run(until, lambda: f"- id: {NEW}" in home.logs(), 40, "the lines to add for the new appliance")
+        await asyncio.wait_for(machines[4].deployed.wait(), 40)  # its Wi-Fi light stops blinking before it is configured
         print("ok  warnings for the unknown layout and the appliance that isn't configured")
         with urllib.request.urlopen(home.url, timeout=10) as page:
             card = page.read().decode().partition('/lg_laundry/laundry-machine-card.js')[2].partition('"')[0]
@@ -262,25 +265,65 @@ MOSQUITTO = {
     "listener 8883\nlistener_allow_anonymous true\n",
 }
 
+PROXIES = {  # image, the file in examples/own-servers/, where the image wants it, its command
+    "nginx": ("nginx:alpine", "nginx.conf", "/etc/nginx/conf.d/default.conf", ()),
+    "caddy": ("caddy:2", "Caddyfile", "/etc/caddy/Caddyfile", ()),
+    "traefik": (
+        "traefik:v3", "traefik.yaml", "/etc/traefik/dynamic.yaml",
+        ("--entryPoints.websecure.address=:443", "--providers.file.filename=/etc/traefik/dynamic.yaml"),
+    ),
+}
 
-def own_broker(version: str) -> None:
-    home = Home(f"lg_laundry:\n  mqtt_server: ssl://lg-mqtt.home.arpa:8883{APPLIANCES}")
+
+def start_proxy(home: Home, proxy: str, servers: Path) -> None:
+    """`servers` holds the certificate from ca_dir."""
+    image, example, inside, args = PROXIES[proxy]
+    site = (ROOT / "examples/own-servers" / example).read_text()
+    assert "192.168.1.20:8123" in site
+    (servers / example).write_text(site.replace("192.168.1.20:8123", "ha:8123").replace("/ssl/lgthinq/", "/m/"))
+    home.run("proxy", image, "--network-alias", ALIAS["common"], "-v", f"{servers}:/m",
+             "-v", f"{servers}/{example}:{inside}", *home.publish(443), command=args)
+
+
+def own_proxy(proxy: str) -> None:
+    """The built-in MQTT server, and a proxy on another machine than Home Assistant."""
+    home = Home(f"lg_laundry:\n  https_port: 0\n  mqtt_host: lg-mqtt.home.arpa{APPLIANCES}")
     try:
-        home.start()
+        home.start(8886, args=("--network-alias", ALIAS["mqtt"]))
+        servers = home.dir / "servers"
+        servers.mkdir()
+        copy = "cp /ha/lg_laundry_ca/server.* /m/ && chmod 644 /m/*"
+        docker("run", "--rm", "-v", f"{home.dir}/ha:/ha", "-v", f"{servers}:/m", "--entrypoint", "sh", IMAGE, "-c", copy)
+        start_proxy(home, proxy, servers)
+        home.setup_tool_check()
+        asyncio.run(check(home, home.ports[443], home.ports[8886]))
+        print(f"PASSED: built-in MQTT server, {proxy} on another machine")
+    except BaseException:
+        print(home.logs()[-6000:], docker("logs", f"{home.id}-proxy", check=False)[-2500:])
+        raise
+    finally:
+        home.close()
+
+
+def own_broker(version: str, proxy: str | None) -> None:
+    https = "" if proxy else "\n  https_port: 443"
+    # Traefik adds X-Forwarded-For, so Home Assistant has to trust it.
+    trust = "  use_x_forwarded_for: true\n  trusted_proxies: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]\n" if proxy == "traefik" else ""
+    home = Home(f"lg_laundry:\n  mqtt_server: ssl://lg-mqtt.home.arpa:8883{https}{APPLIANCES}", trust)
+    try:
+        home.start(*([] if proxy else [443]), args=() if proxy else ("--network-alias", ALIAS["common"]))
         # lg_laundry has made the certificate for both servers at its first start.
         servers = home.dir / "servers"
         servers.mkdir()
         (servers / "acl").write_text((ROOT / "examples/own-servers/mosquitto/acl").read_text())
         (servers / "mosquitto.conf").write_text(MOSQUITTO[version] + "certfile /m/server.crt\nkeyfile /m/server.key\n")
-        site = (ROOT / "examples/own-servers/nginx/common-lgthinq.conf").read_text().replace("homeassistant.local:8123", "ha:8123")
-        (servers / "site.conf").write_text(site.replace("/ssl/lgthinq/", "/m/"))
         broker = f"eclipse-mosquitto:{version}"
         copy = "cp /ha/lg_laundry_ca/server.* /m/ && mosquitto_passwd -b -c /m/passwords homeassistant e2e && chmod 644 /m/*"
         docker("run", "--rm", "-v", f"{home.dir}/ha:/ha", "-v", f"{servers}:/m", "--entrypoint", "sh", broker, "-c", copy)
         home.run("mosquitto", broker, "--network-alias", ALIAS["mqtt"], "-v", f"{servers}/mosquitto.conf:/mosquitto/config/mosquitto.conf",
                  "-v", f"{servers}:/m", *home.publish(8883))
-        home.run("nginx", "nginx:alpine", "--network-alias", ALIAS["common"], "-v", f"{servers}:/m", "-v", f"{servers}/site.conf:/etc/nginx/conf.d/default.conf",
-                 *home.publish(443))
+        if proxy:
+            start_proxy(home, proxy, servers)
         flow = home.api("POST", "/api/config/config_entries/flow", {"handler": "mqtt"})
         login = {"broker": "mosquitto", "port": 1883, "username": "homeassistant", "password": "e2e", "other_settings": {"set_client_cert": False, "set_ca_cert": "off"}}
         done = home.api("POST", f"/api/config/config_entries/flow/{flow['flow_id']}", login)
@@ -288,10 +331,10 @@ def own_broker(version: str) -> None:
         home.restart()
         home.setup_tool_check()
         asyncio.run(check(home, home.ports[443], home.ports[8883]))
-        print(f"PASSED: own Mosquitto {version} and nginx")
+        print(f"PASSED: own Mosquitto {version}, {proxy or 'no proxy'}")
     except BaseException:
         print(home.logs()[-6000:])
-        for name in ("mosquitto", "nginx"):
+        for name in ("mosquitto", "proxy"):
             print(docker("logs", f"{home.id}-{name}", check=False)[-2500:])
         raise
     finally:
@@ -301,6 +344,8 @@ def own_broker(version: str) -> None:
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that the containers are removed
     if sys.argv[1:2] == ["broker"]:
-        own_broker(sys.argv[2])
+        own_broker(*sys.argv[2:3], (sys.argv[3:] or [None])[0])
+    elif sys.argv[1:2] == ["proxy"]:
+        own_proxy(sys.argv[2])
     else:
         built_in()

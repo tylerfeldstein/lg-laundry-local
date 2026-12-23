@@ -1,0 +1,20 @@
+# https://common.lgthinq.com for LG ThinQ2 appliances, passed to Home Assistant's lg_laundry (docs/server-setup.md).
+# For Traefik's file provider. Traefik adds X-Forwarded-For, so its address has to be in Home Assistant's
+# http: trusted_proxies, with use_x_forwarded_for: true.
+http:
+  routers:
+    lg-laundry:
+      rule: Host(`common.lgthinq.com`) && (Path(`/route`) || Path(`/route/certificate`) || PathPrefix(`/device/`))
+      entryPoints: [websecure]      # your entry point on port 443
+      service: lg-laundry
+      tls: {}
+  services:
+    lg-laundry:
+      loadBalancer:
+        servers:
+          - url: http://192.168.1.20:8123      # your Home Assistant
+
+tls:
+  certificates:
+    - certFile: /ssl/lgthinq/server.crt
+      keyFile: /ssl/lgthinq/server.key

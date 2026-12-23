@@ -48,8 +48,9 @@ on your network sends that name to Home Assistant, where the integration:
 
 ## Setting it up
 
-You need Home Assistant 2026.7 or later, a DNS server you control (router, Pi-hole, AdGuard Home), and a computer with
-Wi-Fi: Mac, Linux or Windows.
+You need Home Assistant 2026.7 or later with port 443 free, a DNS server you control (router, Pi-hole, AdGuard Home), and a
+computer with Wi-Fi and [Node.js](https://nodejs.org) 22.18 or later. You don't need an MQTT broker, and one you have can
+stay as it is. The setup tool is used on a Mac and tested on Linux; Windows should work but is untested.
 
 1. **[Install the integration](docs/install.md)** and add the DNS record.
 2. **Run the setup tool.** It checks your network first, then puts each appliance on your Wi-Fi
@@ -66,7 +67,7 @@ Wi-Fi: Mac, Linux or Windows.
 | `custom_components/lg_laundry/frontend/` | The card and the machine drawings |
 | `setup-tool/` | The network check and Wi-Fi setup (TypeScript, Node.js; Mac, Linux, Windows) |
 | `docs/` | Install, your own proxy or broker, the card; `docs/developers/` has the protocol notes |
-| `examples/` | `home-assistant/`: configuration, a dashboard, the Live Activity. `own-servers/`: nginx and Mosquitto |
+| `examples/` | `home-assistant/`: configuration, a dashboard, the Live Activity. `own-servers/`: nginx, Caddy, Traefik and Mosquitto |
 | `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |
 | `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte |
 

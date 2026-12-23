@@ -6,7 +6,7 @@ a client certificate signed, then connect over MQTTS and stream status. Here:
   certificates it makes itself.
 - hub.py answers the appliances' registration and reads their status; each appliance is a device with sensors.
 - With `mqtt_server` set, the appliances use your own MQTT broker instead, reached through Home Assistant's MQTT
-  integration, and your own reverse proxy passes the HTTPS requests to server/views.py (docs/server-setup.md).
+  integration (docs/server-setup.md). HTTPS can also come through your own reverse proxy, to server/views.py.
 
 Configured in configuration.yaml (`lg_laundry:`), imported into one config entry at each start. See docs/install.md.
 """
@@ -29,7 +29,6 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .appliances import protocol
-from .server.certs import COMMON_HOST, SETUP_HOSTS, CAError, open_authority
 from .card import async_register_card
 from .const import (
     CONF_API_SERVER,
@@ -45,9 +44,11 @@ from .const import (
     DOMAIN,
 )
 from .hub import Appliance, Hub
+from .server import https
+from .server.certs import COMMON_HOST, SETUP_HOSTS, CAError, open_authority, tls_context
 from .server.https import Enrollment
-from .transport import Broker, BuiltIn
 from .server.views import register_views
+from .transport import Broker, BuiltIn
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,10 +71,10 @@ def _mqtt_server(value) -> str:
 
 
 def _one_way(conf: dict) -> dict:
-    if CONF_MQTT_SERVER in conf and (extra := {CONF_MQTT_HOST, CONF_MQTT_PORT, CONF_HTTPS_PORT} & conf.keys()):
+    if CONF_MQTT_SERVER in conf and (extra := {CONF_MQTT_HOST, CONF_MQTT_PORT} & conf.keys()):
         raise vol.Invalid(
-            f"mqtt_server means that the appliances use your own broker; {', '.join(sorted(extra))} belong to the built-in "
-            "server. Use one or the other"
+            f"mqtt_server means that the appliances use your own broker; {', '.join(sorted(extra))} is for the built-in one. "
+            "Use one or the other"
         )
     return conf
 
@@ -169,8 +170,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         transport = BuiltIn(
             hass,
             settings.enrollment.authority,
-            settings.enrollment,
-            conf.get(CONF_HTTPS_PORT, DEFAULT_HTTPS_PORT),
             conf.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT),
         )
     appliances = {
@@ -201,12 +200,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             raise ConfigEntryNotReady(
                 f"Can't open port {transport.mqtt_port} for the appliances ({err}). Set mqtt_port to a free port"
             ) from err
+    # With your own broker a proxy usually serves HTTPS already, so there it is only on when asked for.
+    https_port = conf.get(CONF_HTTPS_PORT, 0 if isinstance(transport, Broker) else DEFAULT_HTTPS_PORT)
+    if https_port and settings.enrollment is not None:
+        await _serve_https(hass, entry, settings.enrollment, https_port)
     entry.async_on_unload(stop)
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if isinstance(transport, Broker):  # may wait minutes for the broker
         entry.async_create_background_task(hass, start_broker(), f"{DOMAIN} start")
     return True
+
+
+async def _serve_https(hass: HomeAssistant, entry: ConfigEntry, enrollment: Enrollment, port: int) -> None:
+    context = await hass.async_add_executor_job(tls_context, enrollment.authority)
+    try:
+        runner = await https.serve(port, context, enrollment)
+    except OSError as err:
+        # Appliances that are already set up don't need it.
+        _LOGGER.error(
+            "Can't serve https://common.lgthinq.com on port %s (%s). Appliances already set up keep working, but no new one can "
+            "be set up. If something else on this machine uses the port, let that pass the requests on: "
+            "docs/server-setup.md, \"Port 443 is taken\"", port, err,
+        )
+        return
+
+    async def stop(*_) -> None:
+        await runner.cleanup()
+
+    entry.async_on_unload(stop)
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop))
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

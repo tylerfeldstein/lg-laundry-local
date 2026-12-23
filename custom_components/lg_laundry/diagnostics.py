@@ -15,7 +15,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     return {
         "server": "built-in" if isinstance(hub.transport, BuiltIn) else "own broker",
         "appliances": [_appliance(hub, a) for a in hub.appliances.values()],
-        "not_configured": list(hub.strangers.values()),
+        "not_configured": [a.thinq_model for a in hub.strangers.values()],
     }
 
 

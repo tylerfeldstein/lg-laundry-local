@@ -1,0 +1,16 @@
+# https://common.lgthinq.com for LG ThinQ2 appliances, passed to Home Assistant's lg_laundry (docs/server-setup.md).
+common.lgthinq.com {
+	tls /ssl/lgthinq/server.crt /ssl/lgthinq/server.key
+
+	@setup path /route /route/certificate /device/*
+	handle @setup {
+		# Your Home Assistant.
+		reverse_proxy http://192.168.1.20:8123 {
+			# Home Assistant refuses it from a proxy that isn't in http: trusted_proxies.
+			header_up -X-Forwarded-For
+		}
+	}
+	handle {
+		respond 404
+	}
+}

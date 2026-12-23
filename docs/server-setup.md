@@ -7,8 +7,8 @@ for two cases:
 - **You want the appliances on your own Mosquitto**: [Your own broker](#your-own-broker).
 
 ```
-appliance -- common.lgthinq.com:443 --> your reverse proxy ---------> Home Assistant :8123 (/route, /device/)
-          \- your MQTT name:8883 -----> your Mosquitto, TLS <-------- Home Assistant's MQTT integration
+appliance -- common.lgthinq.com:443 --> lg_laundry, or your reverse proxy --> Home Assistant :8123 (/route, /device/)
+          \- your MQTT name:8883 -----> your Mosquitto, TLS <-- Home Assistant's MQTT integration
 ```
 
 ## The certificates
@@ -20,7 +20,7 @@ appliance -- common.lgthinq.com:443 --> your reverse proxy ---------> Home Assis
 | `tls.crt`, `tls.key` | Your CA. Every appliance trusts the one it was set up with, so keep it |
 | `server.crt`, `server.key` | The certificate for `common.lgthinq.com` and for the name in `mqtt_server` or `mqtt_host`. Your proxy and your broker both use this one |
 
-After you change the name in `mqtt_server`, restart Home Assistant and copy `server.crt` and `server.key` again. If you
+After you change the name in `mqtt_server` or `mqtt_host`, restart Home Assistant and copy `server.crt` and `server.key` again. If you
 bring your own CA, put it there as `tls.crt` and `tls.key`, with an RSA key: the appliances were only seen using
 ECDHE-RSA. `lg_laundry` never replaces it.
 
@@ -34,7 +34,13 @@ lg_laundry:
   https_port: 0
 ```
 
-nginx ([examples/own-servers/nginx/common-lgthinq.conf](../examples/own-servers/nginx/common-lgthinq.conf)):
+**If the proxy runs on another machine than Home Assistant,** the appliances need a second name for MQTT, because
+`common.lgthinq.com` then leads to the proxy. Add `mqtt_host: lg-mqtt.home.arpa` below `https_port`, and a DNS record that
+points that name at Home Assistant. Restart, and only then copy the certificate.
+
+There is an example for [nginx](../examples/own-servers/nginx.conf), [Caddy](../examples/own-servers/Caddyfile) and
+[Traefik](../examples/own-servers/traefik.yaml). This is the one for nginx; replace `192.168.1.20` with Home Assistant's
+address:
 
 ```nginx
 server {
@@ -45,7 +51,7 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
 
     location ~ ^/(route|device/) {
-        proxy_pass http://homeassistant.local:8123;    # your Home Assistant; https:// if it serves TLS itself
+        proxy_pass http://192.168.1.20:8123;    # your Home Assistant; https:// if it serves TLS itself
         proxy_set_header Host common.lgthinq.com;
     }
     location / { return 404; }
@@ -53,9 +59,9 @@ server {
 ```
 
 - **The Host header has to stay `common.lgthinq.com`.** `lg_laundry` answers 404 for any other.
-- **Don't add `X-Forwarded-For`.** Home Assistant refuses requests that carry it unless the proxy is in
-  `http: trusted_proxies`. Caddy and Traefik add it by default: either list the proxy there with
-  `use_x_forwarded_for: true`, or remove the header in the proxy.
+- **`X-Forwarded-For`:** Home Assistant refuses requests that carry it unless the proxy is in `http: trusted_proxies`,
+  with `use_x_forwarded_for: true`. The examples for nginx and Caddy don't send it. Traefik does, so there you need both
+  settings.
 - **The proxy has to offer TLS 1.2 with ECDHE-RSA.** Most do.
 - **Home Assistant OS with the NGINX Home Assistant SSL proxy app:** turn on its `customize` option, put the server block
   in `/share/nginx_proxy/common-lgthinq.conf` (with `proxy_pass http://homeassistant:8123`), and the certificate and key
@@ -65,19 +71,26 @@ Then point `common.lgthinq.com` in your DNS at the proxy, and run the check ([in
 
 ## Your own broker
 
-**The Mosquitto app for Home Assistant OS can't be used for this.** It has no anonymous logins, and the appliances
-connect without a user name. Use the built-in server, or a Mosquitto you configure yourself.
+**The Mosquitto app for Home Assistant OS can't be used for this.** It refuses clients without a user name, even on a
+listener of your own that allows them, and the appliances have none. Keep it for your other devices and let the appliances
+use the built-in server. If you want their status on that broker too, Home Assistant's
+[MQTT Statestream](https://www.home-assistant.io/integrations/mqtt_statestream) publishes entities to it.
+
+With a Mosquitto you configure yourself:
 
 1. **Home Assistant.** Set up the MQTT integration with your broker, choose a name for the broker, and set:
 
    ```yaml
    lg_laundry:
      mqtt_server: ssl://lg-mqtt.home.arpa:8883
+     https_port: 443
    ```
 
-   Restart. This also turns the built-in server off, HTTPS included, so set up the proxy as in
-   [Port 443 is taken](#port-443-is-taken), without the `https_port` line.
-2. **DNS.** Point that name at your broker, with a TTL above 0.
+   Restart. The appliances still need an answer on `https://common.lgthinq.com`, and with `https_port: 443` Home Assistant
+   gives it. If a proxy of yours has that port, leave the line out and set the proxy up as in
+   [Port 443 is taken](#port-443-is-taken).
+2. **DNS.** Point `common.lgthinq.com` at Home Assistant (or your proxy) and the broker's name at your broker, both with a
+   TTL above 0.
 3. **Mosquitto 2.1 or later** ([examples/own-servers/mosquitto/](../examples/own-servers/mosquitto/)). Your existing listener stays as it is. Add
    one for the appliances, with `server.crt` and `server.key`:
 
@@ -89,7 +102,15 @@ connect without a user name. Use the built-in server, or a Mosquitto you configu
    ```
 
    The key has to be readable by the user Mosquitto runs as.
-4. **The ACL** (`acl_file`). Some appliances keep a client certificate from LG, which your CA can't verify, so they can't
+4. **The ACL** (`acl_file`). **If your Mosquitto has no `acl_file` yet,** adding one shuts every user out of all topics it
+   doesn't list. First give each user you have, Home Assistant's included, everything they had:
+
+   ```conf
+   user <name>
+   topic readwrite #
+   ```
+
+   Then add the appliances. Some appliances keep a client certificate from LG, which your CA can't verify, so they can't
    be told apart by certificate. This limits each to the topics with its own client id, its uuid:
 
    ```conf
@@ -99,7 +120,7 @@ connect without a user name. Use the built-in server, or a Mosquitto you configu
    pattern read lime/devices/%c
    ```
 
-   Home Assistant's own user needs these. `#` doesn't match topics that start with `$`, so add the `$aws` line even if
+   Home Assistant's own user (here `homeassistant`; use yours) needs these. `#` doesn't match topics that start with `$`, so add the `$aws` line even if
    that user already has `#`:
 
    ```conf

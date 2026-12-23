@@ -35,6 +35,7 @@ KICK_TRIES = 5
 # no record this long after a registration, it is off (otherwise a cycle that ended while nobody listened stays
 # "running" until the next one). Other washers are asked for their status instead.
 STATUS_TIMEOUT = 60.0
+MAX_STRANGERS = 32
 ISSUES = "https://github.com/tylerfeldstein/lg-laundry-local/issues"
 
 
@@ -69,7 +70,8 @@ class Hub:
     hass: HomeAssistant
     appliances: dict[str, Appliance]
     transport: BuiltIn | Broker
-    strangers: dict[str, str | None] = field(default_factory=dict)  # appliances that aren't configured: uuid, model
+    strangers: dict[str, Appliance] = field(default_factory=dict)  # washers and dryers that aren't configured
+    ignored: set[str] = field(default_factory=set)  # other appliances
     timers: set = field(default_factory=set)
     stop_poll: object = None
 
@@ -79,8 +81,8 @@ class Hub:
         self.stop_poll = async_track_time_interval(self.hass, self._poll, POLL)
         if self.transport.reconnect_at_start:
             # An appliance registers only when it connects, and reports only after that registration is answered.
-            for did in self.appliances:
-                self.hass.async_create_task(self._kick(did, KICK_TRIES))
+            for appliance in self.appliances.values():
+                self.hass.async_create_task(self._kick(appliance, KICK_TRIES))
 
     async def async_stop(self) -> None:
         if self.stop_poll is not None:
@@ -108,9 +110,13 @@ class Hub:
         cmd = msg.get("cmd")
         appliance = self.appliances.get(did)
         if appliance is None:
-            if cmd in ("preDeploy", "deploy"):
-                self._stranger(did, msg)
-            return
+            # A new one gets its registration answered too: until then its Wi-Fi light keeps blinking, as if the setup
+            # had failed. Its status waits until it is configured.
+            appliance = self.strangers.get(did)
+            if appliance is None and cmd in ("preDeploy", "deploy"):
+                appliance = self._stranger(did, msg)
+            if appliance is None or cmd == "device_packet":
+                return
         if cmd in ("preDeploy", "deploy"):
             self._registered(appliance, cmd, msg)
         elif cmd == "completeProvisioning_ack":
@@ -131,7 +137,7 @@ class Hub:
             appliance.deploy_tries = 0
         _LOGGER.info("%s registered (%s, ThinQ model %s)", appliance.name, cmd, appliance.thinq_model)
         actual = protocol.DEVICE_TYPES.get(device_type or "")
-        if device_type and actual != appliance.type:
+        if device_type and appliance.did in self.appliances and actual != appliance.type:
             appliance.warn_once(
                 "type", "%s is configured as a %s, but says it is a %s (type %s, model %s). Its status can't be read like this",
                 appliance.name, appliance.type, actual or "different kind of appliance", device_type, appliance.thinq_model,
@@ -140,20 +146,22 @@ class Hub:
             self._later(STATUS_TIMEOUT, self._check_washer_off, appliance, appliance.registered_at)
         self.transport.publish(appliance.did, protocol.complete_provisioning(appliance.did, cmd, _mid()))
 
-    def _stranger(self, did: str, msg: dict) -> None:
-        if did in self.strangers:
-            return
+    def _stranger(self, did: str, msg: dict) -> Appliance | None:
+        if did in self.ignored or len(self.strangers) + len(self.ignored) >= MAX_STRANGERS:
+            return None
         model, device_type, _info = protocol.identity(msg)
-        self.strangers[did] = model
         kind = protocol.DEVICE_TYPES.get(device_type or "")
         if device_type and kind is None:
+            self.ignored.add(did)
             _LOGGER.warning("An appliance that isn't a washer or dryer connected: %s (type %s, model %s)", did, device_type, model)
-            return
+            return None
+        appliance = self.strangers[did] = Appliance(did, f"The new {kind or 'appliance'}", kind or "", None)
         kind = kind or "washer or dryer"
         _LOGGER.warning(
             "A new %s (model %s) connected. To use it, add this under lg_laundry: appliances: in configuration.yaml and "
             "restart Home Assistant:\n    - id: %s\n      name: %s\n      type: %s", kind, model, did, kind.capitalize(), kind,
         )
+        return appliance
 
     def _frame(self, appliance: Appliance, data: str) -> None:
         if not appliance.frames or appliance.frames[-1][1] != data:
@@ -209,7 +217,7 @@ class Hub:
             )
             return
         appliance.deploy_tries += 1
-        self.hass.async_create_task(self._kick(appliance.did))
+        self.hass.async_create_task(self._kick(appliance))
 
     @callback
     def _check_washer_off(self, appliance: Appliance, registered_at: float) -> None:
@@ -222,17 +230,17 @@ class Hub:
         async_dispatcher_send(self.hass, signal(appliance.did))
 
     @callback
-    def _check_registered(self, did: str, tries: int) -> None:
-        if self.appliances[did].registration is None:
-            _LOGGER.info("%s didn't register after reconnecting; trying again", self.appliances[did].name)
-            self.hass.async_create_task(self._kick(did, tries))
+    def _check_registered(self, appliance: Appliance, tries: int) -> None:
+        if appliance.registration is None:
+            _LOGGER.info("%s didn't register after reconnecting; trying again", appliance.name)
+            self.hass.async_create_task(self._kick(appliance, tries))
 
-    async def _kick(self, did: str, tries: int = 1) -> None:
+    async def _kick(self, appliance: Appliance, tries: int = 1) -> None:
         """Make the appliance reconnect."""
-        self.appliances[did].registration = None
+        appliance.registration = None
         if tries > 1:
-            self._later(REGISTER_TIMEOUT, self._check_registered, did, tries - 1)
-        await self.transport.async_disconnect(did)
+            self._later(REGISTER_TIMEOUT, self._check_registered, appliance, tries - 1)
+        await self.transport.async_disconnect(appliance.did)
 
 
 def _mid() -> int:
