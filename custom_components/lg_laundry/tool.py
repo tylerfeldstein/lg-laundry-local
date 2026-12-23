@@ -128,10 +128,11 @@ class ApplianceView(HomeAssistantView):
             return self.json_message("It needs a name, and to be a washer or a dryer", HTTPStatus.BAD_REQUEST)
         if any(slugify(a.name) == slugify(name) for a in hub.appliances.values() if a.did != did):
             return self.json_message("Another appliance has this name", HTTPStatus.CONFLICT)
+        known = did in added
         added[did] = {CONF_ID: did, CONF_NAME: name, CONF_TYPE: kind}
         await _save_appliances(request, entry, list(added.values()))
         persistent_notification.async_dismiss(request.app[KEY_HASS], f"{DOMAIN}_{did}")
-        log.info("added", "The setup tool added the appliance", did, type=kind)
+        log.info("changed" if known else "added", f"The setup {'changed' if known else 'added'} the appliance", did, type=kind)
         return self.json({CONF_ID: did})
 
     @require_admin
@@ -144,6 +145,7 @@ class ApplianceView(HomeAssistantView):
         if device := devices.async_get_device(identifiers={(DOMAIN, did)}):
             devices.async_remove_device(device.id)
         await _save_appliances(request, entry, list(added.values()))
+        log.info("removed", "The setup took the appliance out", did)
         return self.json({CONF_ID: did})
 
 
@@ -168,6 +170,7 @@ class LiveActivityView(HomeAssistantView):
             return self.json_message("It needs a page of Home Assistant, such as /lg-laundry", HTTPStatus.BAD_REQUEST)
         chosen = None if page is None else {CONF_OPEN: page}
         if entry.options.get(CONF_LIVE_ACTIVITY) != chosen:
+            log.info("lock_screen", "The setup turned the cycle on the Lock Screen on or off", on=chosen is not None)
             hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_LIVE_ACTIVITY: chosen})
             if not in_yaml and entry.state is ConfigEntryState.LOADED:
                 from . import async_show_cycles  # it imports this module
@@ -203,6 +206,7 @@ class PreviewView(HomeAssistantView):
             await now.preview.stop()
         now.preview = sample
         await sample.start()
+        log.info("sample", "A sample of the Lock Screen's card started", type=data["appliance"])
         return self.json(sample.state())
 
     @require_admin
@@ -253,6 +257,10 @@ class SettingsView(HomeAssistantView):
         except (ValueError, AttributeError, TypeError) as err:
             raise web.HTTPBadRequest from err
         hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SETTINGS: chosen})
+        log.info(
+            "settings", "The setup changed how the appliances connect, from the next start", own_broker=CONF_MQTT_SERVER in chosen,
+            own_proxy=CONF_MQTT_HOST in chosen, mqtt_port=chosen.get(CONF_MQTT_PORT), https_port=chosen.get(CONF_HTTPS_PORT),
+        )
         return self.json({"restart": True})
 
 

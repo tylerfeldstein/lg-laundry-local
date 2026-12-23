@@ -16,7 +16,7 @@ import json
 import logging
 import re
 
-RECENT: deque[str] = deque(maxlen=300)  # the latest lines, for the diagnostics file
+RECENT: deque[str] = deque(maxlen=1000)  # the latest lines, for the diagnostics file
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
 _MAC = re.compile(r"\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b", re.IGNORECASE)

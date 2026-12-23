@@ -78,6 +78,7 @@ class MqttServer:
             return
         self._open.add(writer)
         client: _Client | None = None
+        ended = "it said goodbye"
         try:
             _kind, _flags, body = await asyncio.wait_for(_read(reader, only=CONNECT), CONNECT_TIMEOUT)
             client_id, keepalive = _parse_connect(body)
@@ -92,16 +93,25 @@ class MqttServer:
             writer.write(_packet(CONNACK, b"\x00\x00"))
             log.info("connected", "The appliance connected", did, peer=peer)
             await self._session(client, reader, keepalive * 1.5 if keepalive else None)
-        except (asyncio.IncompleteReadError, TimeoutError, ConnectionError, ssl.SSLError):
-            pass
+        except TimeoutError:
+            ended = "it was silent for too long"
+        except (asyncio.IncompleteReadError, ConnectionError):
+            ended = "the connection was lost"
+        except ssl.SSLError as err:
+            ended = f"TLS: {err.reason or type(err).__name__}"
         except ProtocolError as err:
+            ended = str(err)
             log.warning("closed", "Closed a connection", client.did if client else None, peer=peer, reason=err)
         finally:
             self._open.discard(writer)
             if client is not None:
                 if self.clients.get(client.did) is client:
                     del self.clients[client.did]
-                log.info("disconnected", "The appliance disconnected", client.did)
+                else:
+                    ended = "a new connection replaced it, or it was asked to reconnect"
+                log.info("disconnected", "The appliance disconnected", client.did, reason=ended)
+            elif ended != "it said goodbye":
+                log.info("no_login", "Something connected, but didn't say which appliance it is", peer=peer, reason=ended)
             writer.close()
 
     async def _session(self, client: _Client, reader: asyncio.StreamReader, timeout: float | None) -> None:

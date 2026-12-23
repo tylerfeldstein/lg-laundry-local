@@ -29,7 +29,7 @@ class BuiltIn:
 
     async def async_start(self, on_message: OnMessage) -> None:
         """Raises OSError if the MQTT port can't be opened."""
-        context = await self.hass.async_add_executor_job(tls_context, self.authority)
+        context = await self.hass.async_add_executor_job(tls_context, self.authority, Log("mqtt"))
         self.server = MqttServer(on_message)
         await self.server.start(self.mqtt_port, context)
 

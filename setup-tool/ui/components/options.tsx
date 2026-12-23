@@ -3,7 +3,7 @@
 import { Check, ChevronDown, ClipboardCopy, Monitor, Moon, Sun } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { applyTheme, type Theme, theme } from '../appearance.ts'
-import { log, useSetup } from '../setup.ts'
+import { useCopyLog, useSetup } from '../setup.ts'
 import { cx } from './basics.tsx'
 import { Connected } from './connected.tsx'
 
@@ -45,23 +45,15 @@ function Themes() {
 }
 
 function CopyLog() {
-  const [copied, setCopied] = useState(false)
-  const Icon = copied ? Check : ClipboardCopy
+  const { said, copy } = useCopyLog()
+  const Icon = said === 'Copied' ? Check : ClipboardCopy
   return (
-    <button
-      type="button"
-      onClick={async () => {
-        await navigator.clipboard.writeText(await log())
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1800)
-      }}
-      className={cx(ROW, 'items-start py-2.5')}
-    >
+    <button type="button" onClick={copy} className={cx(ROW, 'items-start py-2.5')}>
       <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-ink-soft" />
       <span aria-live="polite">
-        <span className="block">{copied ? 'Copied' : 'Copy the log'}</span>
+        <span className="block">{said}</span>
         <span className="block text-small text-ink-soft">
-          To put in an issue on GitHub. Passwords and ids are left out.
+          To put in an issue on GitHub. Passwords, addresses and ids are left out.
         </span>
       </span>
     </button>

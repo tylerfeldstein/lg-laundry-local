@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Records } from '../decoding/home.ts'
 import type { ModelFile } from '../decoding/models.ts'
+import { event } from '../transcript.ts'
 import type { Sample } from './state.ts'
 
 export const REPOSITORY = 'tylerfeldstein/lg-laundry-local'
@@ -166,6 +167,8 @@ export class HomeAssistant {
 
   async api<T>(method: string, path: string, body?: unknown, wait = 20_000): Promise<T> {
     const token = await this.bearer()
+    const since = Date.now()
+    const request = `${method} ${path.replace(/\?.*/, '')}`
     const reply = await fetch(`${this.origin}/api/${path}`, {
       method,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -173,11 +176,35 @@ export class HomeAssistant {
       redirect: 'error',
       signal: AbortSignal.timeout(wait),
     }).catch((e) => {
-      throw unreachable(e, this.origin)
+      const why = unreachable(e, this.origin)
+      this.told(request, (e as Error).name === 'TimeoutError' ? 'timeout' : why.message, since)
+      throw why
     })
+    // It is asked for the machines every few seconds, so of the questions only those are here that went wrong.
+    if (!reply.ok || method !== 'GET') this.told(request, reply.status, since)
+    else this.quiet.delete(request)
     const said = (await reply.json().catch(() => null)) as (T & { message?: string }) | null
     if (!reply.ok) throw new Refused(said?.message ?? `Home Assistant answered ${reply.status}`, String(reply.status))
     return said as T
+  }
+
+  /** The same answer again, as while Home Assistant restarts, isn't written again. */
+  private quiet = new Map<string, string>()
+  private told(request: string, answer: string | number, since: number): void {
+    const failed = typeof answer === 'string' || answer >= 400
+    if (failed && this.quiet.get(request) === String(answer)) return
+    if (failed) this.quiet.set(request, String(answer))
+    else this.quiet.delete(request)
+    event(
+      failed ? 'WARNING' : 'INFO',
+      'home_assistant',
+      failed ? 'Home Assistant didn’t do it' : 'Home Assistant did it',
+      {
+        request,
+        answer,
+        ms: Date.now() - since,
+      },
+    )
   }
 
   private drop(): void {
@@ -222,11 +249,16 @@ export class HomeAssistant {
   }
 
   async ask<T>(type: string, data: Record<string, unknown> = {}, ms = 30_000): Promise<T> {
-    const socket = await this.open()
+    const since = Date.now()
+    const socket = await this.open().catch((e: Error) => {
+      this.told(type, e.message, since)
+      throw e
+    })
     const id = this.next++
     return new Promise<T>((done, fail) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id)
+        this.told(type, 'timeout', since)
         fail(new Refused('Home Assistant took too long.', 'timeout'))
       }, ms)
       this.waiting.set(id, {
@@ -236,6 +268,7 @@ export class HomeAssistant {
         },
         fail: (e) => {
           clearTimeout(timer)
+          this.told(type, `${(e as Refused).code ?? ''} ${e.message}`.trim(), since)
           fail(e)
         },
       })
@@ -437,6 +470,29 @@ export class HomeAssistant {
     const flow = await this.api<Flow>('POST', 'config/config_entries/flow', { handler: COMPONENT })
     if (flow.type !== 'form') throw new Refused(`LG Laundry can’t be turned on: ${flow.reason ?? flow.type}`)
     await this.api('POST', `config/config_entries/flow/${flow.flow_id}`, {})
+  }
+
+  /** What LG Laundry's own log has, and how it sees the machines. */
+  async diagnostics(): Promise<string> {
+    const [entry] = await this.api<{ entry_id: string; state: string }[]>(
+      'GET',
+      `config/config_entries/entry?domain=${COMPONENT}`,
+    )
+    if (!entry) return 'LG Laundry isn’t in Home Assistant yet.'
+    const { home_assistant, integration_manifest, data } = await this.api<{
+      home_assistant: { version: string; installation_type: string }
+      integration_manifest: { version: string }
+      data: { server: string; appliances: Record<string, unknown>[]; not_configured: unknown[]; log: string[] }
+    }>('GET', `diagnostics/config_entry/${entry.entry_id}`)
+    const { version, installation_type } = home_assistant
+    const machines = data.appliances.map(({ info: _, records: __, frames: ___, settings: ____, ...rest }) =>
+      JSON.stringify(rest),
+    )
+    return [
+      `LG Laundry ${integration_manifest.version} (${data.server}, ${entry.state}) in Home Assistant ${version}, ${installation_type}. Not added yet: ${JSON.stringify(data.not_configured)}`,
+      ...data.log,
+      ...machines,
+    ].join('\n')
   }
 
   appliances = () => this.api<{ appliances: Machine[]; new: NewMachine[] }>('GET', `${COMPONENT}/appliances`)

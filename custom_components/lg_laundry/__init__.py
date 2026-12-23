@@ -285,6 +285,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     https_port = conf.get(CONF_HTTPS_PORT, 0 if isinstance(transport, Broker) else DEFAULT_HTTPS_PORT)
     if https_port and settings.enrollment is not None:
         await _serve_https(hass, entry, settings.enrollment, https_port)
+    log.info(
+        "running", "LG Laundry runs", server="own broker" if isinstance(transport, Broker) else "built-in",
+        mqtt_port=None if isinstance(transport, Broker) else transport.mqtt_port, https_port=https_port or None,
+        own_proxy=CONF_MQTT_HOST in conf, appliances=len(appliances), lock_screen=settings.showing is not None,
+    )
     entry.async_on_unload(stop)
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -294,7 +299,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _serve_https(hass: HomeAssistant, entry: ConfigEntry, enrollment: Enrollment, port: int) -> None:
-    context = await hass.async_add_executor_job(tls_context, enrollment.authority)
+    context = await hass.async_add_executor_job(tls_context, enrollment.authority, Log("https"))
     try:
         runner = await https.serve(port, context, enrollment)
     except OSError as err:

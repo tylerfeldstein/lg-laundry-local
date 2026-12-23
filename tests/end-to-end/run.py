@@ -65,7 +65,7 @@ def fixture(name: str) -> str:
 
 
 def docker(*args: str, check: bool = True) -> str:
-    result = subprocess.run(["docker", *args], capture_output=True, text=True)
+    result = subprocess.run(["docker", *args], capture_output=True, text=True, errors="replace")
     if check and result.returncode:
         raise RuntimeError(f"docker {args[0]}: {result.stderr[-1500:]}")
     return result.stdout + (result.stderr if args[0] == "logs" else "")

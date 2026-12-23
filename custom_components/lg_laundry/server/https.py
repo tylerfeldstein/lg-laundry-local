@@ -69,9 +69,22 @@ def extract_csr(body: str) -> str:
     return found.group(0) + "\n"
 
 
+@web.middleware
+async def _others(request: web.Request, handler) -> web.StreamResponse:
+    """Another model may ask for something that isn't answered yet."""
+    try:
+        return await handler(request)
+    except web.HTTPException as err:
+        log.info("other_request", "Something was asked that isn't answered", _did(request), method=request.method, path=request.path[:120], status=err.status)
+        raise
+    except Exception:
+        log.exception("failed", "Failed on a request", _did(request), method=request.method, path=request.path[:120])
+        raise
+
+
 async def serve(port: int, context: ssl.SSLContext, enrollment: Enrollment) -> web.AppRunner:
     """Runs until the runner's cleanup(). Raises OSError if the port can't be opened."""
-    app = web.Application()
+    app = web.Application(middlewares=[_others])
     app.add_routes(
         [
             web.get("/route", enrollment.route),

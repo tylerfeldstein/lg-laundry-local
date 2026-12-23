@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, renameSync, writeFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { identify } from '../src/network/dns.ts'
+import { startTranscript } from '../src/transcript.ts'
 import { real } from '../src/web/engine.ts'
 import { serve } from '../src/web/server.ts'
 import type { Job, State } from '../src/web/state.ts'
@@ -16,6 +17,7 @@ const [proxy, front, brokerAddress] = [env('PROXY'), env('PROXY_ADDRESS'), env('
 const washer = await appliance(['Y', 'N'], '201', undefined, Number(process.env.THINQ_DEVICE_PORT))
 
 const joined: string[] = []
+startTranscript('/tmp/log', 'setup', true)
 const { engine, url } = await serve(0, 'the-key', false, {
   ...real,
   wifi: {
@@ -269,7 +271,8 @@ assert.equal((await fetch(now().dashboard ?? '')).status, 200)
 for (const liveActivity of [true, false, true]) {
   await good('finish', { dashboard: true, liveActivity })
   await good('look')
-  assert.equal(now().machines[0]?.connected, true, 'the washer stays connected')
+  // Your own broker doesn't tell (null).
+  assert.notEqual(now().machines[0]?.connected, false, 'the washer stays connected')
 }
 await washes()
 ok('made the dashboard and turned the Lock Screen on')
@@ -301,6 +304,15 @@ if (plain && where === 'direct') {
 }
 
 const log = (await (await fetch(`${base}/api/log`, { headers: { 'x-key': 'the-key' } })).json()) as string
-for (const secret of ['correct horse', 'e2e-only', 'the-key', '01234567-89ab', 'lg-mqtt.home.arpa'])
-  assert.ok(!log.includes(secret), secret)
+for (const secret of ['correct horse', 'e2e-only', 'the-key', '01234567-89ab', address.replace(/^https?:\/\//, '')])
+  assert.ok(!log.toLowerCase().includes(secret), `the log has ${secret}`)
+for (const wanted of [
+  '| signed_in |',
+  '| received |',
+  '| arrived |',
+  '| done |',
+  'LG Laundry 1.',
+  '| setup_certificate |',
+])
+  assert.ok(log.includes(wanted), `the log has no ${wanted}`)
 await post('quit')

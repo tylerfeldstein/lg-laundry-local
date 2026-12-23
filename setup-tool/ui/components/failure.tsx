@@ -1,7 +1,8 @@
+import { ClipboardCopy } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
 import type { Job } from '../../src/web/state.ts'
 import { HELP } from '../help.tsx'
-import { useSetup } from '../setup.ts'
+import { useCopyLog, useSetup } from '../setup.ts'
 import { Notice } from './basics.tsx'
 
 /** Failures that were on the screen already, by the time they happened: coming back to a step doesn't jump to an old one. */
@@ -44,17 +45,37 @@ export function Failure({ of, problem }: { of: Job[]; problem?: string }) {
   )
 }
 
+function CopyLog() {
+  const { said, copy } = useCopyLog()
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className="-my-1.5 inline-flex min-h-11 items-center gap-2 justify-self-start text-small underline underline-offset-4"
+    >
+      <ClipboardCopy aria-hidden className="size-4 shrink-0" />
+      <span aria-live="polite">{said}</span>
+    </button>
+  )
+}
+
 function Explained({ of, problem }: { of: Job[]; problem?: string | undefined }) {
   const state = useSetup()
   if (problem) return <Notice tone="bad" title={problem} />
   const { error } = state
   if (!error || !of.includes(error.job)) return null
   const help = HELP[error.help]
-  if (!help) return <Notice tone="bad" title={error.text} />
+  if (!help)
+    return (
+      <Notice tone="bad" title={error.text}>
+        <CopyLog />
+      </Notice>
+    )
   return (
     <Notice tone="bad" title={help.title}>
       {help.body?.(state)}
       <p className="text-small text-ink-soft">{error.text.replace(/ ?\(?docs\/[\w.-]+(, "[^"]+")?\)?/g, '')}</p>
+      <CopyLog />
     </Notice>
   )
 }

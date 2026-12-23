@@ -14,11 +14,14 @@ import os
 from pathlib import Path
 import ssl
 import tempfile
+import time
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+from ..log import Log
 
 COMMON_HOST = "common.lgthinq.com"
 # What appliances ask for at setup. Nearly all ask for the first; some Korean units ask for their region's own name
@@ -64,9 +67,68 @@ class Authority:
         return cert.public_bytes(serialization.Encoding.PEM).decode()
 
 
-def tls_context(authority: Authority) -> ssl.SSLContext:
-    """TLS as these Wi-Fi modules speak it: 1.2, with older cipher suites some of them still prefer."""
+LEFT = "LEFT"
+
+
+class _Handshakes:
+    """asyncio says nothing about a TLS connection that fails, and it is why an appliance never appears. An appliance tries
+    again and again, so the same reason is a warning only once in REPEAT seconds."""
+
+    REPEAT = 600
+
+    def __init__(self, log: Log) -> None:
+        self.log = log
+        self.latest: dict[str, tuple[float, int]] = {}  # by reason: when it was a warning, and how often it happened since
+
+    def failed(self, reason: str) -> None:
+        at, count = self.latest.get(reason, (0.0, 0))
+        if at and time.monotonic() - at < self.REPEAT:
+            self.latest[reason] = (at, count + 1)
+            return
+        self.latest[reason] = (time.monotonic(), 0)
+        self.log.warning("tls_failed", _why(reason), reason=reason, more=count)
+
+
+def _why(reason: str) -> str:
+    if "ALERT" in reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason):
+        return (
+            "Something refused our certificate. An appliance does that if it was set up with another CA; it has to be set up "
+            "again. A browser or a proxy does it too"
+        )
+    if reason in ("HTTP_REQUEST", "WRONG_VERSION_NUMBER", "UNKNOWN_PROTOCOL"):
+        return "Something connected without TLS"
+    if reason == LEFT:
+        return "Something ended the connection before it was secure. An appliance may do that if it was set up with another CA"
+    return "A secure connection failed"
+
+
+def tls_context(authority: Authority, log: Log) -> ssl.SSLContext:
+    """TLS as these Wi-Fi modules speak it: 1.2, with older cipher suites some of them still prefer. `log` gets the
+    connections that fail."""
+    handshakes = _Handshakes(log)
+
+    class Connection(ssl.SSLObject):
+        turns = 0  # the first one waits for the other side; None once it is over
+
+        def do_handshake(self) -> None:
+            try:
+                super().do_handshake()
+                self.turns = None
+            except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+                self.turns += 1
+                raise  # it isn't over yet
+            except ssl.SSLError as err:
+                self.turns = None
+                handshakes.failed(err.reason or type(err).__name__)
+                raise
+
+        def __del__(self) -> None:
+            # Nothing else tells that the other side left. One that never said anything only looked whether the port is open.
+            if self.turns is not None and self.turns > 1:
+                handshakes.failed(LEFT)
+
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.sslobject_class = Connection
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.set_ciphers("DEFAULT:ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:AES256-SHA:AES128-SHA:@SECLEVEL=1")
     with tempfile.NamedTemporaryFile() as pem:  # load_cert_chain takes files only; this one is readable by us alone

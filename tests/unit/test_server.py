@@ -10,7 +10,7 @@ import ssl
 import pytest
 
 from appliance import Appliance
-from lg_laundry import appliances
+from lg_laundry import appliances, log
 from lg_laundry.appliances import protocol
 from lg_laundry.server import certs, https, mqtt
 
@@ -36,7 +36,7 @@ class Running:
                 self.server.publish(did, protocol.packet(did, protocol.STATUS_REQUEST, 2))
 
     async def __aenter__(self):
-        context = certs.tls_context(self.authority)
+        context = certs.tls_context(self.authority, log.Log("mqtt"))
         await self.server.start(0, context)
         # Port 0 can give IPv4 and IPv6 a port each.
         self.mqtt = next(s.getsockname()[1] for s in self.server._mqtt.sockets if s.family == socket.AF_INET)
@@ -132,5 +132,52 @@ def test_bad_certificate_request(tmp_path):
             for body in ("", "{}", json.dumps({"csr": "-----BEGIN CERTIFICATE REQUEST-----\\nAAAA\\n-----END CERTIFICATE REQUEST-----"})):
                 with pytest.raises(RuntimeError, match="refused"):
                     await appliance._http(("127.0.0.1", home.https), "POST", "/device/x/certificate", body, verify=False)
+
+    asyncio.run(run())
+
+
+def test_the_log_says_why_something_did_not_connect(tmp_path):
+    def lines(event: str) -> list[str]:
+        return [x for x in log.RECENT if f"| {event} |" in x]
+
+    async def run():
+        async with Running(tmp_path) as home:
+            log.RECENT.clear()
+            stranger = ssl.create_default_context()  # as an appliance that was set up with another CA
+            for _ in range(3):
+                with pytest.raises(ssl.SSLError):
+                    await asyncio.open_connection("127.0.0.1", home.mqtt, ssl=stranger, server_hostname="common.lgthinq.com")
+            await until(lambda: lines("tls_failed"))
+            assert len(lines("tls_failed")) == 1 and "WARNING" in lines("tls_failed")[0]
+            assert "set up with another CA" in lines("tls_failed")[0] and "reason=LEFT" in lines("tls_failed")[0]
+
+            def refuse() -> None:  # and one that says why it leaves
+                with socket.create_connection(("127.0.0.1", home.mqtt)) as raw, pytest.raises(ssl.SSLError):
+                    stranger.wrap_socket(raw, server_hostname="common.lgthinq.com")
+
+            await asyncio.to_thread(refuse)
+            await until(lambda: len(lines("tls_failed")) == 2)
+            assert "set up with another CA" in lines("tls_failed")[1] and "UNKNOWN_CA" in lines("tls_failed")[1]
+
+            _reader, writer = await asyncio.open_connection("127.0.0.1", home.mqtt)  # only looks
+            writer.close()
+
+            _reader, writer = await asyncio.open_connection("127.0.0.1", home.https)
+            writer.write(b"GET / HTTP/1.1\r\n\r\n")
+            await until(lambda: len(lines("tls_failed")) == 3)
+            assert "without TLS" in lines("tls_failed")[2]
+            writer.close()
+
+            ours = ssl.create_default_context(cadata=home.authority.pem)
+            reader, writer = await asyncio.open_connection("127.0.0.1", home.https, ssl=ours, server_hostname="common.lgthinq.com")
+            writer.write(b"GET /something/new HTTP/1.1\r\nHost: common.lgthinq.com\r\n\r\n")
+            assert b"404" in await reader.readline()
+            assert "path=/something/new" in lines("other_request")[0]
+            writer.close()
+
+            _reader, writer = await asyncio.open_connection("127.0.0.1", home.mqtt, ssl=ours, server_hostname="common.lgthinq.com")
+            writer.close()
+            await until(lambda: lines("no_login"))
+            assert "x.x.x.1" in lines("no_login")[0]
 
     asyncio.run(run())

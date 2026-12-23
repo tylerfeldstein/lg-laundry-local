@@ -5,10 +5,12 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { release } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { config } from '../config.ts'
-import { logText, startTranscript } from '../transcript.ts'
+import { event, failure, startTranscript } from '../transcript.ts'
 import { Engine, type Input, type Parts, real } from './engine.ts'
+import { Refused, SOURCE } from './home.ts'
 
 const BUILT = join(import.meta.dirname, '../../dist')
 const TYPES: Record<string, string> = {
@@ -95,16 +97,20 @@ export async function serve(
     if (!url.pathname.startsWith('/api/')) return page(req, res)
     // The browser's event stream can't send a header.
     if ((req.headers['x-key'] ?? url.searchParams.get('key')) !== key) return answer(403)
-    if (req.method === 'GET' && url.pathname === '/api/log') return answer(200, logText())
+    if (req.method === 'GET' && url.pathname === '/api/log') return answer(200, await engine.log())
     if (req.method === 'GET' && url.pathname === '/api/state') {
       res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
       const leave = engine.listen((state) => res.write(`data: ${JSON.stringify(state)}\n\n`))
       return res.on('close', leave)
     }
     if (req.method !== 'POST') return answer(404)
+    const name = url.pathname.slice('/api/'.length)
     try {
       const input = await body(req)
-      const name = url.pathname.slice('/api/'.length)
+      if (name === 'page-error') {
+        event('ERROR', 'page_error', String(input.text ?? '').slice(0, 1500))
+        return answer(200, {})
+      }
       if (name === 'sign-in') return answer(200, { go: await engine.enter(String(input.url ?? '')) })
       if (name === 'certificate') return answer(200, await engine.certificate())
       if (name === 'share') return answer(200, engine.share())
@@ -119,6 +125,10 @@ export async function serve(
       else return answer(404)
       answer(200, {})
     } catch (e) {
+      const why = (e as { code?: string }).code ?? ''
+      // What was entered can be corrected; anything else that throws here is a mistake of ours.
+      if (e instanceof Refused) event('WARNING', 'refused', e.message, { job: name, why })
+      else failure('failed', 'Failed on a request of the page', e, { job: name })
       answer(409, { message: (e as Error).message, help: (e as { code?: string }).code ?? '' })
     }
   })
@@ -148,8 +158,16 @@ export async function main(dev: boolean, parts: Parts = real): Promise<void> {
     )
     if (!process.env.THINQ_NO_BROWSER) openBrowser(url)
   }
-  startTranscript(config.capturesDir)
-  console.log('setup in the browser', { platform: process.platform, runtime: process.version, dev })
+  startTranscript(config.capturesDir, 'setup', true)
+  const about = JSON.parse(readFileSync(join(SOURCE, 'manifest.json'), 'utf8')) as { version: string }
+  event('INFO', 'running', 'Laundry Setup runs', {
+    version: about.version,
+    system: `${process.platform} ${release()} ${process.arch}`,
+    node: process.version,
+    dev,
+  })
+  // Node ends the setup after either; this only has it in the log first.
+  process.on('uncaughtExceptionMonitor', (e) => failure('failed', 'The setup ended', e))
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
     process.once(signal, () => void engine.close().finally(() => process.exit(0)))
 }

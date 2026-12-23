@@ -55,9 +55,47 @@ export async function download(file: 'server.crt' | 'server.key'): Promise<strin
   }
 }
 
-export async function log(): Promise<string> {
+async function log(): Promise<string> {
   const reply = await fetch('/api/log', { headers: { 'x-key': key } })
   return (await reply.json()) as string
+}
+
+/** For a button: puts the log on the clipboard. */
+export function useCopyLog(): { said: string; copy: () => Promise<void> } {
+  const [said, setSaid] = useState('Copy the log')
+  const copy = async () => {
+    try {
+      const text = log()
+      // Safari only lets a page write what it promised right at the click.
+      if ('ClipboardItem' in window)
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) }),
+        ])
+      else await navigator.clipboard.writeText(await text)
+      setSaid('Copied')
+    } catch {
+      setSaid('It couldn’t be copied')
+    }
+    setTimeout(() => setSaid('Copy the log'), 2500)
+  }
+  return { said, copy }
+}
+
+/** A mistake in the page itself goes to the log too. */
+export function reportErrors(): void {
+  let left = 20
+  const report = (e: unknown) => {
+    if (left-- <= 0) return
+    const { message = String(e), stack = '' } = (e ?? {}) as Error
+    const text = `${message} ${stack.replaceAll(location.origin, '')}`
+    void fetch('/api/page-error', {
+      method: 'POST',
+      headers: { 'x-key': key },
+      body: JSON.stringify({ text: text.slice(0, 1500) }),
+    }).catch(() => {})
+  }
+  addEventListener('error', ({ error, message }) => report(error ?? message))
+  addEventListener('unhandledrejection', ({ reason }) => report(reason))
 }
 
 /** null until the first answer; `lost` when the server is gone. */

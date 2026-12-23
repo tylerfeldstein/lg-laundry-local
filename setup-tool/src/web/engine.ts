@@ -11,10 +11,11 @@ import * as dns from '../network/dns.ts'
 import * as mdns from '../network/mdns.ts'
 import * as wifi from '../network/wifi.ts'
 import { setUp, waitForAppliance, wifiProblem } from '../steps.ts'
-import { addPrivate, addSecret } from '../transcript.ts'
+import { aboutNone, addPrivate, addSecret, event, failure, logText, safe } from '../transcript.ts'
 import { Codes } from './codes.ts'
 import { type Certificate, HomeAssistant, type Kind, Refused, type Settings, SOURCE, type Way } from './home.ts'
 import type { Candidate, Job, State } from './state.ts'
+import { Watch } from './watch.ts'
 
 export const real = {
   /** Less than 1 for tests: how long the decoding waits for the machine. */
@@ -52,6 +53,24 @@ export function known(address: string, settings: Settings | null): DnsRecord[] {
 }
 
 const blankChecks = (): State['checks'] => CHECKS.map((id) => ({ id, state: 'waiting', text: '' }))
+
+const HALF = 28_000 // characters; an issue on GitHub takes 65,536
+/** Its first line, which says what runs here, and the latest ones. */
+export function shorten(text: string): string {
+  if (text.length <= HALF) return text.trimEnd()
+  const lines = text.trimEnd().split('\n')
+  const kept: string[] = []
+  let room = HALF - (lines[0]?.length ?? 0)
+  for (const l of lines.slice(1).reverse()) {
+    room -= l.length + 1
+    if (room < 0) break
+    kept.unshift(l)
+  }
+  return [lines[0], `(${lines.length - 1 - kept.length} earlier lines are left out)`, ...kept].join('\n')
+}
+const safe2 = (text: string) => text.split('\n').map(safe).join('\n')
+const seen24 = (around: { ssid: string; on24: boolean | null }[] | undefined, ssid: string) =>
+  around?.find((n) => n.ssid === ssid)?.on24 ?? null
 
 /** All that depends on which Home Assistant it is. */
 const fresh = (): Omit<State, 'job' | 'doing' | 'error' | 'component' | 'homes' | 'home' | 'networks'> => ({
@@ -99,6 +118,7 @@ export class Engine {
     ...fresh(),
   }
   private listeners = new Set<(state: State) => void>()
+  private watch = new Watch()
   private parts: Parts
   private client: string
   private stop = new AbortController()
@@ -123,6 +143,7 @@ export class Engine {
 
   private change(now: Partial<State>): void {
     Object.assign(this.state, now)
+    this.watch.see(this.state)
     for (const listener of this.listeners) listener(this.state)
   }
 
@@ -130,21 +151,30 @@ export class Engine {
   private async run(job: Job, doing: string, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
     this.stop = new AbortController()
     const { signal } = this.stop
+    const since = Date.now()
+    const took = () => ({ job, seconds: ((Date.now() - since) / 1000).toFixed(1) })
+    event('INFO', 'started', doing || 'Setting the machine up', { job })
     this.change({ job, doing, error: null })
     try {
       await work(signal)
+      event('INFO', 'done', doing || 'Setting the machine up', took())
       this.change({ job: null, doing: '' })
     } catch (e) {
-      if (signal.aborted) return this.change({ job: null, doing: '', stage: null })
+      if (signal.aborted) {
+        event('INFO', 'cancelled', doing || 'Setting the machine up', took())
+        return this.change({ job: null, doing: '', stage: null })
+      }
       const { message } = e as Error
-      console.error(`${job}:`, message)
+      const expected = e instanceof Problem || e instanceof Refused
+      const why = e instanceof Problem ? e.help : e instanceof Refused ? e.code : ''
+      failure('failed', doing || 'Setting the machine up', e, { ...took(), stage: this.state.stage, why }, expected)
       this.change({
         job: null,
         doing: '',
         error: {
           job,
           text: message,
-          help: e instanceof Problem ? e.help : e instanceof Refused ? e.code : '',
+          help: why,
           at: Date.now(),
         },
       })
@@ -172,9 +202,7 @@ export class Engine {
 
   private jobs: Record<Job, (input: Input) => Promise<void>> = {
     homes: () =>
-      this.run('homes', 'Looking for Home Assistant', async () =>
-        this.change({ homes: await this.parts.mdns.findHomes() }),
-      ),
+      this.run('homes', 'Looking for Home Assistant', async () => this.foundHomes(await this.parts.mdns.findHomes())),
     'sign-in': () => Promise.resolve(),
     install: (input) => {
       const way = text(input, 'way') as Way
@@ -197,6 +225,7 @@ export class Engine {
       if (name && !/^[^/:\s]+:\d{1,5}$/.test(name))
         throw new Refused('Enter the broker as name:port, such as lg-mqtt.home.arpa:8883', 'input')
       const entered = this.addresses(input, !!name)
+      this.hide(name)
       const proxy = input.proxy === true
       return this.run('settings', 'Saving', async (signal) => {
         const ha = this.signedIn()
@@ -237,13 +266,15 @@ export class Engine {
     },
     'dns-servers': () =>
       this.run('dns-servers', 'Looking for your DNS server', async () =>
-        this.change({ dnsServers: await this.parts.dns.dnsServers() }),
+        this.foundServers(await this.parts.dns.dnsServers()),
       ),
     record: (input) => {
       const kind = text(input, 'kind')
       if (kind !== 'adguard' && kind !== 'pihole') throw new Refused('Unknown kind of DNS server', 'input')
       const [url, user, password] = [text(input, 'url').trim(), text(input, 'user'), text(input, 'password')]
       addSecret(password)
+      addPrivate(user)
+      this.hide(url)
       return this.run('record', 'Adding the DNS record', async (signal) => {
         this.change({ dnsAnswers: [] })
         await this.parts.dns.addRecord(
@@ -263,6 +294,15 @@ export class Engine {
     networks: () =>
       this.run('networks', 'Looking for Wi-Fi networks', async () => {
         const around = await this.parts.wifi.scan()
+        for (const n of around ?? []) if (!isAppliance(n.ssid)) addPrivate(n.ssid)
+        event('INFO', 'networks', around ? 'Looked for Wi-Fi networks' : 'This system doesn’t list Wi-Fi networks', {
+          machines:
+            around
+              ?.filter((n) => isAppliance(n.ssid))
+              .map((n) => n.ssid)
+              .join(',') ?? null,
+          others: around?.filter((n) => !isAppliance(n.ssid)).length ?? null,
+        })
         this.change({
           networks: around && {
             appliances: around.filter((n) => isAppliance(n.ssid)),
@@ -287,7 +327,15 @@ export class Engine {
         ? text(input, 'networkPassword')
         : appliancePassword(network, seen?.security)
       addSecret(home.password)
+      addSecret(networkPassword)
       addPrivate(home.ssid)
+      aboutNone()
+      event('INFO', 'machine_input', 'What was entered for the machine', {
+        security: home.security,
+        on_2_4_ghz: seen24(this.state.networks?.around, home.ssid),
+        joins: network ? 'by itself' : 'by hand',
+        its_security: seen?.security,
+      })
       return this.run('machine', '', (signal) => this.machine(home, network, networkPassword, signal))
     },
     look: () => this.run('look', 'Asking Home Assistant', () => this.refresh()),
@@ -381,6 +429,41 @@ export class Engine {
       }),
   }
 
+  private foundHomes(homes: State['homes']): void {
+    for (const h of homes ?? []) this.hide(h.url)
+    event('INFO', 'homes', 'Looked for Home Assistant', { found: homes?.length ?? 0 })
+    this.change({ homes })
+  }
+
+  private foundServers(dnsServers: State['dnsServers']): void {
+    event('INFO', 'dns_servers', 'The DNS servers of this computer', {
+      servers: dnsServers?.map((s) => s.address).join(','),
+    })
+    this.change({ dnsServers })
+  }
+
+  /** The log says <private> for the name in this address. */
+  private hide(address: string): void {
+    const { hostname } = URL.canParse(address) ? new URL(address) : { hostname: address.split(':')[0] ?? '' }
+    if (
+      hostname &&
+      !isIPv4(hostname) &&
+      !/^(localhost|homeassistant(\.local)?|[\w.-]*lgthinq\.com|[\w.-]+\.home\.arpa)$/i.test(hostname)
+    )
+      addPrivate(hostname)
+  }
+
+  /** The log of this setup, and the integration's own if someone is signed in. It fits in an issue on GitHub. */
+  async log(): Promise<string> {
+    const ours = shorten(logText())
+    if (!this.ha) return ours
+    try {
+      return `${ours}\n\n${shorten(safe2(await this.ha.diagnostics()))}\n`
+    } catch (e) {
+      return `${ours}\n\nThe log of LG Laundry in Home Assistant could not be read: ${safe((e as Error).message)}\n`
+    }
+  }
+
   /** Reads the machine's codes while the page shows them. */
   private async openCodes(id: string): Promise<void> {
     this.closeCodes()
@@ -448,6 +531,7 @@ export class Engine {
     const names: Record<string, string> = {}
     for (const name of new Set(Object.values(entered))) {
       if (!name || isIPv4(name)) continue
+      this.hide(name)
       const address = await this.parts.addressOf(name).catch(() => '')
       if (!address) throw new Refused(`This computer can’t find ${name}. Enter its IP address instead.`, 'input')
       if (!isPrivate(address) || address.startsWith('127.'))
@@ -489,6 +573,8 @@ export class Engine {
     } catch {
       throw new Refused('Enter an address such as http://192.168.1.20:8123', 'input')
     }
+    this.hide(ha.origin)
+    event('INFO', 'started', 'Looking at the Home Assistant that was entered', { job: 'sign-in', address: ha.origin })
     await ha.probe()
     const { hostname } = new URL(ha.origin)
     const candidates: Candidate[] = (this.state.homes ?? [])
@@ -515,6 +601,12 @@ export class Engine {
       await this.ha?.signOut()
       this.ha = entering.ha
       const overview = await this.ha.overview()
+      for (const phone of overview.phones) addPrivate(phone.name)
+      event('INFO', 'signed_in', 'Signed in to Home Assistant', {
+        address: this.ha.origin,
+        ios_devices: overview.phones.length,
+        own_addresses: overview.own.join(','),
+      })
       this.change({
         ...fresh(),
         home: { url: this.ha.origin, reachable: true, ...overview },
