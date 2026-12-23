@@ -1,19 +1,20 @@
-# The setup
+# The setup app and its tools
 
-Three programs for a computer with Wi-Fi, which you can take to the machine. They need [Node.js](https://nodejs.org) 22.18 or
-later.
+If you want to set up a washer or dryer, follow [Set up your washer and dryer](../docs/install.md). This page is about the programs in
+this folder, for when you want to know what they do or change them. There are three, and they need [Node.js](https://nodejs.org) 22.18
+or later:
 
-| Program | Start | For |
+| Program | Start it with | What it does |
 |---|---|---|
-| **The setup in the browser** | `pnpm install` once, then `pnpm start` | Everything, from start to finish: [install.md](../docs/install.md) |
-| The setup in the terminal | `node src/setup.ts` | Only the network check and the machine's Wi-Fi: [by-hand.md](../docs/by-hand.md) |
-| The decoding tool | `node src/decode.ts` | Models that the integration doesn't know: [other-models.md](../docs/other-models.md) |
+| The setup app | `pnpm install` once, and then `pnpm start` | [The whole setup](../docs/install.md) in the browser |
+| The setup in the terminal | `node src/setup.ts` | The network check and the machine's Wi-Fi, for a [setup by hand](../docs/by-hand.md) |
+| The decoding tool | `node src/decode.ts` | Works out what a [model](../docs/other-models.md) reports |
 
-Without pnpm, write `npx pnpm`. The two for the terminal need no packages.
+If you don't have pnpm, use `npx pnpm`. The two for the terminal don't need `pnpm install`.
 
-## The setup in the browser
+## The setup app
 
-`pnpm start` builds the page, serves it on `127.0.0.1` at a free port, and opens the browser. The parts:
+`pnpm start` builds the page, serves it on `127.0.0.1` at a free port, and opens your browser. These are its parts:
 
 | Path | Holds |
 |---|---|
@@ -25,48 +26,37 @@ Without pnpm, write `npx pnpm`. The two for the terminal need no packages.
 | `src/check.ts`, `src/steps.ts`, `src/session.ts` | What the setup in the terminal uses too: the network check and talking to the machine |
 | `ui/` | The page: React and Tailwind. [ui/DESIGN.md](ui/DESIGN.md) has the design and its rules |
 
-The server only listens on this computer and only answers with the right `Host`. The address has a random key after `#`, new
-at every start; every request needs it. The page can load nothing from other places. You sign in on Home Assistant's own page.
-What the setup gets from that is only in memory, and is revoked when you sign out. Passwords for the DNS server and the Wi-Fi are
-used and forgotten.
+The server only accepts connections from the computer it runs on, and checks the `Host` header. Every request also needs the random
+key at the end of the page's address, which is different each time. The page doesn't load anything from other servers.
 
-It switches the computer's Wi-Fi with what the system has: `networksetup` on a Mac, `netsh` on Windows, NetworkManager on
-Linux. Where that doesn't work, the page says which network to join, and goes on when you have.
+You sign in on Home Assistant's own page. The access that the setup gets this way is only kept in memory, and is revoked when you sign
+out. The passwords for your DNS server and Wi-Fi aren't saved either.
 
-| Environment | Does |
+To join the machine's Wi-Fi, the app uses `networksetup` on a Mac, `netsh` on Windows, and NetworkManager on Linux. If that doesn't
+work, the page shows which network to join, and continues once you're connected.
+
+| Environment variable | What it does |
 |---|---|
 | `THINQ_PORT` | The port. Default: a free one; 5180 with `pnpm dev` |
 | `THINQ_KEY` | The key in the address, instead of a random one |
-| `THINQ_NO_BROWSER=1` | Doesn't open the browser |
+| `THINQ_NO_BROWSER=1` | Keeps the browser closed |
 
-# The setup in the terminal
+## The setup in the terminal
 
-Puts a washer or dryer on your home Wi-Fi, where it enrolls by itself with `lg_laundry` in Home Assistant.
-
-## When to run it
-
-Only when an appliance has to be set up again:
-
-- the home Wi-Fi's name or password changed,
-- the appliance was reset or lost its Wi-Fi settings,
-- your CA changed: every appliance holds the CA it got at setup,
-- a new LG appliance, or one that used LG's cloud and the ThinQ app until now.
-
-Don't run it against an appliance that already reports to Home Assistant: setup clears its registration
-(`setDeviceInit`), and it is offline until it enrolls again.
-
-## Setting an appliance up
-
-[by-hand.md](../docs/by-hand.md#4-put-each-appliance-on-your-wi-fi) goes through it step by step, and has what to look at
-afterwards. In short, from the folder that contains `setup-tool`, with the computer on your home network:
+This connects a washer or dryer to your Wi-Fi, and the machine then finds LG Laundry by itself.
+[Connect the machine to your Wi-Fi](../docs/by-hand.md#4-connect-the-machine-to-your-wi-fi) goes through it step by step. In short, run
+this in the folder that contains `setup-tool`, while your computer is on your own network:
 
 ```bash
 node setup-tool/src/setup.ts
 ```
 
-## Options
+You need it for a new machine, and [when something changes](../docs/maintenance.md#when-something-changes), such as your Wi-Fi. Leave a
+machine that works alone, because the setup clears its registration (`setDeviceInit`) and it's offline until it has registered again.
 
-| Flag | Does |
+### Options
+
+| Option | What it does |
 |---|---|
 | `--check` | Only the network check |
 | `--info-only` | Only reads the appliance (model, uuid, firmware, `isReg`) on its own network; changes nothing |
@@ -81,7 +71,7 @@ password on a command line, which is kept in the history). Others, rarely needed
 `192.168.120.254`), `THINQ_WIFI_INTERFACE` (Mac; found by itself), `THINQ_API_SERVER` and `THINQ_MQTT_SERVER` (see "What it
 sends").
 
-## What it sends
+### What it sends
 
 All on the appliance's SoftAP, as JSON objects over TLS 1.2 to `192.168.120.254:5500` (legacy ECDHE-RSA suites;
 the appliance's certificate is self-signed and not checked):
@@ -113,7 +103,7 @@ key`). Nothing else uses it: the CA and client certificates come from `lg_laundr
 
 ```bash
 pnpm install
-pnpm dev          # the setup in the browser, with hot reload
+pnpm dev          # the setup app, with hot reload
 pnpm typecheck
 pnpm lint
 pnpm test
@@ -121,7 +111,7 @@ pnpm test
 
 `pnpm dev` shows a change to the page at once, and starts the server again after a change in `src/`.
 
-**Without a machine, DNS server or Home Assistant,** the page can be tried against made-up ones. `PRETEND` picks what goes wrong;
+You can try the page without a machine, a DNS server, or Home Assistant, because there are made-up ones. `PRETEND` picks what goes wrong;
 the list is at the top of the file:
 
 ```bash
@@ -129,9 +119,11 @@ node src/web/dev.ts tests/pretend.ts
 PRETEND=docker,port node src/web/dev.ts tests/pretend.ts
 ```
 
-**With real ones,** in Docker: `tests/end-to-end/web.py` builds a whole home (a DNS server, Home Assistant, and a proxy or a broker
+To test with real ones in Docker, `tests/end-to-end/web.py` builds a whole home (a DNS server, Home Assistant, and a proxy or a broker
 if you want), goes through the setup, and ends with a simulated washer that reports to Home Assistant. The start of the file has
 the choices.
+
+After a change to the pages, `node dev/screenshots.mjs` in the folder above takes the pictures for the guides again.
 
 | File | Holds |
 |---|---|

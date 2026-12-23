@@ -1,55 +1,54 @@
-# The iPhone's Live Activity, and the "finished" notification
+# Lock Screen and notifications
 
-<img src="images/live-activity/washer-and-dryer-dark.png" width="390" alt="Two Live Activities: Washer done at 6:42 PM, rinsing, and Dryer done at 6:50 PM, drying">
+While a machine runs, your iPhone can show it on the Lock Screen and in the Dynamic Island. You see when it will be done, which
+stage it's in, and how far along it is:
 
-While a machine runs, its card is on the Lock Screen and in the Dynamic Island, with:
-- the time it will be done, corrected as the machine changes its mind;
-- a dot for each stage: filled is done, ringed is now, empty is to come;
-- a bar with the progress.
+<img src="images/live-activity/washer-and-dryer-dark.png" width="390" alt="Two Live Activities. The washer is rinsing and done at 6:42 PM, and the dryer is drying and done at 6:50 PM.">
 
-Each machine has its own card. When both run, the one that finishes first gets the Dynamic Island. Nothing goes to LG: the
-cards are sent by Home Assistant, through the same push service as its notifications.
+In the row of stages, a filled dot is done, a ring is the current one, and an empty dot is still to come. Each machine has its own
+card. If both run, the one that finishes first gets the Dynamic Island.
 
-You need Home Assistant 2026.7 or later, and the Home Assistant app on iOS 17.2 or later.
+Home Assistant sends the cards through the same service as its notifications. LG isn't involved.
+
+You need Home Assistant 2026.7 or later, and the Home Assistant app on iOS 17.2 or later. Android phones can't show the cards, but
+they do get the [notification](#get-a-notification-when-its-done).
 
 ## Turn it on
 
-In [the setup](install.md), the last step asks whether you want it, and plays a made-up cycle on the phone you choose. Open the Home
-Assistant app once on each iPhone first, so that it tells Home Assistant that it can show the cards.
+1. Open the Home Assistant app once on each iPhone, so that Home Assistant knows it can show the cards.
+2. In the last step of the [setup app](install.md#step-6-choose-where-to-see-it), select **Show running cycles**, and then **Finish**.
+3. Choose your iPhone under **Try it on an iPhone**, select **Play a sample cycle**, and lock the phone. The first time, iOS or the
+   app asks whether to allow Live Activities.
 
-By hand:
+Every iPhone that's signed in to the app gets the cards. To turn them off on one of them, go to **Settings** > **Apps** > **Home
+Assistant** > **Live Activities** on that phone.
 
-1. In `configuration.yaml`, add `live_activity:` under `lg_laundry:`, level with `appliances:`
+<details>
+<summary>Turn it on in <code>configuration.yaml</code></summary>
 
-   ```yaml
-   lg_laundry:
-     appliances:
-       - id: 01234567-89ab-cdef-0123-456789abcdef
-         name: Washer
-         type: washer
-     live_activity:
-       open: /lovelace/laundry   # optional: the page a tap opens
-   ```
+Add `live_activity:` under `lg_laundry:`, and restart Home Assistant:
 
-2. Restart Home Assistant.
-3. Open the Home Assistant app once on each iPhone, so that it tells Home Assistant that it can show the cards.
-4. Try it without doing laundry: Settings > Developer tools > Actions, choose **LG Laundry (local): Preview the Live
-   Activity**, choose your phone, and press **Perform action**. It plays a whole cycle in under two minutes. The first time,
-   iOS or the app asks whether to allow Live Activities.
+```yaml
+lg_laundry:
+  live_activity:
+    open: /lovelace/laundry   # optional: the page that opens when you tap the card
+```
 
-Every iPhone signed in to the app gets the cards. To turn them off on one: Settings > Apps > Home Assistant > Live Activities
-on that phone.
+To try it, go to **Settings** > **Developer tools** > **Actions**, and run **LG Laundry (local): Preview the Live Activity** for your
+phone. It plays a whole cycle in under two minutes.
 
-## What it does, and when
+</details>
+
+## What to expect
 
 | When | On the phone |
 |---|---|
-| A cycle starts | The card appears. iOS announces a new card once; that can't be turned off |
-| The next stage, a pause, every 5% or when the finish moves by 3 minutes | The card changes, silently |
-| The load is done | The card turns green, and goes after a quarter of an hour |
-| The cycle is cancelled | The card goes |
-| You swipe the card away | It stays away until the next cycle |
-| Home Assistant restarts | The card goes on where it was |
+| A cycle starts | The card appears. iOS announces a new card once, and that can't be turned off. |
+| The next stage starts, the machine is paused, or the finish time changes | The card changes without a sound. It also moves on with every 5% of the cycle. |
+| The load is done | The card turns green, and disappears after 15 minutes. |
+| The cycle is canceled | The card disappears. |
+| You swipe the card away | It stays away until the next cycle. |
+| Home Assistant restarts | The card continues where it was. |
 
 | | Dark | Light |
 |---|---|---|
@@ -58,37 +57,41 @@ on that phone.
 | Done | <img src="images/live-activity/washer-done-dark.png" width="300" alt="Washer done, 6:42 PM, all stages filled, in green"> | <img src="images/live-activity/washer-done-light.png" width="300" alt="The same in light"> |
 | Drying | <img src="images/live-activity/dryer-drying-dark.png" width="300" alt="Dryer done at 7:35 PM, Dry is the current stage"> | <img src="images/live-activity/dryer-drying-light.png" width="300" alt="The same in light"> |
 
-The time is in 12 or 24 hours, by the country in Home Assistant's settings (Settings > System > General).
+The time uses 12 or 24 hours, depending on the country in **Settings** > **System** > **General** in Home Assistant.
 
-## The "finished" notification
+## Get a notification when it's done
 
-The card doesn't sound when a load is done. For that, copy the automation
-[examples/home-assistant/laundry-finished.yaml](../examples/home-assistant/laundry-finished.yaml) into `automations.yaml`. It
-sends one notification with a picture of the machine to every phone with the app, Android too. In it, change:
-- `image:` to your Home Assistant's **external** address. The phone fetches the picture itself, so an address that only works
-  at home isn't enough. iOS doesn't take SVG here.
-- `url:` to the page of your laundry.
+The card is silent, also when a load is done. If you want a notification, copy the automation
+[laundry-finished.yaml](../examples/home-assistant/laundry-finished.yaml) into `automations.yaml`. It sends one notification, with a
+picture of the machine, to every phone that has the app. This works on Android too.
+
+Change two addresses in it:
+
+- `image:` needs the external address of your Home Assistant. The phone downloads the picture itself, so an address that only works
+  at home isn't enough. iOS doesn't show SVG pictures here.
+- `url:` is the page that opens when you tap the notification.
 
 ## If it doesn't work
 
-| What you see | Try |
+| What you see | Try this |
 |---|---|
-| No card, or the preview says that the device can't show it | Open the Home Assistant app once on the phone. Check that Live Activities are on under Settings > Apps > Home Assistant |
-| The card appears but doesn't change; the preview says that the phone hasn't reported the card | The phone must reach Home Assistant from where it is. Away from home that takes an external address in the app |
-| Nothing after many tries in a row | iOS allows only so many new cards in a while, and says nothing. Wait an hour or two |
-| A card stays as it was | The phone could not reach Home Assistant. Once it can, the card goes on, or goes away if the load is done. Opening the app helps |
-| Changes come late | Silent changes are low priority: iOS may hold them back for a while to save power |
-| The text is hidden until Face ID | Settings > Notifications > Show Previews: Always |
-| `live_activity_off` in the log | A newer Home Assistant changed what this uses. Everything else works; please [open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues) |
+| There's no card, or the sample says that the device can't show it | Open the Home Assistant app once on the phone. Check that Live Activities are on in **Settings** > **Apps** > **Home Assistant**. |
+| The card appears but doesn't change | The phone has to be able to reach Home Assistant from where it is. If you aren't at home, the app needs an external address. |
+| Nothing appears after you tried it many times | iOS limits how many new cards an app may show in a while, and doesn't tell you. Wait an hour or two. |
+| A card is stuck | The phone couldn't reach Home Assistant. The card continues once it can, or disappears if the load is done. Opening the app helps. |
+| Updates arrive late | They're sent without a sound, and iOS may hold those back for a while to save power. |
+| The text is hidden until you unlock the phone | Set **Settings** > **Notifications** > **Show Previews** to **Always**. |
+| The log has `live_activity_off` | A newer version of Home Assistant changed something this depends on. Everything else still works. [Please open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues). |
 
 ## Coming from the automation of version 1.0
 
-Remove the automation *Laundry Live Activity*: two would compete. Turn it on as above, and use the new automation. Then
-delete the old entry under Settings > Devices & services > Entities, where it is left as unavailable.
+Remove the automation *Laundry Live Activity*, because the two would get in each other's way.
+Turn the cards on as shown above, and copy the new automation if you want the notification. Then delete the old entry in
+**Settings** > **Devices & services** > **Entities**, where it's shown as unavailable.
 
-## How it is made
+## Why it looks the way it does
 
-Home Assistant's app draws the card and offers a title, a value, two lines of text and one bar, so the stages are text. The
-app can also show a running countdown, but on the Lock Screen that takes the place of the text. That is why the card gives
-the time of day, which stays right between two updates. The code is in `live_card.py` (what it shows) and
-`live_activity.py` (sending it).
+The Home Assistant app draws the card. It has room for a title, a value, two lines of text, and one bar, so the stages are made of
+text. The app could also show a countdown, but on the Lock Screen that would replace the text. The card shows the time of day
+instead, which stays right between two updates. If you want to change it, `live_card.py` decides what the card shows and
+`live_activity.py` sends it.

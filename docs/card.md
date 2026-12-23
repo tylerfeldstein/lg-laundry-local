@@ -1,40 +1,50 @@
 # The laundry machine card
 
-<img src="images/card.png" width="620" alt="The card for a washer that is washing and a dryer that is drying">
+<img src="images/card.png" width="620" alt="A washer that is washing, with 56 minutes left, and a dryer that is drying, with 34 minutes left.">
 
-`custom:laundry-machine-card` draws the washer or dryer from the front in 3D, and it moves the way the machine does:
+The card shows your washer or dryer in 3D, and it moves the way the machine does:
+
 - The display shows the time left, and the light around the window fills with progress.
 - The clothes tumble with the drum and stick to its wall in a spin. The faster the spin setting, the faster it turns.
-- Water runs in, rises and is let out. Its colour follows the temperature, and more soil means murkier water.
+- Water runs in, rises, and is let out. Its color follows the temperature, and more soil means murkier water.
 - The dryer glows warm while drying and cool while cooling. A steam course fills the drum with steam.
 - The load follows the course: towels, jeans, bedding, or an empty drum for Tub Clean.
 - The door opens on a door-open pause, and the light turns red with the code on the display on an error.
 
-It only draws while it is on the screen and something moves, and draws less often on slow devices. With *reduce motion* on
-in the device's settings it stays still, and a browser without WebGL 2 shows a simpler drawing.
+To save power, the card only draws while you can see it and something moves. If you turned on reduced motion on your device, the
+picture stays still. A browser without WebGL 2 shows a simpler drawing.
 
-Beside the drawing it shows:
-- the status, course and settings;
-- the time left and the finish time;
-- a chip for each option that is on, and when detergent or softener has to be refilled.
+Next to the picture, you see the status, the course and its settings, and the time that's left. Below the progress bar, there's
+room for the options that are on, and for a reminder when detergent or softener has to be refilled. If they don't all fit, you'll
+see one and a number such as **+3**.
 
-Tapping the card opens the status entity.
+While a machine is off, its card shows how long the last cycle took. The cards keep the same height whatever the machines are
+doing, so nothing on your dashboard moves when a cycle starts:
 
-### Install
+<img src="images/card-off.png" width="620" alt="A washer that is washing, with 56 minutes left, next to a dryer that is off. Both cards have the same height.">
 
-Nothing to do: the integration loads the card in every dashboard. If it doesn't show up right after an update, reload the
+Select the card to open the status entity.
+
+## Install
+
+The card comes with the integration, so you don't have to install it. If it doesn't show up right after an update, reload the
 page.
 
-**If you installed the card by hand before version 1.1.0,** remove its dashboard resource
+If you copied the card into Home Assistant yourself before version 1.1.0, remove its dashboard resource
 (`/local/laundry/laundry-machine-card.js`) and the folder `config/www/laundry/`, or browsers may keep using the old one.
 Change `/local/laundry/` to `/lg_laundry/` in automations that show the drawings.
 
-### Use
+## Add it to a dashboard
 
-Edit a dashboard, add a card (the **+** in a section), open the tab **By card** and search for **Laundry machine**. Choose
-washer or dryer. The setup can make a page with the cards for you. If the appliance has another name than Washer or Dryer, enter the entity prefix: `my_washer` for `sensor.my_washer_status`.
+The last step of the [setup app](install.md#step-6-choose-where-to-see-it) can make a page with a card for each machine. To add one to
+a dashboard you already have:
 
-In YAML:
+1. Edit the dashboard, and select the **+** in a section.
+2. Open the **By card** tab, and search for **Laundry machine**.
+3. Choose **Washer** or **Dryer**.
+4. If you gave the machine a different name, enter the prefix of its entities. For `sensor.my_washer_status`, that's `my_washer`.
+
+You can also write it in YAML:
 
 ```yaml
 type: custom:laundry-machine-card
@@ -45,7 +55,7 @@ finish: black         # optional: black (black steel, the default) or white
 preview: washing      # optional, for trying it out: show this state whatever the machine reports
 ```
 
-The card reads `lg_laundry`'s entities by prefix and leaves out the ones that don't exist.
-[examples/home-assistant/dashboard.yaml](../examples/home-assistant/dashboard.yaml) is a Laundry Room view with both machines.
+The card leaves out what your machine doesn't report. For a page with both machines, you can copy
+[dashboard.yaml](../examples/home-assistant/dashboard.yaml).
 
-The iPhone's Live Activity and the "finished" notification have a page of their own: [iphone.md](iphone.md).
+To see a cycle on your iPhone, or get a notification when it's done, see [Lock Screen and notifications](iphone.md).

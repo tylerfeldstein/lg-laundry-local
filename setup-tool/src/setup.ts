@@ -1,6 +1,6 @@
 // The setup in a terminal; web.ts has it in the browser. Puts a ThinQ2 appliance in Wi-Fi setup mode on the home Wi-Fi. It then asks
 // https://common.lgthinq.com/route and enrolls with Home Assistant's lg_laundry.
-// ../docs/install.md has the steps; ../docs/developers/protocol.md the protocol findings.
+// ../docs/by-hand.md has the steps; ../docs/developers/protocol.md the protocol findings.
 import { type Args, parseArgs, usage } from './args.ts'
 import { checkHome, Problem } from './check.ts'
 import { config } from './config.ts'
@@ -54,7 +54,7 @@ async function main(args: Args) {
     ? await connect()
     : await waitForAppliance(() =>
         console.log(
-          '\nNow put the appliance in Wi-Fi setup mode (docs/install.md, step 4) and join this computer to its ' +
+          '\nNow put the appliance in Wi-Fi setup mode (docs/by-hand.md, step 4) and join this computer to its ' +
             'network, LGE_<model>_<xxxx>. The password is the last four characters, twice. Waiting for it...',
         ),
       )
@@ -75,7 +75,7 @@ async function main(args: Args) {
         `    - id: ${found.id}\n      name: ${name}\n      type: ${found.type}`,
     )
   }
-  console.log('\nThen go on with docs/install.md, step 5.')
+  console.log('\nThen go on with docs/by-hand.md, step 5.')
 }
 
 let args: Args

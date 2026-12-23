@@ -1,30 +1,33 @@
-# Other models
+# Add your model
 
-What a washer or dryer reports is a row of bytes, and which byte means what differs per model. The integration has a model
-file for each model it knows. If yours has none, you can make one with the decoding tool, or ask for one in an issue.
+Every washer and dryer sends its status as a row of bytes, and what each byte means differs from model to model. LG Laundry has a
+file for each model it knows. If yours isn't one of them, you can make that file yourself with a tool that asks you to press
+buttons and then works out the rest. You don't need to write any code.
 
-## Is mine known?
+If you'd rather not, [send us what your machine reports](#share-it-or-ask-for-help) instead.
 
-Settings > Devices & services > LG Laundry > your appliance shows the ThinQ model under the name, once it has registered.
-If it isn't in the [list](#models-with-a-file), one of two things happens:
+## Check whether your model is known
 
-- its status has the same size as a known model's. It is read like that one, and the log has a warning, `unlisted_model`.
-  Often everything is right. Check the values against the panel;
-- it doesn't, and the entities stay `unknown`. The warning is `unknown_layout`.
+Go to **Settings** > **Devices & services** > **LG Laundry**, and select your machine. Its ThinQ model is below the name. Look for it
+in [the list](#models-with-a-file).
 
-## Make a model file with the decoding tool
+If it isn't there, one of these applies:
 
-The tool tells you what to press on the machine and asks what the panel shows. From that it works out which byte is which.
-It gets the bytes through Home Assistant, so it works with the built-in server and with your own Mosquitto. It only reads:
-you start, pause and stop the machine yourself.
+- Your machine shows values. Its status looks like that of a known model, so LG Laundry reads it the same way. This is often right,
+  but compare the values with the display of the machine.
+- Your machine shows **Unknown**. LG Laundry can't read its status yet, and you need a file for it.
+
+## Make a file with the decoding tool
+
+The tool tells you what to press and asks what you see on the display. It only reads, so you start and stop the machine yourself.
 
 You need:
 
-- the appliance [set up](install.md), and version 1.1.0 or later of the integration;
-- a laptop you can use next to the machine, with [Node.js](https://nodejs.org) 22.18 or later and this repository
-  (Code > Download ZIP);
-- an access token of a Home Assistant administrator: click your name at the bottom left, then Security > Long-lived access
-  tokens > Create token. The tool doesn't show or save it. Delete it there when you are done.
+- A machine that's already [set up](install.md).
+- A laptop next to the machine, with [Node.js](https://nodejs.org) 22.18 or later and
+  [this project](https://github.com/tylerfeldstein/lg-laundry-local/archive/refs/heads/main.zip).
+- An access token of an administrator in Home Assistant. Select your name in the sidebar, and then **Security** > **Long-lived access
+  tokens** > **Create token**. The tool doesn't show or save it, and you can delete it afterwards.
 
 In the folder that contains `setup-tool`, run:
 
@@ -32,42 +35,42 @@ In the folder that contains `setup-tool`, run:
 node setup-tool/src/decode.ts
 ```
 
-It goes through these parts:
+The tool goes through four parts:
 
-1. **Courses.** Turn the dial to each course, type its name and the time on the display.
-2. **Settings.** Temperature, spin, dry level and so on, one choice after the other, and back to the first.
-3. **Options.** Each on/off button, switched on and off a few times.
-4. **One cycle.** Start the shortest course that has every phase, empty. At each new phase the tool asks what the machine is
-   doing.
+1. **Courses.** You turn the dial to each course, and type its name and the time on the display.
+2. **Settings.** You go through the choices for temperature, spin, dry level, and so on.
+3. **Options.** You switch each option on and off a few times.
+4. **One cycle.** You start the shortest course that has every phase, with an empty drum. Each time the machine moves on, the tool
+   asks what it's doing.
 
-The first three take most of the work; for the cycle you only have to stay near. After each part it says what it found. If
-something wasn't found, it offers to do that part again. Ctrl+C stops it, and the next run goes on after the last finished
-part.
+The first three parts take the most work. During the cycle, you only have to stay nearby. If the tool couldn't find something, it
+tells you after each part and offers to repeat it. You can stop with Ctrl+C at any time, and continue later where you left off.
 
-At the end it saves the model file, and if you agree gives it to Home Assistant, which uses it at once. Turn the dial again
-and compare. The file is in `lg_laundry_models` in Home Assistant's configuration folder, where updates leave it alone. To
-undo it, delete the file and restart Home Assistant.
+At the end, the tool saves the file and offers to give it to Home Assistant, which uses it immediately. Turn the dial again, and
+compare what you see. The file is in the folder `lg_laundry_models` next to `configuration.yaml`, and updates don't touch it. To undo
+it, delete the file and restart Home Assistant.
 
-It can't find what never came up while it watched. That is mostly error codes, and phases your cycle didn't have. When one
-does come up later, the log has a warning with its code (`unknown_state`, `unknown_value`), and you can add it to the file:
-[model-files.md](developers/model-files.md).
+The tool can't know about things that didn't happen while it watched, such as error codes. If one comes up later, the log shows a
+warning with its code, and you can [add it to the file](developers/model-files.md).
 
 ## Share it, or ask for help
 
-Please [open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=unsupported-model.yml) with the
-model file, so that the next version knows your model. If the tool didn't work, or you'd rather not use it, open the same
-issue with the diagnostics file (Settings > Devices & services > LG Laundry > Download diagnostics). It holds the messages
-and the [log](logs.md), and no ids, addresses or Wi-Fi name.
+Please [open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=unsupported-model.yml) and add your
+file, so that the next version knows your model.
 
-Some appliances can't be added this way: those that don't set up through an `LGE_...` Wi-Fi network, and those whose
-messages have another form altogether.
+If the tool didn't work or you don't want to use it, open the same issue with the diagnostics file. You'll find it in **Settings** >
+**Devices & services** > **LG Laundry**, under **Download diagnostics** in the three-dot menu. It has the machine's messages and
+[the log](logs.md), without ids, addresses, or the name of your Wi-Fi.
+
+Some machines can't be added this way. That's the case if yours doesn't open a Wi-Fi network called `LGE_` for the setup, or if its
+messages have an entirely different form.
 
 ## Models with a file
 
-The WM8900HBA and the 27-inch dryer (`UDV_TI4441_US`) were tested on the machines. The others come from the captures and
-decoders of [anszom/rethink](https://github.com/anszom/rethink) and were compared with it, but not tried on a machine by us.
+The WM8900HBA and the 27-inch dryer (`UDV_TI4441_US`) were tested on real machines. The others are based on the captures and
+decoders of [anszom/rethink](https://github.com/anszom/rethink). Their results match, but we don't have those machines to try.
 
-| Appliance | ThinQ model |
+| Machine | ThinQ model |
 |---|---|
 | LG CV74J7S2QA washer-dryer | `F_VB_F___W.B_2QEUK` |
 | LG CV9011EC4 washer-dryer | `F_V__F___W.B__QEUK` |

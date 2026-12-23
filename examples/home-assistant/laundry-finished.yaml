@@ -1,4 +1,4 @@
-# A notification when a load is done, on every phone with the Home Assistant app (docs/card.md).
+# A notification when a load is done, on every phone with the Home Assistant app (docs/iphone.md).
 # Paste into automations.yaml. Change image: and url:. Assumes appliances named Washer and Dryer.
 - id: laundry_finished
   alias: Laundry finished

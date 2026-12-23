@@ -1,4 +1,4 @@
-# lg_laundry in configuration.yaml (docs/install.md). The uuids come from the setup tool.
+# lg_laundry in configuration.yaml (docs/by-hand.md). The uuids come from the setup tool.
 lg_laundry:
   appliances:
     - id: 01234567-89ab-cdef-0123-456789abcdef

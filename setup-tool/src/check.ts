@@ -52,15 +52,12 @@ async function resolve(name: string, anyTtl: boolean): Promise<{ address: string
   try {
     address = (await lookup(name, { family: 4 })).address
   } catch (e) {
-    throw new Problem(
-      `${name} has no address here (${reason(e)}). Add a DNS record for it: docs/install.md, "DNS".`,
-      'no-address',
-    )
+    throw new Problem(`${name} has no address here (${reason(e)}). Add a DNS record for it: docs/dns.md.`, 'no-address')
   }
   if (!isPrivate(address)) {
     throw new Problem(
       `${name} is ${address}, which isn't on your network${name === HOST ? ": that is LG's own server" : ''}. ` +
-        'Add the DNS record (docs/install.md, "DNS"), and check that this computer uses the same DNS server as the ' +
+        'Add the DNS record (docs/dns.md), and check that this computer uses the same DNS server as the ' +
         "appliance will: no VPN, and no private or secure DNS in the browser's or system's settings.",
       'not-home',
     )

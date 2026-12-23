@@ -89,7 +89,7 @@ const home = (address: string, client: string) =>
       return `${new URL(address).origin}/lg-laundry`
     },
     liveActivity: async () => {},
-    untrustedProxy: async () => ({ address: '192.168.1.3', here: !has('old-proxy-list') }),
+    untrustedProxy: async () => ({ address: '192.168.1.30', here: !has('old-proxy-list') }),
     trustProxy: async () => {
       await sleep(3000)
       trusted = true
