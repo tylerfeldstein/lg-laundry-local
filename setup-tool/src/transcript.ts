@@ -42,11 +42,18 @@ const FIELDS =
 // The servers that the user's own names don't show in.
 const PUBLIC = /^(?:[\w.-]+\.)?(?:lgthinq\.com|github\.com|home\.arpa|localhost)$|^homeassistant\.local$|^[\d.]+$|^\[/i
 const SERVER = /\b(https?|wss?|ssl|mqtts?):\/\/([^\s/"'?#,)]+)/gi
+const WORDS = /(Home Assistant|LG Laundry|Laundry Setup|Wi-Fi)/
 const UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi
 
 export function safe(text: string): string {
   let out = redact(text)
-  for (const s of names) out = out.split(s).join('<private>')
+  // A Wi-Fi called "Home" is no reason to hide these; one called "Home Assistant" is.
+  for (const s of names.filter((s) => WORDS.test(s))) out = out.split(s).join('<private>')
+  for (const s of names)
+    out = out
+      .split(WORDS)
+      .map((piece, i) => (i % 2 ? piece : piece.split(s).join('<private>')))
+      .join('')
   return out
     .replaceAll(homedir(), '~')
     .replace(FIELDS, '$1"<private>"')
@@ -169,6 +176,8 @@ export function startTranscript(dir: string, tool = 'setup', same = false): stri
       const text = redact(format(a))
       if (!same) orig(/^(?:<-|->)/.test(text) ? safe(text) : text)
       const event = EVENTS.find(([start]) => start.test(text))?.[1] ?? (level === 'error' ? 'failed' : 'said')
+      // The setup in the browser writes its checks itself.
+      if (same && event === 'check') return
       if (text.trim()) write(line(levels[level], event, text))
     }
   }

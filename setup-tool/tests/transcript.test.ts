@@ -42,6 +42,12 @@ describe('the log file', () => {
       expect(safe(kept)).toBe(kept)
     expect(safe('http://192.168.1.20:8123')).toBe('http://x.x.x.20:8123')
   })
+  it('knows Home Assistant from a Wi-Fi called Home', () => {
+    addPrivate('Home')
+    expect(safe('Home Assistant answers on Home and Home2')).toBe('Home Assistant answers on <private> and <private>2')
+    addPrivate('Home Assistant 5G')
+    expect(safe('Rejoining "Home Assistant 5G"')).toBe('Rejoining "<private>"')
+  })
   it('writes details as the integration does', () => {
     expect(line('INFO', 'x', 'y', { a: 1, b: true, c: null, d: 'two words' })).toMatch(
       / \| a=1 b=yes c=- d="two words"$/,

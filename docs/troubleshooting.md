@@ -79,8 +79,9 @@ The Wi-Fi symbol on the display tells you where to look first.
 2.4 GHz and WPA2. Then set the machine up again.
 
 **If it's lit,** the machine is on your Wi-Fi and can't reach Home Assistant. It gets its DNS server from your router, and that can
-be a different one than your computer uses. The log shows how far it gets. To see it, go to **Settings** > **Devices & services** >
-**LG Laundry**, open the three-dot menu, and select **Download diagnostics**.
+be a different one than your computer uses. The log shows how far it gets. To see it, select **Copy the log** in the setup app and
+paste it into a text file. The part of LG Laundry comes after the part of the setup. Without the setup app, go to **Settings** >
+**Devices & services** > **LG Laundry**, open the three-dot menu, and select **Download diagnostics**.
 
 When everything works, you'll find these events within a minute: `setup_route`, `setup_ca`, `setup_certificate`, `connected`, and
 `registered`. With your own broker, there's no `connected`. If they stop somewhere, this is what it means:
@@ -88,6 +89,7 @@ When everything works, you'll find these events within a minute: `setup_route`, 
 | In the log | What to do |
 |---|---|
 | There's no `setup_route` | The machine didn't get to Home Assistant at all. Check the DNS server it uses and whether it can reach port 443. |
+| `tls_failed` | The secure connection failed, and the text says why. A machine that was set up with another certificate authority has to be set up again. |
 | `setup_ca` appears again and again, but no `connected` | The machine doesn't accept the certificate. If you use a proxy, check that it uses `server.crt`. If you made the certificate authority yourself, see [this fix](server-setup.md#if-you-made-your-ca-before-2026-12-23). |
 | `setup_route`, but no `connected` | The machine can't reach MQTT on port 8886. If the setup said that the machine keeps its earlier registration, delete the machine in the LG ThinQ app and set it up again. |
 | No `registered`, with your own broker | The [ACL of your broker](server-setup.md#3-limit-what-the-machines-can-use) probably refuses it. |
@@ -117,6 +119,6 @@ When everything works, you'll find these events within a minute: `setup_route`, 
 
 ## Ask for help
 
-[Open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=problem.yml), and add the log of the setup
-and the diagnostics file. You'll find **Copy the log** in the setup app, under **Options**. Neither has your passwords, addresses, or the
-name of your Wi-Fi. [The log](logs.md) explains what the lines mean.
+[Open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=problem.yml), and paste the log: in the setup
+app, select **Copy the log**, which you'll find under **Options** and next to each error. If the problem is with the values of a
+machine, add the diagnostics file too. Neither has your passwords, addresses, or the name of your Wi-Fi. [The log](logs.md) explains what the lines mean.

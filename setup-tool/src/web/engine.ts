@@ -152,6 +152,7 @@ export class Engine {
     this.stop = new AbortController()
     const { signal } = this.stop
     const since = Date.now()
+    aboutNone()
     const took = () => ({ job, seconds: ((Date.now() - since) / 1000).toFixed(1) })
     event('INFO', 'started', doing || 'Setting the machine up', { job })
     this.change({ job, doing, error: null })
@@ -178,6 +179,8 @@ export class Engine {
           at: Date.now(),
         },
       })
+    } finally {
+      aboutNone() // the setup of a machine said which one it is about
     }
   }
 
@@ -329,7 +332,6 @@ export class Engine {
       addSecret(home.password)
       addSecret(networkPassword)
       addPrivate(home.ssid)
-      aboutNone()
       event('INFO', 'machine_input', 'What was entered for the machine', {
         security: home.security,
         on_2_4_ghz: seen24(this.state.networks?.around, home.ssid),

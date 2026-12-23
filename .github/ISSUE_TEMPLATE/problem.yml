@@ -27,7 +27,7 @@ body:
     id: log
     attributes:
       label: Log
-      description: "Settings > Devices & services > LG Laundry > Download diagnostics, and drag the file here. For a problem with the setup: open **Options** at the top of its page, select **Copy the log**, and paste it here. [Neither has ids, addresses or your Wi-Fi's name.](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/logs.md)"
+      description: "In the setup app, select **Copy the log** (under **Options**, and next to each error), and paste it here. It has the log of LG Laundry too, if you are signed in. Without the setup app: Settings > Devices & services > LG Laundry > Download diagnostics, and drag the file here. [Neither has ids, addresses or your Wi-Fi's name.](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/logs.md)"
     validations:
       required: true
   - type: input

@@ -364,6 +364,13 @@ async def changes(home: Home) -> None:
         await run(home.restart)
         await run(until, lambda: all(times[m.did] > before[m.did] for m in machines), 40, "them to come back after a restart")
         await run(expect, home, "sensor.dryer_status", "drying")
+        entry = next(e for e in home.api("GET", "/api/config/config_entries/entry") if e["domain"] == "lg_laundry")
+        lines = home.api("GET", f"/api/diagnostics/config_entry/{entry['entry_id']}")["data"]["log"]
+        starts = [i for i, x in enumerate(lines) if "| running |" in x]
+        signed = [i for i, x in enumerate(lines) if "| setup_certificate |" in x]
+        assert signed and signed[0] < starts[-1], "the log from before the restart is kept, in its order"
+        assert any("| removed |" in x for x in lines) and any("| added |" in x for x in lines)
+        print("ok  the log is still there after a restart")
         errors = [x for x in home.logs().splitlines() if " ERROR " in x or "Traceback" in x]
         assert not errors, "\n".join(errors)
         assert not [t for t in tasks if t.done()], [t.exception() for t in tasks if t.done()]

@@ -228,7 +228,11 @@ def main(kind: str, where: str, front: str) -> None:
             certificates()
             (servers / "acl").write_text((ROOT / "examples/own-servers/mosquitto/acl").read_text())
             (servers / "mosquitto.conf").write_text(MOSQUITTO["2"] + "certfile /m/server.crt\nkeyfile /m/server.key\n")
-            docker("restart", f"{home.id}-mosquitto")
+            for _ in range(5):  # Docker may show it the file before it is whole
+                docker("restart", f"{home.id}-mosquitto")
+                time.sleep(1)
+                if docker("inspect", "-f", "{{.State.Running}}", f"{home.id}-mosquitto").strip() == "true":
+                    break
 
         def do_trust(_: dict) -> None:
             file = home.dir / "ha/configuration.yaml"

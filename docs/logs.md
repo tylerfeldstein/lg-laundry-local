@@ -6,17 +6,25 @@ safely share.
 ## Get the log
 
 - For LG Laundry, go to **Settings** > **Devices & services** > **LG Laundry**, open the three-dot menu, and select **Download
-  diagnostics**. The file has the last 300 lines under `log`, and the messages and status of each machine.
+  diagnostics**. The file has the last 1,000 lines under `log`, also from before a restart of Home Assistant. It also has the
+  messages and status of each machine.
 
   <img src="images/servers/diagnostics.webp" width="720" alt="The page of LG Laundry in Home Assistant. The three-dot menu of the hub is open and has the entry Download diagnostics.">
 
-- For the setup app, open **Options** at the top of the page, and select **Copy the log**.
-- The tools for the terminal save theirs in `setup-tool/captures/`, as `setup-<time>.log` and `decode-<time>.log`.
+- For the setup app, select **Copy the log**. You'll find it under **Options** at the top of the page, and in the message when
+  something goes wrong. While you're signed in, you also get the lines of LG Laundry in Home Assistant, so one copy is enough. When
+  the log is too long for an issue on GitHub, the oldest lines are left out.
+- The setup app also shows its lines in the terminal where you started it. The complete log of each run is saved in
+  `setup-tool/captures/`, as `setup-<time>.log`, or `decode-<time>.log` for the decoding tool.
 
 ## Share it
 
 You can paste these lines into an issue. They don't have the name or password of your Wi-Fi, access tokens, complete machine ids, or
-the server names from your configuration. Only the last number of an IP address is kept.
+the names of your own servers. Only the last number of an IP address is kept.
+
+The terminal of the setup app has the same lines, so you can copy them from there too. The setup and the decoding tool *for the
+terminal* are different: they show you addresses and complete ids on the screen, because you may need them. Share their log file
+instead.
 
 If you copy lines from Home Assistant's own log, take only the ones with `lg_laundry`. Lines of other integrations may have private
 things in them.
@@ -41,6 +49,21 @@ The part after the brackets has five fields:
 | Description | `The appliance registered` | The same in a sentence. It may change between versions. |
 | Details | `step=deploy ...` | More about it, as `name=value`. |
 
+## Find out what went wrong
+
+Start at the end, and look for `ERROR` and `WARNING`. Then go up from there to the last `started` line, which says what was being
+done. This is a setup where the machine never arrived:
+
+```text
+2026-12-23T22:08:02.101Z INFO setup | - | started | Setting the machine up | job=machine
+2026-12-23T22:08:31.550Z INFO setup | washer-cdef | stage | The setup of the machine goes on | stage=left
+2026-12-23T22:12:36.020Z ERROR setup | washer-cdef | failed | Setting the machine up: The appliance hasn’t reached Home Assistant. | job=machine seconds=273.9 stage=arriving why=not-arrived
+```
+
+The setup itself went well (`stage=left`), so the next place to look is what LG Laundry wrote at the same time.
+[The machine never connects](troubleshooting.md#the-machine-never-connects) lists what a machine does there, one step after the other, and what it
+means when it stops.
+
 ## Log more
 
 Home Assistant's own log only keeps warnings and errors. To see everything, including each message of the machines, add this to
@@ -61,7 +84,12 @@ use `docker logs`.
 |---|---|---|
 | `setup_route`, `setup_ca`, `setup_certificate` | info | The steps of an appliance's setup, in this order |
 | `setup_certificate_refused` | error | Its certificate request was faulty |
-| `connected`, `disconnected` | info | Its connection to the built-in MQTT server |
+| `running` | info | LG Laundry started, and with which servers and ports |
+| `tls_failed` | warning | A secure connection failed; `reason` says why. The same reason is written once in ten minutes, and `more` counts the others |
+| `other_request` | info | A machine asked for an address that isn't answered. A model that isn't supported yet may do this |
+| `connected`, `disconnected` | info | Its connection to the built-in MQTT server; `reason` says why it ended |
+| `no_login` | info | Something connected to the MQTT server, but left without saying which machine it is |
+| `added`, `changed`, `removed`, `settings`, `lock_screen`, `sample` | info | What was changed in the setup app |
 | `registered` | info | It registered; `step` is `preDeploy` the first time and `deploy` once it is ready |
 | `not_registered` | info | It didn't after reconnecting; it is tried again |
 | `not_deployed` | warning | It registers but doesn't get to `deploy` |
@@ -84,4 +112,20 @@ use `docker logs`.
 | `failed` | error | A bug. Please report it, with the lines below it |
 | `message`, `frame`, `not_json`, `not_sent`, `other_topic` | debug | Each message |
 
-The tools write these events: `started`, `said`, `answer`, `check`, `sent`, `received`, `failed`, `appliance`, `result`.
+The setup app writes these:
+
+| Event | Level | Meaning |
+|---|---|---|
+| `running` | info | It started: its version, the system, and Node.js |
+| `started`, `done`, `cancelled`, `failed` | info, error | A step, how it ended, and how many seconds it took. `why` is a fixed word for the reason; `at` is there when it's a bug |
+| `refused` | warning | Something that was entered can't be right |
+| `signed_in`, `home` | info, warning | Home Assistant: its version, whether LG Laundry runs, and whether it answers |
+| `home_assistant` | info, warning | What Home Assistant answered to a change, and to a question if it failed |
+| `homes`, `dns_servers`, `networks`, `record` | info | What it found, and the DNS record you need |
+| `check` | info, warning | One of the checks of your connection or your network |
+| `machine_input`, `sent`, `received`, `stage` | info | Setting a machine up, with each message |
+| `arrived`, `machine`, `machine_gone` | info | A machine in Home Assistant, each time something about it changes |
+| `said` | info, warning | Anything else |
+| `page_error` | error | A bug in the page. Please report it |
+
+The tools for the terminal write `started`, `said`, `answer`, `check`, `sent`, `received`, `failed`, `appliance`, and `result`.

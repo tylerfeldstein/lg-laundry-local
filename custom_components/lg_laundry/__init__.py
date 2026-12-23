@@ -23,11 +23,12 @@ from urllib.parse import urlparse
 import voluptuous as vol
 
 from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_USER, ConfigEntry
-from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE, EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE, EVENT_HOMEASSISTANT_FINAL_WRITE, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.importlib import async_import_module
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .appliances import Library, protocol
@@ -50,7 +51,7 @@ from .const import (
     MODEL_FILES,
 )
 from .hub import Appliance, Hub
-from .log import Log, hide
+from .log import RECENT, Log, hide
 from .server import https
 from .server.certs import COMMON_HOST, SETUP_HOSTS, CAError, open_authority, tls_context
 from .server.https import Enrollment
@@ -59,6 +60,7 @@ from .tool import register_tool_views
 from .transport import Broker, BuiltIn
 
 log = Log("init")
+LOG_FILE = f"{DOMAIN}.log"  # in .storage
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 OLD_CA_DIR = "/etc/lg-laundry-ca"  # the default until 1.1
@@ -151,8 +153,27 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def _keep_log(hass: HomeAssistant) -> None:
+    """The latest lines are still there after a restart, which is the first thing people try when something doesn't work."""
+    store = Store[list[str]](hass, 1, LOG_FILE)
+    try:
+        before = await store.async_load() or []
+    except Exception as err:  # noqa: BLE001 - it is only the log
+        log.warning("log_lost", "The log from before the restart can't be read", reason=err)
+        before = []
+    now = list(RECENT)
+    RECENT.clear()
+    RECENT.extend([*before, *now])
+
+    async def save(_event) -> None:
+        await store.async_save(list(RECENT))
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_FINAL_WRITE, save)
+
+
 async def _prepare(hass: HomeAssistant, conf: ConfigType) -> None:
     """What stays until Home Assistant stops: the CA, the pages and the card."""
+    await _keep_log(hass)
     await async_register_card(hass)
     mqtt_server = conf.get(CONF_MQTT_SERVER) or (
         f"ssl://{conf.get(CONF_MQTT_HOST, COMMON_HOST)}:{conf.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT)}"
@@ -320,3 +341,7 @@ async def _serve_https(hass: HomeAssistant, entry: ConfigEntry, enrollment: Enro
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await Store(hass, 1, LOG_FILE).async_remove()
