@@ -138,11 +138,9 @@ again. The pictures of DNS servers, proxies, and Home Assistant come from `dev/s
 | `src/pki.ts` | The setup key pair and the `encrypt_val` check |
 | `src/prompt.ts` | Questions in the terminal |
 | `src/transcript.ts` | The log file, and what is left out of it |
-| `src/decode.ts` | The decoding tool |
-| `src/decoding/` | Its parts: the conversation (`guide.ts`), finding a value in the records (`find.ts`), making the file (`build.ts`), Home Assistant (`home.ts`), the known models (`models.ts`) |
-
-CI (`.github/workflows/ci.yml`) runs typecheck, lint, the tests and the build, `--help` of both tools for the terminal, and the
-setup in the browser in several homes in Docker.
+| `src/web/codes.ts` | The page with a machine's codes: naming them, finding missing ones, and the file to share |
+| `src/decode.ts` | The decoding tool for the terminal |
+| `src/decoding/` | Its parts: the conversation (`guide.ts`), finding a value in the records (`find.ts`), making the file (`build.ts`), Home Assistant (`home.ts`), the known models (`models.ts`), what a machine reports right now (`live.ts`), and its codes with their names (`codes.ts`) |
 
 Without an appliance, `node src/setup.ts --info-only` gives up after 10 seconds with
 `no answer from 192.168.120.254:5500`: that is the expected result off the appliance's network.

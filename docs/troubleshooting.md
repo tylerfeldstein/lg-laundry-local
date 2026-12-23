@@ -102,7 +102,7 @@ When everything works, you'll find these events within a minute: `setup_route`, 
 | There's no device in Home Assistant | The machine hasn't been added yet. Open the **Machines** step in the setup app, where it's shown as new. |
 | The status is **Unknown**, or the card says **No report yet** | Turn the machine on. It only reports when something changes. After a restart of Home Assistant, this can take three minutes. |
 | The card says **Not found** | The machine has a name other than Washer or Dryer. [Set the entity prefix](card.md#add-it-to-a-dashboard) in the settings of the card. |
-| There are few entities, or their values are wrong | Your model probably isn't known yet. [Add your model](other-models.md) explains what you can do. |
+| There are few entities, or their values are wrong | Your model may not be known yet, or have a code that isn't. Select **Check its codes** in the setup app to see and name them. [Add your model](other-models.md) explains it. |
 | The log has `unknown_state` or `unknown_value` | Your model is known, but this value isn't. [Please report it](https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=problem.yml), and say what the display showed. |
 | The status is **Unavailable** | LG Laundry isn't running, or the machine was removed. If it couldn't start, there's an error in **Settings** > **Devices & services**. |
 

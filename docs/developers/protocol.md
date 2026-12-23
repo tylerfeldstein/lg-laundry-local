@@ -157,7 +157,7 @@ read. From rethink (`cloud/devices/RC90U2_WW.ts`), tested with its captures.
 ## Mapping a new model or code
 
 What each byte means is in one JSON file per model, `appliances/models/`; [model-files.md](model-files.md) describes them.
-At the machine, the [decoding tool](../other-models.md) makes such a file. By hand:
+At the machine, the [setup app](../other-models.md) makes such a file. By hand:
 
 1. Get the frames while `lg_laundry` runs. **Settings > Devices & services > LG Laundry > Download diagnostics** has the
    latest 200 different ones per appliance, with the time of each. With debug logging they are all in the log. With your

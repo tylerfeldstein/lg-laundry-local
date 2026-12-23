@@ -4,12 +4,27 @@ import { build, type Session, stateByte, stateFamily } from './build.ts'
 import { clockBytes, findClock, findValue, read, type Value } from './find.ts'
 import { hex, lookUp, type ModelFile, type names } from './models.ts'
 
-// What a question is about, for the tests' simulated person.
-export type Step = { do: string; key?: string; value?: Value; code?: number }
+// What a question is about, for the page in the browser, which asks it in its own words, and for the tests' simulated person.
+export type Step = {
+  do: 'next' | 'time' | 'set' | 'name' | 'again' | 'ready' | 'start' | 'pause' | 'off' | 'phase'
+  key?: string
+  value?: Value
+  code?: number
+  /** What the setting and its value are called. */
+  title?: string
+  label?: string
+  /** It may be skipped with s. */
+  skip?: boolean
+  /** For a new phase of the cycle: what it may be, and what it is on other models. */
+  states?: string[]
+  guess?: string
+}
 export interface Talk {
   ask(question: string, step: Step): Promise<string>
-  say(text: string): void
+  /** `about`: whether it is good news. What has none only introduces the questions. */
+  say(text: string, about?: 'good' | 'bad'): void
 }
+export const PARTS = (kind: Session['kind']) => ['course', ...PANEL[kind], 'more', 'options', 'delay', 'cycle']
 export interface Machine {
   // The record as it is now, once the machine has settled after what was just done to it.
   settled(): Promise<number[]>
@@ -85,14 +100,18 @@ export class Guide {
     return rec
   }
 
+  // The part that is asked about now.
+  now = ''
+
   // One part of the conversation. It is skipped when it was finished in an earlier run, and done again on request.
-  private async part(id: string, run: () => Promise<string | undefined>): Promise<void> {
-    if (this.s.done.includes(id)) return
+  private async part(id: string, parts: string[], run: () => Promise<string | undefined>): Promise<void> {
+    if (this.s.done.includes(id) || !parts.includes(id)) return
+    this.now = id
     for (;;) {
       const before = this.s.samples.length
       const problem = await run()
       if (problem) {
-        this.talk.say(problem)
+        this.talk.say(problem, 'bad')
         const again = await this.talk.ask('Try it again? (y/N) ', { do: 'again', key: id })
         if (/^y/i.test(again)) {
           this.s.samples.length = before
@@ -107,13 +126,13 @@ export class Guide {
 
   private result = () => build(this.s, this.known, new Date().toISOString().slice(0, 10))
 
-  async run(): Promise<void> {
-    await this.part('course', () => this.courses())
-    for (const key of PANEL[this.s.kind]) await this.part(key, () => this.setting(key))
-    await this.part('more', () => this.more())
-    await this.part('options', () => this.options())
-    await this.part('delay', () => this.delay())
-    await this.part('cycle', () => this.cycle())
+  async run(parts = PARTS(this.s.kind)): Promise<void> {
+    await this.part('course', parts, () => this.courses())
+    for (const key of PANEL[this.s.kind]) await this.part(key, parts, () => this.setting(key))
+    await this.part('more', parts, () => this.more())
+    await this.part('options', parts, () => this.options())
+    await this.part('delay', parts, () => this.delay())
+    await this.part('cycle', parts, () => this.cycle())
   }
 
   private course = (): Record<string, Value> => {
@@ -131,7 +150,11 @@ export class Guide {
     const seen = new Set<Value>()
     for (;;) {
       const text = (
-        await this.talk.ask(`Course ${seen.size + 1} (Enter when done): `, { do: 'next', key: 'course' })
+        await this.talk.ask(`Course ${seen.size + 1} (Enter when done): `, {
+          do: 'next',
+          key: 'course',
+          title: this.title('course'),
+        })
       ).trim()
       if (!text) break
       const value = lookUp(text, words) ?? text
@@ -139,7 +162,7 @@ export class Guide {
       const shown = await this.talk.ask('  Time on the display, like 1:05 or 41 (Enter if none): ', { do: 'time' })
       const time = minutes(shown)
       await this.collect()
-      if (shown.trim() && time === undefined) this.talk.say('  That is not a time, so it is left out.')
+      if (shown.trim() && time === undefined) this.talk.say('  That is not a time, so it is left out.', 'bad')
       this.s.samples.push({ set: { state: 'idle', course: value, ...(time ? { time } : {}) }, rec })
       seen.add(value)
       first ??= value
@@ -149,6 +172,8 @@ export class Guide {
       do: 'set',
       key: 'course',
       value: first as Value,
+      title: this.title('course'),
+      label: this.label('course', first as Value),
     })
     await this.sample({ state: 'idle', course: first as Value })
     return this.verdict('course')
@@ -160,7 +185,7 @@ export class Guide {
     const { found } = this.result()
     // Whether the state is found comes only after a cycle, and until then nothing else depends on it.
     const lost = keys.filter((k) => !found.includes(k))
-    for (const k of keys) if (found.includes(k)) this.talk.say(`Found it: ${this.title(k)}.`)
+    for (const k of keys) if (found.includes(k)) this.talk.say(`Found it: ${this.title(k)}.`, 'good')
     if (!lost.length) return undefined
     return (
       `${lost.map((k) => this.title(k)).join(', ')}: nothing in what the appliance reports matches the answers. ` +
@@ -183,11 +208,11 @@ export class Guide {
     let count = 0
     let on: Record<string, Value> = course
     for (;;) {
-      const text = (await this.talk.ask(`${title} ${count + 1} (Enter when done): `, { do: 'next', key })).trim()
+      const text = (await this.talk.ask(`${title} ${count + 1} (Enter when done): `, { do: 'next', key, title })).trim()
       if (!text) break
       const value = number ? minutes(text) : (lookUp(text, words) ?? text)
       if (value === undefined) {
-        this.talk.say('  Type a number.')
+        this.talk.say('  Type a number.', 'bad')
         continue
       }
       if (count === 0 && key !== 'time_dry') on = await this.courseNow(course)
@@ -204,6 +229,8 @@ export class Guide {
       do: 'set',
       key,
       value: first as Value,
+      title,
+      label: this.label(key, first as Value),
     })
     await this.sample({ ...on, state: 'idle', [key]: first as Value })
     return this.verdict(key)
@@ -229,7 +256,7 @@ export class Guide {
       const key = this.newKey(name, 'sensor')
       const problem = await this.setting(key, name)
       if (problem) {
-        this.talk.say(problem)
+        this.talk.say(problem, 'bad')
         this.s.samples = this.s.samples.filter((x) => x.set[key] === undefined)
       }
     }
@@ -272,6 +299,8 @@ export class Guide {
           do: 'set',
           key,
           value,
+          title: name,
+          skip: i === 1,
         })
         if (/^s/i.test(said)) {
           skipped = true
@@ -283,7 +312,7 @@ export class Guide {
         if (i < 2) await this.sample({ state: 'idle', [key]: value })
       }
       const problem = skipped ? undefined : this.verdict(key)
-      if (problem) this.talk.say(problem)
+      if (problem) this.talk.say(problem, 'bad')
       if (skipped || problem) this.s.samples.length = before
       else this.keep()
     }
@@ -297,7 +326,11 @@ export class Guide {
     let count = 0
     for (;;) {
       const text = (
-        await this.talk.ask(`Delay ${count + 1}, like 3:00 (Enter when done): `, { do: 'next', key })
+        await this.talk.ask(`Delay ${count + 1}, like 3:00 (Enter when done): `, {
+          do: 'next',
+          key,
+          title: this.title(key),
+        })
       ).trim()
       if (!text) break
       const time = minutes(/^\d{1,2}$/.test(text) ? `${text}:00` : text)
@@ -306,7 +339,12 @@ export class Guide {
       count++
     }
     if (!count) return undefined
-    await this.talk.ask('Take the delay off again, and press Enter. ', { do: 'set', key, value: 0 })
+    await this.talk.ask('Take the delay off again, and press Enter. ', {
+      do: 'set',
+      key,
+      value: 0,
+      title: this.title(key),
+    })
     if (count < 2) {
       this.s.samples.pop()
       return 'At least two delays are needed.'
@@ -394,7 +432,7 @@ export class Guide {
         guess
           ? `Number (Enter for ${words[guess] ?? guess}, as on other LG models; ? if you can't tell): `
           : "Number (? if you can't tell): ",
-        { do: 'phase', code },
+        { do: 'phase', code, states: list, ...(guess ? { guess } : {}) },
       )
       if (!text.trim() && guess) return guess
       if (text.trim() === '?') return undefined

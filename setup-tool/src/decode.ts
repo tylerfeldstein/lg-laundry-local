@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { config } from './config.ts'
 import { build, type Session } from './decoding/build.ts'
-import { Guide, type Machine } from './decoding/guide.ts'
+import { Guide } from './decoding/guide.ts'
 import { type About, type Home, homeAssistant } from './decoding/home.ts'
+import { bytes, LiveMachine } from './decoding/live.ts'
 import { knownModels, names } from './decoding/models.ts'
 import { prompt } from './prompt.ts'
 import { about, addPrivate, addSecret, note, startTranscript } from './transcript.ts'
@@ -21,69 +22,6 @@ at the machine: it says what to press, and never starts, stops or changes anythi
   -h, --help       this text
 
 Environment: HA_TOKEN, a long-lived access token of an administrator (otherwise asked for, and not shown).`
-
-const POLL = 1000
-const bytes = (data: string) => [...Buffer.from(data, 'hex')]
-
-// The appliance through Home Assistant, which keeps its latest 500 different records.
-export class LiveMachine implements Machine {
-  private home: Home
-  private id: string
-  private seen: number
-  private latest: number[]
-  private pending: { rec: number[]; time: string }[] = []
-
-  constructor(home: Home, id: string, seen: number, latest: number[]) {
-    this.home = home
-    this.id = id
-    this.seen = seen
-    this.latest = latest
-  }
-
-  private async look(): Promise<{ age: number; fresh: boolean }> {
-    for (let failures = 0; ; failures++) {
-      try {
-        let { age, records, last: newest } = await this.home.records(this.id, this.seen)
-        if (newest < this.seen) records = (await this.home.records(this.id, 0)).records // Home Assistant was restarted
-        for (const r of records) this.pending.push({ rec: bytes(r.data), time: r.time })
-        const last = records.at(-1)
-        if (last) {
-          this.seen = last.number
-          this.latest = bytes(last.data)
-        }
-        return { age: age ?? Number.POSITIVE_INFINITY, fresh: records.length > 0 }
-      } catch (e) {
-        // Home Assistant may restart, or the computer's Wi-Fi drop out: a cycle takes an hour.
-        if (failures >= 60) throw e
-        if (!failures) console.warn((e as Error).message, '- trying again')
-        await sleep(5000)
-      }
-    }
-  }
-
-  async settled(): Promise<number[]> {
-    const start = Date.now()
-    let changed = start
-    let heard = false
-    for (;;) {
-      await sleep(POLL / 2)
-      const { age, fresh } = await this.look()
-      const now = Date.now()
-      if (fresh) changed = now
-      heard ||= age * 1000 < now - start - 300
-      // Some washers don't answer when asked and only report changes, so silence means that nothing changed.
-      if (now - changed >= 1500 && (heard || now - start >= 6000)) return this.latest
-      if (now - start >= 20_000) return this.latest
-    }
-  }
-
-  async since(): Promise<{ rec: number[]; time: string }[]> {
-    await this.look()
-    return this.pending.splice(0)
-  }
-
-  wait = () => sleep(POLL)
-}
 
 async function choose(home: Home): Promise<About> {
   const { appliances, not_configured } = await home.appliances()

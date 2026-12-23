@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The [decoding tool](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/other-models.md) can work out most models at the machine. If you used it, attach its two files below. If not, the diagnostics file is enough to start with.
+        The [setup app](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/other-models.md) shows the codes of your machine, lets you name the ones that aren't known, and saves a file to attach here. If you can't use it, the diagnostics file is enough to start with.
   - type: input
     id: thinq
     attributes:
@@ -32,14 +32,14 @@ body:
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics file
-      description: "Settings > Devices & services > LG Laundry > Download diagnostics, while the machine is on. Drag the file here. It has the appliance's messages and the log, and no ids, addresses or Wi-Fi name."
+      label: File from the setup app, or the diagnostics file
+      description: "Drag the file here. In the setup app: Machines > Check its codes > Save the file. In Home Assistant: Settings > Devices & services > LG Laundry > Download diagnostics, while the machine is on. Neither has ids, addresses or the name of your Wi-Fi."
     validations:
       required: true
   - type: textarea
     id: tool
     attributes:
-      label: Files of the decoding tool
+      label: Files of the decoding tool for the terminal
       description: "If you used it: `<model>.json` and `decode-<time>.log` from `setup-tool/captures/`. GitHub takes a .json file as it is."
   - type: textarea
     id: panel

@@ -29,7 +29,7 @@ picture of every step, and you don't need to know anything about DNS or MQTT bef
 | If... | Read |
 |---|---|
 | something doesn't work | [Troubleshooting](troubleshooting.md) |
-| your model shows few values, or wrong ones | [Add your model](other-models.md) |
+| your model shows few values, or wrong ones, or you want to help us support it | [Add your model](other-models.md) |
 | you want to understand or share the log | [The log](logs.md) |
 
 ## Understand it

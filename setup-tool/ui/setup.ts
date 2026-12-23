@@ -6,7 +6,10 @@ const key = location.hash.slice(1)
 
 export type Answer = { ok: boolean; message: string; go?: string }
 
-export async function send(name: Job | 'cancel' | 'quit', input: Record<string, unknown> = {}): Promise<Answer> {
+export async function send(
+  name: Job | 'cancel' | 'quit' | 'answer',
+  input: Record<string, unknown> = {},
+): Promise<Answer> {
   try {
     const reply = await fetch(`/api/${name}`, {
       method: 'POST',
@@ -20,15 +23,32 @@ export async function send(name: Job | 'cancel' | 'quit', input: Record<string, 
   }
 }
 
+const save = (name: string, text: string) => {
+  const url = URL.createObjectURL(new Blob([text]))
+  Object.assign(document.createElement('a'), { href: url, download: name }).click()
+  URL.revokeObjectURL(url)
+}
+
+/** Has the browser save what the machine reports, to share it. Returns what went wrong. */
+export async function downloadCodes(): Promise<string> {
+  try {
+    const reply = await fetch('/api/share', { method: 'POST', headers: { 'x-key': key }, body: '{}' })
+    const said = (await reply.json()) as { name: string; text: string; message?: string }
+    if (!reply.ok) return said.message ?? ''
+    save(said.name, said.text)
+    return ''
+  } catch {
+    return 'The setup isn’t running any more.'
+  }
+}
+
 /** Has the browser save server.crt or server.key. Returns what went wrong. */
 export async function download(file: 'server.crt' | 'server.key'): Promise<string> {
   try {
     const reply = await fetch('/api/certificate', { method: 'POST', headers: { 'x-key': key }, body: '{}' })
     const said = (await reply.json()) as { certificate: string; key: string; message?: string }
     if (!reply.ok) return said.message ?? ''
-    const url = URL.createObjectURL(new Blob([file === 'server.crt' ? said.certificate : said.key]))
-    Object.assign(document.createElement('a'), { href: url, download: file }).click()
-    URL.revokeObjectURL(url)
+    save(file, file === 'server.crt' ? said.certificate : said.key)
     return ''
   } catch {
     return 'The setup isn’t running any more.'

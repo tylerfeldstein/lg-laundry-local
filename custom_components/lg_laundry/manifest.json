@@ -6,6 +6,9 @@
     "mobile_app",
     "mqtt"
   ],
+  "categories": [
+    "appliances_cleaning.laundry"
+  ],
   "codeowners": [
     "@tylerfeldstein"
   ],

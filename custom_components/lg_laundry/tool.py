@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 import json
-import os
 from pathlib import Path
-import tempfile
 import time
 
 from aiohttp import web
@@ -25,7 +23,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import slugify
 
 from .appliances import ModelError, protocol
-from .appliances.models import MAX_FILE
+from .appliances.models import MAX_FILE, own_files, take_out, write
 from .const import (
     CONF_APPLIANCES,
     CONF_HTTPS_PORT,
@@ -262,10 +260,31 @@ class RecordsView(HomeAssistantView):
 
 
 class ModelView(HomeAssistantView):
-    """Takes a model file, puts it in <config>/lg_laundry_models/, and uses it at once."""
+    """The user's model files in <config>/lg_laundry_models/. One that is sent is used at once; get and delete are for `?model=`."""
 
     url = "/api/lg_laundry/model"
     name = "api:lg_laundry:model"
+
+    @require_admin
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app[KEY_HASS]
+        found = await hass.async_add_executor_job(own_files, Path(hass.config.path(MODEL_FILES)), request.query.get("model", ""))
+        if not found:
+            raise web.HTTPNotFound
+        return self.json(found[-1][1])  # the last one wins, as at the start
+
+    @require_admin
+    async def delete(self, request: web.Request) -> web.Response:
+        """The integration's own file for the model counts again. A file for several models only loses this one."""
+        hub, hass, model = _hub(request), request.app[KEY_HASS], request.query.get("model", "")
+        found = await hass.async_add_executor_job(own_files, Path(hass.config.path(MODEL_FILES)), model)
+        if not found:
+            raise web.HTTPNotFound
+        await hass.async_add_executor_job(take_out, found, model)
+        log.info("model_file_removed", "Removed a model file", files=", ".join(file.name for file, _ in found))
+        hub.models.forget_own(model)
+        hub.async_models_changed()
+        return self.json({"model": model})
 
     @require_admin
     async def post(self, request: web.Request) -> web.Response:
@@ -277,23 +296,10 @@ class ModelView(HomeAssistantView):
             layout = hub.models.add_own(text)
             # The name is the ThinQ model, which has only letters, digits, _ . and - (models.py).
             file = Path(hass.config.path(MODEL_FILES)) / f"{layout.id}.json"
-            await hass.async_add_executor_job(_write, file, json.dumps(json.loads(text), indent=2, ensure_ascii=False) + "\n")
+            await hass.async_add_executor_job(write, file, json.dumps(json.loads(text), indent=2, ensure_ascii=False) + "\n")
         except (ModelError, OSError) as err:
             log.warning("model_file_refused", "A model file from the decoding tool can't be used", reason=err)
             return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
         log.info("model_file", "Saved a model file from the decoding tool", file=file.name, settings=len(layout.fields))
         hub.async_models_changed()
         return self.json({"file": f"{MODEL_FILES}/{file.name}"})
-
-
-def _write(file: Path, text: str) -> None:
-    file.parent.mkdir(exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=file.parent, suffix=".tmp")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as out:
-            out.write(text)
-        os.chmod(temporary, 0o644)
-        os.replace(temporary, file)
-    except OSError:
-        Path(temporary).unlink(missing_ok=True)
-        raise

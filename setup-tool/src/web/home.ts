@@ -3,6 +3,8 @@
 import { cpSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import type { Records } from '../decoding/home.ts'
+import type { ModelFile } from '../decoding/models.ts'
 
 export const REPOSITORY = 'tylerfeldstein/lg-laundry-local'
 const COMPONENT = 'lg_laundry'
@@ -21,6 +23,10 @@ export type Machine = {
   state: string | null
   remaining: number | null
   total: number | null
+  /** The model file it is read with: of its own model, or of a similar one; `own_file`: the user's. */
+  model_file: string | null
+  listed: boolean
+  own_file: boolean
 }
 export type NewMachine = { id: string; type: Kind | null; model: string | null }
 /** missing: not installed. old: a version the setup can't work with. waiting: installed, needs a restart. off: not turned on. */
@@ -439,6 +445,17 @@ export class HomeAssistant {
   add = (id: string, name: string, type: Kind) =>
     this.api('PUT', `${COMPONENT}/appliances/${encodeURIComponent(id)}`, { name, type })
   remove = (id: string) => this.api('DELETE', `${COMPONENT}/appliances/${encodeURIComponent(id)}`)
+  /** Its status records after number `after`. */
+  records = (id: string, after: number) =>
+    this.api<Records>('GET', `${COMPONENT}/appliances/${encodeURIComponent(id)}/records?after=${after}`)
+  saveModel = (file: Partial<ModelFile>) => this.api<{ file: string }>('POST', `${COMPONENT}/model`, file)
+  /** The user's own model file. */
+  ownModel = (model: string) =>
+    this.api<Partial<ModelFile> & Pick<ModelFile, 'fields'>>(
+      'GET',
+      `${COMPONENT}/model?model=${encodeURIComponent(model)}`,
+    )
+  forgetModel = (model: string) => this.api('DELETE', `${COMPONENT}/model?model=${encodeURIComponent(model)}`)
   /** null: off */
   liveActivity = (open: string | null) => this.api('PUT', `${COMPONENT}/live_activity`, { open })
   preview = (phone: string, appliance: Kind) =>

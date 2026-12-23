@@ -12,10 +12,13 @@ import * as mdns from '../network/mdns.ts'
 import * as wifi from '../network/wifi.ts'
 import { setUp, waitForAppliance, wifiProblem } from '../steps.ts'
 import { addPrivate, addSecret } from '../transcript.ts'
+import { Codes } from './codes.ts'
 import { type Certificate, HomeAssistant, type Kind, Refused, type Settings, SOURCE, type Way } from './home.ts'
 import type { Candidate, Job, State } from './state.ts'
 
 export const real = {
+  /** Less than 1 for tests: how long the decoding waits for the machine. */
+  pace: 1,
   home: (address: string, client: string) => new HomeAssistant(address, client),
   checkHome,
   dns,
@@ -30,6 +33,7 @@ export type Parts = typeof real
 const ARRIVAL = 4 * 60_000
 const DNS_PATIENCE = 90_000
 const SETTLE = 60_000
+const READING = 1500
 /** How long this computer may take to get an address on the appliance's network. */
 const JOINING = 25_000
 
@@ -70,6 +74,8 @@ const fresh = (): Omit<State, 'job' | 'doing' | 'error' | 'component' | 'homes' 
   dashboard: null,
   finished: false,
   liveActivity: false,
+  codes: null,
+  decoding: null,
 })
 
 export type Input = Record<string, unknown>
@@ -98,6 +104,8 @@ export class Engine {
   private ha: HomeAssistant | undefined
   private entering: { ha: HomeAssistant; candidates: Candidate[]; state: string } | undefined
   private poll: NodeJS.Timeout | undefined
+  private codes: Codes | undefined
+  private reading: NodeJS.Timeout | undefined
   /** The user goes on with a record that has a lifetime of 0. */
   private anyTtl = false
 
@@ -302,6 +310,7 @@ export class Engine {
     'sign-out': () =>
       this.run('sign-out', 'Signing out', async () => {
         clearInterval(this.poll)
+        this.closeCodes()
         await this.ha?.signOut()
         this.ha = undefined
         this.change({ home: null, ...fresh() })
@@ -323,7 +332,80 @@ export class Engine {
         async () => void (await this.signedIn().preview(phone, type)),
       )
     },
+    codes: (input) => {
+      const id = text(input, 'id')
+      return this.run('codes', 'Asking Home Assistant', () => this.openCodes(id))
+    },
+    'name-code': (input) => {
+      const [key, code, name] = [text(input, 'key'), text(input, 'code'), text(input, 'name').slice(0, 60)]
+      return this.run('name-code', 'Saving the name', () => this.opened().name(key, code, name))
+    },
+    'forget-codes': () => this.run('forget-codes', 'Taking your names out', () => this.opened().forget()),
+    decode: (input) => {
+      const what = input.what === 'more' ? 'more' : 'all'
+      const show = (decoding: State['decoding']) => this.change({ decoding })
+      return this.run('decode', 'Reading the machine', (signal) =>
+        this.opened()
+          .decode(what, input.again === true, show, signal)
+          .catch((e) => {
+            show(null)
+            throw e
+          }),
+      )
+    },
+    'use-codes': (input) =>
+      this.run('use-codes', 'Giving it to Home Assistant', async () => {
+        if (input.use === true) await this.opened().use()
+        this.change({ decoding: null })
+      }),
   }
+
+  /** Reads the machine's codes while the page shows them. */
+  private async openCodes(id: string): Promise<void> {
+    this.closeCodes()
+    const machine = this.state.machines.find((m) => m.id === id)
+    if (!machine) return
+    const codes = new Codes(
+      this.signedIn(),
+      machine,
+      (now) => {
+        if (this.codes === codes && JSON.stringify(now) !== JSON.stringify(this.state.codes))
+          this.change({ codes: now })
+      },
+      this.parts.pace,
+    )
+    this.codes = codes
+    try {
+      await codes.open()
+    } catch (e) {
+      this.closeCodes()
+      throw e
+    }
+    const next = async () => {
+      // Nobody looks when the page is closed, and while it decodes, that reads the machine.
+      if (this.listeners.size && this.state.job !== 'decode') await codes.poll().catch(() => {})
+      if (this.codes === codes) this.reading = setTimeout(next, READING)
+    }
+    this.reading = setTimeout(next, READING)
+  }
+
+  private closeCodes(): void {
+    clearTimeout(this.reading)
+    this.codes = undefined
+    this.change({ codes: null, decoding: null })
+  }
+
+  private opened(): Codes {
+    if (!this.codes) throw new Refused('Open the codes of a machine first.', 'input')
+    return this.codes
+  }
+
+  /** The answer to a question of the decoding, which is a job that runs. */
+  answer(input: Input): void {
+    this.codes?.answer(Number(input.n), text(input, 'text'))
+  }
+
+  share = () => this.opened().share(this.state.home?.version ?? '')
 
   /** What was entered, each an IP address or a name. `front`: what has port 443, Home Assistant itself or a proxy. */
   private addresses(input: Input, broker = this.state.home?.settings?.mqtt_server != null): Addresses {
@@ -408,6 +490,7 @@ export class Engine {
     this.entering = undefined
     await this.run('sign-in', 'Signing in', async () => {
       await entering.ha.signIn(code)
+      this.closeCodes()
       await this.ha?.signOut()
       this.ha = entering.ha
       const overview = await this.ha.overview()
@@ -648,6 +731,7 @@ export class Engine {
 
   async close(): Promise<void> {
     clearInterval(this.poll)
+    this.closeCodes()
     this.stop.abort()
     await this.ha?.signOut()
   }

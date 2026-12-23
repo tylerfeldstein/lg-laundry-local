@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 import json
+import os
 from pathlib import Path
 import re
+import tempfile
 
 from .settings import ERROR, FLAG, KINDS, NUMBER, STATES, TEXT
 
@@ -195,6 +197,7 @@ def build(raw: object, base=None, own: bool = False) -> Layout:
     _need(isinstance(raw, dict), "the file must hold one JSON object")
     extra = set(raw) - _TOP
     _need(not extra, f"unknown {', '.join(sorted(map(str, extra)))}")
+    asks = raw.get("request") is not None
     raw = expand(raw, base)
     models = raw.get("models")
     _need(isinstance(models, list) and 0 < len(models) <= 32, "\"models\" must list the ThinQ model")
@@ -223,7 +226,7 @@ def build(raw: object, base=None, own: bool = False) -> Layout:
     _need(isinstance(fields, dict) and len(fields) <= 100, "\"fields\" must be an object")
     request = None
     if raw.get("request") is not None:
-        _need(not own, "\"request\" is only for the files that come with the integration")
+        _need(not (own and asks), "\"request\" is only for the files that come with the integration")
         request = bytes.fromhex(raw["request"])
     _need(raw.get("unlisted") in (None, "all", "state"), "\"unlisted\" is all or state")
     return Layout(
@@ -286,6 +289,9 @@ class Library:
         self._own.update(dict.fromkeys(layout.models, layout))
         return layout
 
+    def forget_own(self, model: str) -> None:
+        self._own.pop(model, None)
+
     def find(self, model: str | None) -> Layout | None:
         """The layout of a ThinQ model."""
         return self._own.get(model or "") or self._built_in.get(model or "")
@@ -293,3 +299,38 @@ class Library:
     def similar(self, kind: str, size: int) -> Layout | None:
         """For a model without a file: that of a model with a record of the same size, perhaps for the state only."""
         return self._unlisted.get((kind, size))
+
+
+def own_files(folder: Path, model: str) -> list[tuple[Path, dict]]:
+    """The user's files for a model, with their contents."""
+    found = []
+    for file in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            raw = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            continue
+        if isinstance(raw, dict) and isinstance(raw.get("models"), list) and model in raw["models"]:
+            found.append((file, raw))
+    return found
+
+
+def take_out(files: list[tuple[Path, dict]], model: str) -> None:
+    """Delete the files, or only the model from one that is for others too."""
+    for file, raw in files:
+        if models := [m for m in raw["models"] if m != model]:
+            write(file, json.dumps({**raw, "models": models}, indent=2, ensure_ascii=False) + "\n")
+        else:
+            file.unlink()
+
+
+def write(file: Path, text: str) -> None:
+    file.parent.mkdir(exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=file.parent, suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(text)
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, file)
+    except OSError:
+        Path(temporary).unlink(missing_ok=True)
+        raise

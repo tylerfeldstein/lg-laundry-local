@@ -28,6 +28,7 @@ import { MachinePicture } from '../components/machine.tsx'
 import { Panel } from '../components/panel.tsx'
 import { LiveMachine } from '../components/washer.tsx'
 import { send, useAtOnce, useJob, useSetup } from '../setup.ts'
+import { Codes } from './codes.tsx'
 
 const OTHER = ' other'
 const SECURITY: readonly (readonly [Security, string])[] = [
@@ -51,6 +52,7 @@ export function Machines({ go }: { go: Go }) {
   const known = machines.length + arrivals.length > 0
 
   if (job === 'machine' || stage === 'arriving') return <Progress state={state} />
+  if (state.codes) return <Codes />
   const id = naming ?? (stage === 'arrived' ? arrivals[0]?.id : undefined)
   const named = machines.find((m) => m.id === id)
   const machine = named ?? arrivals.find((a) => a.id === id)
@@ -90,6 +92,7 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
   const { machines, arrivals, home } = useSetup()
   const remove = useJob('remove')
   const look = useJob('look')
+  const codes = useJob('codes')
   const [sure, setSure] = useState<string | null>(null)
   const [asked, setAsked] = useState(false)
   const [late, setLate] = useState(false)
@@ -134,6 +137,19 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
                   <Spinner />
                   Waiting for it to come online…
                 </p>
+              )}
+              {m.connected && m.model && (
+                <div>
+                  <Button
+                    kind="quiet"
+                    aria-label={`Check the codes of ${m.name}`}
+                    busy={codes.busy}
+                    disabled={codes.blocked}
+                    onClick={() => codes.start({ id: m.id })}
+                  >
+                    Check its codes
+                  </Button>
+                </div>
               )}
               {!m.added_here ? (
                 <p className="text-small text-ink-soft">
@@ -184,6 +200,7 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
         ))}
       </ul>
       <Failure of={['remove']} problem={remove.problem} />
+      <Failure of={['codes']} problem={codes.problem} />
       {home && !home.reachable && <Notice tone="bad" title="Home Assistant doesn’t answer right now" />}
       {waiting && late && (
         <Notice title="This takes longer than usual">
@@ -233,8 +250,8 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
       <Help>
         <More title="Some values are missing">
           <p>
-            Your model may not be on the list of known models yet. docs/other-models.md, in the folder you downloaded,
-            explains how to work out its values.
+            Your model may have codes that LG Laundry doesn’t know yet. Select{' '}
+            <b className="font-strong">Check its codes</b> next to the machine to see them, name them, and share them.
           </p>
         </More>
       </Help>

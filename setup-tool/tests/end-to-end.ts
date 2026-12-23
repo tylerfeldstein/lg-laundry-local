@@ -235,7 +235,30 @@ await washes()
 assert.deepEqual(now().arrivals, [])
 ok(`added it: ${JSON.stringify({ ...now().machines[0], id: '' })}`)
 
-// 6. The dashboard
+// 6. Its codes: what the page reads is what Home Assistant reads, and a new name counts at once
+await good('codes', { id: arrived.id })
+const course = () => now().codes?.readings.find((r) => r.key === 'course')
+await until(() => !!course()?.code, 30, 'the codes of the washer')
+const { value: usual = '', code = '' } = course() ?? {}
+assert.equal(now().codes?.known, 'listed')
+await good('name-code', { key: 'course', code, name: 'Nonna’s Quilt' })
+assert.equal(course()?.value, 'Nonna’s Quilt')
+await until(() => now().machines[0]?.own_file === true, 30, 'Home Assistant to use the name')
+const shared = (await (await post('share')).json()) as { text: string }
+assert.match(shared.text, /Nonna’s Quilt/)
+assert.ok(!shared.text.includes(arrived.id) && !shared.text.includes('"Washer"'), shared.text)
+// Opened again, it comes from Home Assistant.
+await good('codes', { id: '' })
+await good('codes', { id: arrived.id })
+assert.equal(now().codes?.known, 'own')
+assert.equal(course()?.value, 'Nonna’s Quilt')
+await good('forget-codes')
+assert.equal(course()?.value, usual)
+await until(() => now().machines[0]?.own_file === false, 30, 'Home Assistant to forget the name')
+await good('codes', { id: '' })
+ok(`named the code of a course (${usual}, ${code}), shared it, and took the name back`)
+
+// 7. The dashboard
 await good('finish', { dashboard: false, liveActivity: false })
 assert.equal(now().dashboard, null)
 assert.equal((await fetch(`${address}/lg-laundry`)).status, 404)

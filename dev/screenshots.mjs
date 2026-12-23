@@ -100,6 +100,11 @@ try {
       await run(`await press("Set this machine up"); await until(() => document.querySelector("main h1").textContent.includes("Waiting for the machine"), "waiting");`); await shot("waiting", TASK);
       await run(`await title("Name your machine"); await fill("Name", "Washer");`); await shot("name", TASK);
       await run(`await press("Add it to Home Assistant"); await title("is connected");`); await shot("machines", TASK);
+      await run(`await press("Check its codes"); await title("What Washer reports"); await until(() => document.querySelector("main").innerText.includes("0x7B"), "the course");`);
+      await shot("codes", `rows(${TASK}.querySelector("h1"), by("main li", "AI DD"))`);
+      await run(`await press("Find a missing"); await until(() => by("main label", "Name of the setting"), "the question"); await press("There’s none"); await fill("Name of the button", "TurboWash"); await press("Continue"); await until(() => by("main p", "Make sure that"), "the step");`);
+      await shot("decoding", TASK);
+      await run(`await press("Stop"); await title("What Washer reports"); await press("Back to my"); await title("is connected");`);
       await run(`await press("Continue"); await pick("Make a page"); await pick("Show running cycles");`); await shot("finish", TASK);
       await run(`await press("Finish"); await title("complete");`); await shot("complete", TASK);
     }),

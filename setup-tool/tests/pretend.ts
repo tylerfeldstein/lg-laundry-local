@@ -1,12 +1,14 @@
 // The whole setup in the browser without Home Assistant, a DNS server or an appliance, to work on the page:
 //   node tests/pretend.ts        or, with hot reload:   node src/web/dev.ts tests/pretend.ts
 // PRETEND picks what goes wrong or differs, separated by commas: no-home, not-admin, old, docker, yaml, proxy, port,
-// untrusted (with old-proxy-list: before 2026.12), no-record, other-dns, unifi, by-hand, two, not-arrived, no-phone.
+// untrusted (with old-proxy-list: before 2026.12), new-model, unreadable, silent, no-record, other-dns, unifi, by-hand, two, not-arrived, no-phone.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { type Check, Problem } from '../src/check.ts'
+import { knownModels, type ModelFile } from '../src/decoding/models.ts'
 import { type Parts, real } from '../src/web/engine.ts'
 import type { HomeAssistant, Machine, Overview, Settings } from '../src/web/home.ts'
 import { main } from '../src/web/server.ts'
+import { Simulated } from './panel.ts'
 
 const has = (what: string) => (process.env.PRETEND ?? '').split(',').includes(what)
 const HOME = '192.168.1.20'
@@ -30,6 +32,40 @@ const now: Overview = {
   phones: has('no-phone') ? [] : [{ id: 'phone', name: 'My iPhone' }],
 }
 const machines: Machine[] = []
+
+// The washer's panel. Its spin has a code that no model file has, and its course too after a while.
+const WASHER = 'F3P2CYUBE__'
+const panel = new Simulated(knownModels().find((m) => m.models[0] === WASHER) as ModelFile, 1)
+const records: { number: number; time: string; data: string }[] = []
+const report = () => {
+  const data = Buffer.from(panel.rec).toString('hex')
+  if (records.at(-1)?.data !== data) records.push({ number: records.length + 1, time: new Date().toISOString(), data })
+}
+let own: Partial<ModelFile> | null = null
+const codes = {
+  records: async (_: string, after: number) => ({
+    age: 0.5,
+    last: records.length,
+    records: records.filter((r) => r.number > after),
+  }),
+  saveModel: async (file: Partial<ModelFile>) => {
+    await sleep(500)
+    own = file
+    for (const m of machines) Object.assign(m, { own_file: true, listed: true })
+    return { file: 'lg_laundry_models/x.json' }
+  },
+  ownModel: async () => own,
+  forgetModel: async () => {
+    own = null
+    for (const m of machines) Object.assign(m, { own_file: false, listed: !has('new-model') })
+  },
+}
+if (!has('silent')) {
+  panel.set('spin', 0x11)
+  report()
+  setInterval(report, 1000)
+  setTimeout(() => panel.set('course', 0x7b), 6000)
+}
 let arrived = false
 let record = false
 let trusted = false
@@ -71,12 +107,15 @@ const home = (address: string, client: string) =>
           id,
           name,
           type,
-          model: 'T1889EFHUW',
+          model: has('new-model') || has('unreadable') ? 'T1889EFHUW' : WASHER,
           prefix: name.toLowerCase(),
           connected: !has('slow'),
           state: 'washing',
           remaining: 42,
           total: 68,
+          model_file: has('unreadable') ? null : WASHER,
+          listed: !has('new-model') && !has('unreadable'),
+          own_file: false,
         })
       const added = machines.find((m) => m.id === id)
       if (added && has('slow')) setTimeout(() => Object.assign(added, { connected: true, state: 'idle' }), 12_000)
@@ -87,6 +126,7 @@ const home = (address: string, client: string) =>
         1,
       )
     },
+    ...codes,
     dashboard: async () => {
       await sleep(900)
       return `${new URL(address).origin}/lg-laundry`

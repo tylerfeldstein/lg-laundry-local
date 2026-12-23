@@ -3,7 +3,7 @@
 A model file says what the bytes of one model's status record mean. The integration's are in
 `custom_components/lg_laundry/appliances/models/`. Your own go in `lg_laundry_models/` in Home Assistant's configuration
 folder: they are read at start, win over the integration's, and stay through updates. The
-[decoding tool](../other-models.md) writes them, and they can be written by hand:
+[setup app](../other-models.md) writes them, and they can be written by hand:
 
 ```json
 {

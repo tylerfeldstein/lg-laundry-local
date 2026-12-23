@@ -23,9 +23,17 @@ export type Session = {
   states: Record<string, string> // state code (hex) to state, as answered during the cycle
   labels: Record<string, string> // the names of settings the integration doesn't know, by key
   done: string[] // the parts that are finished
+  taken?: number[] // bytes whose meaning is known already
 }
 
-export type Result = { file?: ModelFile; found: string[]; missing: string[]; unsure: string[]; like?: string }
+export type Result = {
+  file?: ModelFile
+  fields: Record<string, FieldFile>
+  found: string[]
+  missing: string[]
+  unsure: string[]
+  like?: string
+}
 
 const stateTable = (m: ModelFile) =>
   Object.fromEntries(Object.entries(m.state.values ?? {}).map(([code, state]) => [Number(code), String(state)]))
@@ -68,6 +76,7 @@ export function build(s: Session, known: ModelFile[], today: string): Result {
   const { remaining, total } = splitClocks(clocks, s.cycle, s.samples.findLast((x) => x.set.state === 'idle')?.rec)
   const at = stateByte(s, known)
   const taken = new Set([
+    ...(s.taken ?? []),
     ...clocks.flatMap(clockBytes),
     ...(remaining ? clockBytes(remaining) : []),
     ...(total ? clockBytes(total) : []),
@@ -121,7 +130,7 @@ export function build(s: Session, known: ModelFile[], today: string): Result {
   }
   if (at === undefined) missing.unshift('state')
   if (!remaining) missing.unshift('time remaining')
-  if (at === undefined || !remaining) return { found, missing, unsure }
+  if (at === undefined || !remaining) return { fields, found, missing, unsure }
 
   const states = new Map<number, string>()
   const family = stateFamily(s, known, at)
@@ -160,5 +169,5 @@ export function build(s: Session, known: ModelFile[], today: string): Result {
     ...(total ? { total: clockFile(total) } : {}),
     fields,
   }
-  return { file, found, missing, unsure, ...(like?.models[0] ? { like: like.models[0] } : {}) }
+  return { file, fields, found, missing, unsure, ...(like?.models[0] ? { like: like.models[0] } : {}) }
 }

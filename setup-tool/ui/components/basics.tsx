@@ -125,8 +125,15 @@ export function TextField({
   secret,
   code,
   long,
+  words,
   ...rest
-}: FieldProps & { secret?: boolean; code?: boolean; long?: boolean } & ComponentProps<'input'>) {
+}: FieldProps & {
+  secret?: boolean
+  code?: boolean
+  long?: boolean
+  /** To pick from while typing; anything else can be typed too. */
+  words?: string[] | undefined
+} & ComponentProps<'input'>) {
   const id = useId()
   const [shown, setShown] = useState(false)
   return (
@@ -141,8 +148,16 @@ export function TextField({
           aria-invalid={!!error}
           aria-describedby={hint || error ? `${id}-about` : undefined}
           className={cx(FIELD, secret && 'pr-12', code && 'font-code')}
+          list={words?.length ? `${id}-words` : undefined}
           {...rest}
         />
+        {!!words?.length && (
+          <datalist id={`${id}-words`}>
+            {[...new Set(words)].map((word) => (
+              <option key={word} value={word} />
+            ))}
+          </datalist>
+        )}
         {secret && (
           <button
             type="button"

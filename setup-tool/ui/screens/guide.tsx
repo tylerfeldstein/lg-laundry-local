@@ -465,6 +465,12 @@ export function Guide({ go }: { go: Go }) {
                   home like yours, and choose the same in the third step.
                 </p>
               </More>
+              <More title="A value is wrong, or a course has no name">
+                <p>
+                  LG Laundry may not know all codes of your model. Open the Machines step, and select Check its codes
+                  next to the machine. You can name the codes there, and save a file to share them on GitHub.
+                </p>
+              </More>
               <More title="You changed something and want to do a step again">
                 <p>
                   Open Setup, and choose any step that is done. Each one has what you need to change it. What depends on

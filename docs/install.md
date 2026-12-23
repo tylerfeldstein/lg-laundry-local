@@ -157,6 +157,9 @@ When the machine has connected, give it a name:
 The page now shows what the machine is doing. If it says **Waiting for**, the machine isn't online yet. It appears by itself, or you
 can select **Check now**. If you have another one, select **Set up another machine**.
 
+Turn the dial once and see whether the values are right. If one is wrong or missing, select **Check its codes**, where you can
+[name the codes that LG Laundry doesn't know](other-models.md).
+
 ## Step 6: Choose where to see it
 
 <img src="images/setup/finish.webp" width="720" alt="The step Choose where to see your machines, with a dashboard page and the Lock Screen selected.">

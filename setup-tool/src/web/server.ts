@@ -107,7 +107,9 @@ export async function serve(
       const name = url.pathname.slice('/api/'.length)
       if (name === 'sign-in') return answer(200, { go: await engine.enter(String(input.url ?? '')) })
       if (name === 'certificate') return answer(200, await engine.certificate())
-      if (name === 'cancel') engine.cancel()
+      if (name === 'share') return answer(200, engine.share())
+      if (name === 'answer') engine.answer(input)
+      else if (name === 'cancel') engine.cancel()
       else if (name === 'quit') {
         if (engine.busyWithAppliance)
           return answer(409, { message: 'The appliance is being set up. This takes a few seconds.' })

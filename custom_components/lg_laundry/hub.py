@@ -268,6 +268,8 @@ class Hub:
         """Read the latest record of each appliance again, with the model files as they are now."""
         for appliance in self.appliances.values():
             appliance.warned.clear()
+            if appliance.layout is not None and appliance.layout.own and self.models.find(appliance.thinq_model) is not appliance.layout:
+                appliance.layout = appliance.status = None  # that file is gone or was replaced
             if appliance.records:
                 self._read(appliance, appliance.records[-1][2])
 

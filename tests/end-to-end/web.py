@@ -17,6 +17,7 @@ HA_IMAGE and NODE_IMAGE pick other versions.
 
 from __future__ import annotations
 
+import base64
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -44,7 +45,7 @@ HOMES = [
 AT_ONCE = 4
 WASHER = "01234567-89ab-cdef-0123-456789abcdef"  # setup-tool/tests/appliance.ts
 LOGIN = "e2e-only"
-UPSTREAM = "1.1.1.1"
+LG = "203.0.113.9"  # what LG's name leads to before there is a record; nothing is there
 OWN = "192.168.1.20"  # in the examples
 APP = "ghcr.io/home-assistant/app-mosquitto:7.1.3"
 
@@ -59,6 +60,8 @@ class Dns:
 
     def __init__(self, home: Home, kind: str):
         self.home, self.kind = home, kind
+        # Where it asks for what it doesn't know. A server of the internet would do, but many networks let nobody ask one.
+        self.upstream = address(self._dnsmasq("upstream", f"no-resolv\nserver=127.0.0.11\naddress=/lgthinq.com/{LG}\n"))
         self.container = getattr(self, kind)()
         self.address = address(self.container)
 
@@ -67,7 +70,7 @@ class Dns:
 
     def adguard(self) -> str:
         home = self.home
-        container = home.run("dns", "adguard/adguardhome:latest", *home.publish(3000))
+        container = home.run("dns", "adguard/adguardhome:latest", *home.publish(3000, 80))
         web, dns = {"ip": "0.0.0.0", "port": 80}, {"ip": "0.0.0.0", "port": 53}
         body = json.dumps({"web": web, "dns": dns, "username": "admin", "password": LOGIN}).encode()
 
@@ -80,10 +83,22 @@ class Dns:
                 return False
 
         until(configured, 40, "AdGuard Home to start")
+
+        def asks() -> bool:
+            login = base64.b64encode(f"admin:{LOGIN}".encode()).decode()
+            request = urllib.request.Request(f"http://127.0.0.1:{home.ports[80]}/control/dns_config", json.dumps({"upstream_dns": [self.upstream]}).encode())
+            request.add_header("Content-Type", "application/json")
+            request.add_header("Authorization", f"Basic {login}")
+            try:
+                return urllib.request.urlopen(request, timeout=20).status == 200
+            except OSError:
+                return False
+
+        until(asks, 40, "AdGuard Home to take its settings")
         return container
 
     def pihole(self) -> str:
-        options = ("-e", f"FTLCONF_webserver_api_password={LOGIN}", "-e", "FTLCONF_dns_listeningMode=ALL")
+        options = ("-e", f"FTLCONF_webserver_api_password={LOGIN}", "-e", "FTLCONF_dns_listeningMode=ALL", "-e", f"FTLCONF_dns_upstreams={self.upstream}")
         container = self.home.run("dns", "pihole/pihole:latest", *options)
         until(lambda: docker("inspect", "-f", "{{.State.Health.Status}}", container).strip() == "healthy", 90, "Pi-hole to start")
         return container
@@ -91,8 +106,11 @@ class Dns:
     def technitium(self) -> str:
         home = self.home
         container = home.run("dns", "technitium/dns-server:latest", *home.publish(5380), "-e", f"DNS_SERVER_ADMIN_PASSWORD={LOGIN}",
-                             "-e", f"DNS_SERVER_FORWARDERS={UPSTREAM}")  # fmt: skip
+                             "-e", f"DNS_SERVER_FORWARDERS={self.upstream}")  # fmt: skip
         until(lambda: self.ask_technitium("user/login", user="admin", **{"pass": LOGIN}), 40, "Technitium to start")
+        token = self.ask_technitium("user/login", user="admin", **{"pass": LOGIN})["token"]
+        # The upstream's answer for LG is made up, so it isn't signed as the real one's parents say.
+        assert self.ask_technitium("settings/set", token=token, dnssecValidation="false")
         return container
 
     def ask_technitium(self, path: str, **query: str) -> dict | None:
@@ -109,7 +127,7 @@ class Dns:
             "A=$(ip -4 -o addr show eth0 | awk '{print $4}'); G=$(ip route | awk '/default/{print $3}');"
             "touch /etc/config/network; uci set network.lan=interface; uci set network.lan.device=eth0; uci set network.lan.proto=static;"
             "uci set network.lan.ipaddr=$A; uci set network.lan.gateway=$G; uci commit network;"
-            f"uci set dhcp.@dnsmasq[0].noresolv=1; uci add_list dhcp.@dnsmasq[0].server={UPSTREAM}; uci set dhcp.lan.ignore=1; uci commit dhcp;"
+            f"uci set dhcp.@dnsmasq[0].noresolv=1; uci add_list dhcp.@dnsmasq[0].server={self.upstream}; uci set dhcp.lan.ignore=1; uci commit dhcp;"
             "rm -f /etc/rc.d/S*firewall; exec /sbin/init"
         )
         chip = "aarch64_generic" if platform.machine() in ("arm64", "aarch64") else "x86-64"
@@ -117,15 +135,18 @@ class Dns:
         until(lambda: "dnsmasq -C" in docker("exec", container, "ps", check=False), 60, "OpenWrt to start")
         return container
 
-    def _alpine(self, package: str, config: str, command: str) -> str:
+    def _alpine(self, package: str, config: str, command: str, name: str = "dns") -> str:
         script = f"apk add -q {package} && mkdir -p /c && printf '%s' \"$CONFIG\" > /c/conf && while :; do {command}; sleep .2; done"
-        return self.home.run("dns", "alpine:3", "-e", f"CONFIG={config}", command=("sh", "-c", script))
+        return self.home.run(name, "alpine:3", "-e", f"CONFIG={config}", command=("sh", "-c", script))
+
+    def _dnsmasq(self, name: str, config: str) -> str:
+        return self._alpine("dnsmasq", config, "dnsmasq -k -C /c/conf", name)
 
     def dnsmasq(self) -> str:
-        return self._alpine("dnsmasq", f"no-resolv\nserver={UPSTREAM}\n", "dnsmasq -k -C /c/conf")
+        return self._dnsmasq("dns", f"no-resolv\nserver={self.upstream}\n")
 
     def unbound(self) -> str:
-        config = f'server:\n  interface: 0.0.0.0\n  access-control: 0.0.0.0/0 allow\nforward-zone:\n  name: "."\n  forward-addr: {UPSTREAM}\n'
+        config = f'server:\n  interface: 0.0.0.0\n  access-control: 0.0.0.0/0 allow\nforward-zone:\n  name: "."\n  forward-addr: {self.upstream}\n'
         return self._alpine("unbound", config, "unbound -d -c /c/conf")
 
     def add(self, text: str, records: list[dict]) -> None:

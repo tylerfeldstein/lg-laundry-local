@@ -1,5 +1,7 @@
 // What the page shows. It gets all of it at every change, so the page has no logic about how the setup is going.
 import type { Check } from '../check.ts'
+import type { Look } from '../decoding/codes.ts'
+import type { Step } from '../decoding/guide.ts'
 import type { DnsAnswer, DnsRecord, DnsServer } from '../network/dns.ts'
 import type { FoundHome } from '../network/mdns.ts'
 import type { Network } from '../network/wifi.ts'
@@ -23,11 +25,42 @@ export type Job =
   | 'sign-out'
   | 'finish'
   | 'preview'
+  | 'codes'
+  | 'name-code'
+  | 'forget-codes'
+  | 'decode'
+  | 'use-codes'
 /** Where the appliance is in its setup. */
 export type Stage = 'joining' | 'waiting' | 'connected' | 'sending' | 'left' | 'arriving' | 'arrived'
 
 /** An address the machines may have to use, and why it is one. `known`: Home Assistant itself was seen there. */
 export type Candidate = { address: string; why: 'announced' | 'opened' | 'opened-by-name' | 'reported'; name: string }
+
+/** One machine and what its codes mean. `known`: whether there is a model file for it; a similar model's is used if not. */
+export type CodesState = {
+  id: string
+  name: string
+  type: Kind
+  model: string
+  known: 'listed' | 'similar' | 'own' | 'no'
+  like: string
+  heard: boolean
+  fits: boolean
+  /** An earlier try to work everything out was left halfway. */
+  resumable: boolean
+} & Look
+/** Working out what isn't known. `step` is null while the machine is being read, and `result` is there at the end. */
+export type DecodingState = {
+  what: 'all' | 'more'
+  parts: string[]
+  part: string
+  done: string[]
+  step: (Step & { n: number }) | null
+  notes: { tone: 'good' | 'bad'; text: string }[]
+  /** What was entered for the setting so far. */
+  had: string[]
+  result: { usable: boolean; found: string[]; missing: string[]; unsure: boolean } | null
+}
 
 export type State = {
   job: Job | null
@@ -68,4 +101,6 @@ export type State = {
   dashboard: string | null
   finished: boolean
   liveActivity: boolean
+  codes: CodesState | null
+  decoding: DecodingState | null
 }

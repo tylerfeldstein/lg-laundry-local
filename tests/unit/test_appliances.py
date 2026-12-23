@@ -12,7 +12,7 @@ import pytest
 
 from lg_laundry import appliances
 from lg_laundry.appliances import protocol, settings
-from lg_laundry.appliances.models import BUILT_IN, ModelError, Reading, build
+from lg_laundry.appliances.models import BUILT_IN, ModelError, Reading, build, own_files, take_out
 
 RECORDINGS = Path(__file__).resolve().parents[1] / "recordings"
 LIBRARY = appliances.Library()
@@ -202,6 +202,30 @@ def test_own_model_file(tmp_path):
     assert {k: r.value for k, r in status.settings.items()} == {"course": "Cotton + Extra", "water_level": 9, "wrinkle_care": False}
     own = library.find("RV13D5JSD_D_US")  # the user's file wins, and keeps what it doesn't change
     assert own.own and "course" not in own.fields and "dry_level" in own.fields
+
+
+def test_own_file_keeps_how_to_ask_for_the_status():
+    library = appliances.Library()
+    built_in = library.find("BDH_D30007_US")
+    assert built_in.request
+    course = {"at": 5, "values": {"0x7B": "Wool"}}
+    own = library.add_own(json.dumps({"models": ["BDH_D30007_US"], "extends": "BDH_D30007_US", "fields": {"course": course}}))
+    assert own.own and own.request == built_in.request and library.find("BDH_D30007_US") is own
+    library.forget_own("BDH_D30007_US")
+    assert library.find("BDH_D30007_US") is built_in
+
+
+def test_names_are_taken_back(tmp_path):
+    assert own_files(tmp_path / "nothing", "A") == []
+    for name, models in {"one": ["A"], "two": ["A", "B"], "other": ["C"]}.items():
+        (tmp_path / f"{name}.json").write_text(json.dumps({**OWN, "models": models}))
+    (tmp_path / "broken.json").write_text("{")
+    (tmp_path / "list.json").write_text("[]")
+    found = own_files(tmp_path, "A")
+    assert [file.name for file, _ in found] == ["one.json", "two.json"]
+    take_out(found, "A")
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["broken.json", "list.json", "other.json", "two.json"]
+    assert json.loads((tmp_path / "two.json").read_text()) == {**OWN, "models": ["B"]}  # for another model too, so it stays
 
 
 @pytest.mark.parametrize(

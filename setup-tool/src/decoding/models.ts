@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 const integration = join(import.meta.dirname, '../../../custom_components/lg_laundry')
 
+export type When = { at: number; is: string }
 export type FieldFile = {
   at: number
   as?: string
@@ -12,8 +13,9 @@ export type FieldFile = {
   not?: number
   inverted?: boolean
   values?: Record<string, string | number>
-  when?: unknown
+  when?: When | When[]
   first?: number
+  unit?: string
   name?: string
 }
 export type ModelFile = {
@@ -27,23 +29,38 @@ export type ModelFile = {
   state: FieldFile
   remaining: FieldFile
   total?: FieldFile
+  unlisted?: 'all' | 'state'
+  ignore?: string[]
   fields: Record<string, FieldFile | null>
 }
 
 export const hex = (code: number) => `0x${code.toString(16).toUpperCase().padStart(2, '0')}`
 
-export function knownModels(): ModelFile[] {
+/** By the name of their file. */
+function modelFiles(): Map<string, ModelFile> {
   const folder = join(integration, 'appliances/models')
   const raw = new Map<string, ModelFile>()
   for (const file of readdirSync(folder))
     if (file.endsWith('.json')) raw.set(file.slice(0, -5), JSON.parse(readFileSync(join(folder, file), 'utf8')))
-  const whole = (m: ModelFile): ModelFile => {
-    const parent = m.extends && raw.get(m.extends)
-    if (!parent) return m
-    const base = whole(parent)
-    return { ...base, ...m, fields: { ...base.fields, ...m.fields } }
-  }
-  return [...raw.values()].map(whole)
+  return raw
+}
+
+/** With all of the file it extends. */
+export function whole(m: Partial<ModelFile>, files = modelFiles()): ModelFile {
+  const parent = m.extends && files.get(m.extends)
+  if (!parent) return m as ModelFile
+  const { unlisted: _, ...base } = whole(parent, files)
+  const fields = Object.entries({ ...base.fields, ...m.fields }).filter(([, f]) => f)
+  return { ...base, ...m, fields: Object.fromEntries(fields) }
+}
+
+export const knownModels = (): ModelFile[] => [...modelFiles().values()].map((m) => whole(m))
+
+/** One of the integration's files, by its name or by its first model, which is how Home Assistant calls it. */
+export function modelFile(id: string): { name: string; file: ModelFile } | undefined {
+  const files = modelFiles()
+  const found = [...files].find(([name, m]) => name === id || m.models[0] === id)
+  return found && { name: found[0], file: whole(found[1], files) }
 }
 
 type Named = Record<string, { name: string; state?: Record<string, string> }>

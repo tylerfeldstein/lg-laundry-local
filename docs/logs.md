@@ -72,7 +72,8 @@ use `docker logs`.
 | `wrong_type`, `not_laundry` | warning | It is another kind of appliance than configured, or neither a washer nor a dryer |
 | `unknown_layout`, `unlisted_model` | warning | Its model has no file yet, see [Add your model](other-models.md) |
 | `unknown_state`, `unknown_value` | warning | A code its model file doesn't list |
-| `model_file` | info | The decoding tool saved a model file |
+| `model_file` | info | The setup app or the decoding tool saved a model file |
+| `model_file_removed` | info | The names that were given in the setup app were taken out again |
 | `model_file_refused`, `model_file_unusable` | warning, error | A model file has a mistake; `reason` says which |
 | `ca` | warning | Something about the CA to know; the text says what |
 | `ca_unusable`, `https_port_taken`, `not_started` | error | The servers can't run; `reason` says why |
