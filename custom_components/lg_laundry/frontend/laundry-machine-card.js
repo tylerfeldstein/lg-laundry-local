@@ -87,7 +87,7 @@ const LOADS = [
 ];
 const load = (course = "") => LOADS.find(([, words]) => words.test(course))?.[0] || "mixed";
 
-// The 3D model, once for all cards; with this file's ?v=, so that both are of the same version.
+// The 3D model, once for all cards; with this file's ?v=, so that both are loaded anew together.
 const beside = (file) => new URL(file + new URL(import.meta.url).search, import.meta.url).href;
 let model;
 const loadModel = () => (model ||= import(beside("laundry-machine-3d.js")));

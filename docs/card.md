@@ -25,7 +25,7 @@ Tapping the card opens the status entity.
 Nothing to do: the integration loads the card in every dashboard. If it doesn't show up right after an update, reload the
 page.
 
-**If you installed the card by hand before version 1.2.0,** remove its dashboard resource
+**If you installed the card by hand before version 1.1.0,** remove its dashboard resource
 (`/local/laundry/laundry-machine-card.js`) and the folder `config/www/laundry/`, or browsers may keep using the old one.
 Change `/local/laundry/` to `/lg_laundry/` in automations that show the drawings.
 

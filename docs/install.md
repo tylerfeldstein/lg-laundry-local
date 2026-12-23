@@ -237,8 +237,8 @@ don't have to be set up again, and your configuration stays valid:
   server, remove `mqtt_server`, point the DNS record at Home Assistant and set each appliance up again.
 - **If your CA is in `/etc/lg-laundry-ca`,** the default before version 1.1.0, it is still used from there.
 - **If you copied the card into `config/www/laundry/`,** remove that copy ([card.md](card.md#install)).
-- **If you use the automation *Laundry Live Activity*** from before 1.5.0, replace it
-  ([iphone.md](iphone.md#coming-from-the-automation-of-14-or-earlier)).
+- **If you use the automation *Laundry Live Activity*** from before 1.1.0, replace it
+  ([iphone.md](iphone.md#coming-from-the-automation-of-version-10)).
 
 ## When to set an appliance up again
 

@@ -20,7 +20,7 @@ you start, pause and stop the machine yourself.
 
 You need:
 
-- the appliance [set up](install.md) and in `configuration.yaml`, and version 1.4.0 or later of the integration;
+- the appliance [set up](install.md) and in `configuration.yaml`, and version 1.1.0 or later of the integration;
 - a laptop you can use next to the machine, with [Node.js](https://nodejs.org) 22.18 or later and this repository
   (Code > Download ZIP);
 - an access token of a Home Assistant administrator: click your name at the bottom left, then Security > Long-lived access

@@ -75,7 +75,7 @@ sends one notification with a picture of the machine to every phone with the app
 | The text is hidden until Face ID | Settings > Notifications > Show Previews: Always |
 | `live_activity_off` in the log | A newer Home Assistant changed what this uses. Everything else works; please [open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues) |
 
-## Coming from the automation of 1.4 or earlier
+## Coming from the automation of version 1.0
 
 Remove the automation *Laundry Live Activity*: two would compete. Add `live_activity:` and the new automation instead. Then
 delete the old entry under Settings > Devices & services > Entities, where it is left as unavailable.

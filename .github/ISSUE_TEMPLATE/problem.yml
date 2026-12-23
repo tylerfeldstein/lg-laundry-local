@@ -35,4 +35,4 @@ body:
     attributes:
       label: Versions
       description: Home Assistant and LG Laundry (local)
-      placeholder: 2026.12.3, 1.4.1
+      placeholder: 2026.12.3, 1.1.0
