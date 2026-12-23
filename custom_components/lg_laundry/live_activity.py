@@ -1,7 +1,10 @@
 """iPhone Live Activities: a card on the Lock Screen and in the Dynamic Island while a machine runs. See live_card.py.
 
-A card starts with the cycle, which iOS announces once. After that every change is silent. At the end it stays for half an
-hour as finished; the notification that the load is done is an automation's.
+A card starts with the cycle, which iOS announces once. After that every change is silent. At the end it stays a while as
+finished; the notification that the load is done is an automation's.
+
+Each cycle's card has a tag of its own. The app handles the end of a card by its tag, perhaps only when the next card wakes
+it, so with one tag for all of a machine's cycles that could end the next one's.
 
 The phones and the tokens for their cards are Home Assistant's own (mobile_app), but its notify action isn't used: when a
 phone has no card (swiped away, or not reported yet), that action starts a new one, and so alerts again in mid-cycle.
@@ -27,11 +30,12 @@ from homeassistant.components.mobile_app.const import (
     ATTR_START_LIVE_ACTIVITY_TOKEN,
     ATTR_WEBHOOK_ID,
     DATA_CONFIG_ENTRIES,
+    DATA_LIVE_ACTIVITY_TOKENS,
     DOMAIN as MOBILE_APP,
 )
 from homeassistant.components.mobile_app.live_activity import LiveActivityEvent, prepare_live_activity_remote_push
-from homeassistant.components.mobile_app.live_activity.store import remove_live_activity_token
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
@@ -51,8 +55,10 @@ log = Log("live_activity")
 
 START, UPDATE, END = LiveActivityEvent.START, LiveActivityEvent.UPDATE, LiveActivityEvent.END
 SETTLE = 3  # seconds for a machine's first reports: they don't have the time yet
-KEEP = timedelta(minutes=30)  # how long a finished card stays
+KEEP = timedelta(minutes=15)  # how long a finished card stays
 LOST = timedelta(minutes=30)  # past its finish without a report, a card says nothing true any more
+PREFIX = "lg-laundry-"
+CURRENT = f"{DOMAIN}_live_activity_tags"  # in hass.data: the tags of the cards that are running
 
 
 class Card:
@@ -60,7 +66,7 @@ class Card:
 
     def __init__(self, hass: HomeAssistant, name: str, open_page: str | None, only: str | None = None) -> None:
         self.hass, self.name, self.open_page, self.only = hass, name, open_page, only
-        self.tag = f"laundry-{slugify(name)}"[:64]
+        self.tag = ""
         self.shown: dict[str, Cycle] = {}  # by phone, what it was last sent
 
     def phones(self) -> list[ConfigEntry]:
@@ -72,14 +78,18 @@ class Card:
             and self.only in (None, e.entry_id)
         ]
 
-    async def start(self, cycle: Cycle) -> None:
-        await self.end(None)  # one that is left from before would take the updates
-        for phone in self.phones():
-            remove_live_activity_token(self.hass, phone.data[ATTR_WEBHOOK_ID], self.tag)
+    async def start(self, cycle: Cycle, save: Callable[[], None] = lambda: None) -> None:
+        self.use(f"{PREFIX}{slugify(self.name)[:30]}-{int(dt_util.utcnow().timestamp())}")
+        self.shown.clear()
+        save()  # with the tag, before the push
         content = self._content(cycle)
         done_at = content["data"].get("critical_text") if cycle.finish and not cycle.held else None
         content["data"]["alert"] = {"title": f"{self.name} started", "body": f"Done at {done_at}" if done_at else ""}
         await self._send(START, content, cycle)
+
+    def use(self, tag: str) -> None:
+        self.tag = tag
+        self.hass.data.setdefault(CURRENT, set()).add(tag)
 
     async def update(self, cycle: Cycle) -> None:
         content = self._content(cycle)
@@ -94,6 +104,7 @@ class Card:
             "dismissal_date": int((now + KEEP if cycle else now).timestamp()),
             "alert": {"title": ""},  # or iOS would announce the end too
         }
+        self.hass.data.setdefault(CURRENT, set()).discard(self.tag)
         await self._send(END, {**content, "message": "clear_notification"}, cycle)
 
     def _content(self, cycle: Cycle) -> dict:
@@ -142,12 +153,27 @@ class Card:
         )
 
 
+async def clear_left(hass: HomeAssistant) -> None:
+    """End cards that belong to no cycle any more: a phone may report its card only after the cycle has ended."""
+    tokens = hass.data.get(MOBILE_APP, {}).get(DATA_LIVE_ACTIVITY_TOKENS, {})
+    for phone in Card(hass, "Laundry", None).phones():
+        for tag in tuple(tokens.get(phone.data[ATTR_WEBHOOK_ID], {})):
+            if tag.startswith(PREFIX) and tag not in hass.data.get(CURRENT, ()):
+                card = Card(hass, "Laundry", None, phone.entry_id)
+                card.tag = tag
+                await card.end(None)
+
+
 class Follower:
     """Follows one machine and keeps its card right."""
 
-    def __init__(self, hass: HomeAssistant, appliance: Appliance, card: Card, first: int | None, save: Callable[[], None]) -> None:
+    def __init__(self, hass: HomeAssistant, appliance: Appliance, card: Card, known: dict | None, save: Callable[[], None]) -> None:
         self.hass, self.appliance, self.card, self.save = hass, appliance, card, save
-        self.first = first  # the stage the cycle started with; None while no card was started for it, now or before a restart
+        # The stage the cycle started with; None while no card was started for it, now or before a restart.
+        self.first: int | None = None
+        if known:
+            self.first = known["first"]
+            card.use(known["tag"])
         self.cycle: Cycle | None = None
         self.finished = False  # it said done; some switch off right after
         self._lock = asyncio.Lock()
@@ -183,8 +209,7 @@ class Follower:
                 self.finished = False
                 if not self.announced:
                     self.first = self.cycle.first  # before the push: a failed one must not become a second alert
-                    self.save()
-                    await self.card.start(self.cycle)
+                    await self.card.start(self.cycle, self.save)
                 elif self._lost(status, now):
                     await self.card.end(None)
                 else:
@@ -194,7 +219,6 @@ class Follower:
                 self.save()
                 await self.card.end(self.cycle.ended(now) if self.finished and self.cycle else None)
                 self.cycle, self.finished = None, False
-                self.card.shown.clear()
 
     def _lost(self, status: Status, now) -> bool:
         return bool(self.cycle.finish and status.state not in PAUSED and now > self.cycle.finish + LOST)
@@ -202,13 +226,13 @@ class Follower:
 
 async def async_follow(hass: HomeAssistant, entry: ConfigEntry, hub: Hub, conf: dict) -> None:
     """Give each configured machine a card."""
-    store: Store[dict[str, int]] = Store(hass, 1, f"{DOMAIN}.live_activity")
+    store: Store[dict[str, dict]] = Store(hass, 1, f"{DOMAIN}.live_activity")
     known = await store.async_load() or {}
     followers: list[Follower] = []
 
     @callback
     def save() -> None:
-        store.async_delay_save(lambda: {f.appliance.did: f.first for f in followers if f.announced}, 0)
+        store.async_delay_save(lambda: {f.appliance.did: {"first": f.first, "tag": f.card.tag} for f in followers if f.announced}, 0)
 
     for appliance in hub.appliances.values():
         card = Card(hass, appliance.name, conf.get(CONF_OPEN))
@@ -220,6 +244,7 @@ async def async_follow(hass: HomeAssistant, entry: ConfigEntry, hub: Hub, conf: 
     async def each_minute(now) -> None:
         # A phone may report its card late, and a machine may go quiet.
         await asyncio.gather(*(f.check() for f in followers if f.announced and f.cycle))
+        await clear_left(hass)
 
     entry.async_on_unload(async_track_time_interval(hass, each_minute, timedelta(minutes=1)))
 
@@ -230,10 +255,9 @@ def register_preview(hass: HomeAssistant, conf: dict) -> None:
     async def preview(call: ServiceCall) -> None:
         device = dr.async_get(hass).async_get(call.data["device_id"])
         entries = hass.data.get(MOBILE_APP, {}).get(DATA_CONFIG_ENTRIES, {}).values()
-        phone = next((e for e in entries if device and e.entry_id in device.config_entries), None)
+        phone = next((e for e in entries if device and (MOBILE_APP, e.data[ATTR_DEVICE_ID]) in device.identifiers), None)
         kind = call.data["appliance"]
         card = Card(hass, kind.title(), conf.get(CONF_OPEN), phone.entry_id if phone else "")
-        card.tag = "laundry-preview"
         if not card.phones():
             raise ServiceValidationError(
                 "This device can't show Live Activities, or its app hasn't told Home Assistant yet. Open the app on it once"
@@ -253,6 +277,7 @@ def register_preview(hass: HomeAssistant, conf: dict) -> None:
                         break
                     await asyncio.sleep(1)
                 else:
+                    await card.end(None)
                     raise HomeAssistantError(
                         "The phone hasn't reported the card within a minute, so it can't be updated. The app needs to reach Home "
                         "Assistant from where the phone is, and Live Activities must be on in its settings"

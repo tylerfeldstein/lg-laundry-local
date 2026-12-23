@@ -41,7 +41,7 @@ on that phone.
 |---|---|
 | A cycle starts | The card appears. iOS announces a new card once; that can't be turned off |
 | The next stage, a pause, every 5% or when the finish moves by 3 minutes | The card changes, silently |
-| The load is done | The card turns green, and goes after half an hour |
+| The load is done | The card turns green, and goes after a quarter of an hour |
 | The cycle is cancelled | The card goes |
 | You swipe the card away | It stays away until the next cycle |
 | Home Assistant restarts | The card goes on where it was |
@@ -71,6 +71,7 @@ sends one notification with a picture of the machine to every phone with the app
 | No card, or the preview says that the device can't show it | Open the Home Assistant app once on the phone. Check that Live Activities are on under Settings > Apps > Home Assistant |
 | The card appears but doesn't change; the preview says that the phone hasn't reported the card | The phone must reach Home Assistant from where it is. Away from home that takes an external address in the app |
 | Nothing after many tries in a row | iOS allows only so many new cards in a while, and says nothing. Wait an hour or two |
+| A card stays as it was | The phone could not reach Home Assistant. Once it can, the card goes on, or goes away if the load is done. Opening the app helps |
 | Changes come late | Silent changes are low priority: iOS may hold them back for a while to save power |
 | The text is hidden until Face ID | Settings > Notifications > Show Previews: Always |
 | `live_activity_off` in the log | A newer Home Assistant changed what this uses. Everything else works; please [open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues) |
