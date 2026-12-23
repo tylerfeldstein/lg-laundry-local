@@ -1,2 +1,2 @@
 # `pnpm start` and `pnpm dev` install what is missing by themselves.
-verify-deps-before-run=install
+verifyDepsBeforeRun: install
