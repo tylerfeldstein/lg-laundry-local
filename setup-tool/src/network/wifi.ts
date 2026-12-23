@@ -17,9 +17,10 @@ const run = async (command: string, ...args: string[]) =>
 /** `on24`: whether it is there on 2.4 GHz, the only band the appliances have. null: not known. */
 export type Network = { ssid: string; on24: boolean | null; security: Security | null }
 
-export const isAppliance = (ssid: string) => /^LGE_.+_?[0-9a-z]{4}$/i.test(ssid)
-/** The last four characters of the network's name, twice. */
-export const appliancePassword = (ssid: string) => ssid.slice(-4).repeat(2)
+/** LGE_Washer_1a2b, which has a password, or LG_Smart_Dryer2_open, which has none. */
+export const isAppliance = (ssid: string) => /^(LGE_.+_?[0-9a-z]{4}|LG_Smart_.+)$/i.test(ssid)
+/** The last four characters of the network's name, twice. Empty for one that is open. */
+export const appliancePassword = (ssid: string) => (/^LGE_/i.test(ssid) ? ssid.slice(-4).repeat(2) : '')
 
 /** The device of the Mac's Wi-Fi port in `networksetup -listallhardwareports`: en0 on most, en1 on many iMacs and minis. */
 export function wifiDevice(ports: string): string | undefined {
@@ -106,8 +107,8 @@ const xml = (text: string) => text.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(
 export const windowsProfile = (ssid: string, password: string) => `<?xml version="1.0"?>
 <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"><name>${xml(ssid)}</name>
 <SSIDConfig><SSID><name>${xml(ssid)}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>manual</connectionMode>
-<MSM><security><authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>
-<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>${xml(password)}</keyMaterial></sharedKey></security></MSM></WLANProfile>`
+<MSM><security><authEncryption><authentication>${password ? 'WPA2PSK' : 'open'}</authentication><encryption>${password ? 'AES' : 'none'}</encryption><useOneX>false</useOneX></authEncryption>
+${password ? `<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>${xml(password)}</keyMaterial></sharedKey>` : ''}</security></MSM></WLANProfile>`
 
 /** Joins the appliance's network. Gives what takes the computer back and forgets that network, or null if it didn't work. */
 export async function joinAppliance(
@@ -118,7 +119,9 @@ export async function joinAppliance(
     if (process.platform === 'darwin') {
       const device = await macDevice()
       // It reports a failure in its output, with exit code 0.
-      const said = (await run('networksetup', '-setairportnetwork', device, ssid, password)).trim()
+      const said = (
+        await run('networksetup', '-setairportnetwork', device, ssid, ...(password ? [password] : []))
+      ).trim()
       if (said) throw new Error(said)
       return async (home) => {
         await run('networksetup', '-removepreferredwirelessnetwork', device, ssid).catch(() => {})
@@ -152,7 +155,7 @@ export async function joinAppliance(
       .split('\n')
       .find((l) => l.endsWith('wireless'))
       ?.split(':')[0]
-    await run('nmcli', 'device', 'wifi', 'connect', ssid, 'password', password)
+    await run('nmcli', 'device', 'wifi', 'connect', ssid, ...(password ? ['password', password] : []))
     return async () => {
       await run('nmcli', 'connection', 'delete', 'id', ssid).catch(() => {})
       return before

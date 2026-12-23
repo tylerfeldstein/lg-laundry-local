@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { addRecord, kindOfPage } from '../src/network/dns.ts'
 import { announcement, homeFrom, question } from '../src/network/mdns.ts'
-import { appliancePassword, fromNetsh, fromNmcli, isAppliance, merge } from '../src/network/wifi.ts'
+import { appliancePassword, fromNetsh, fromNmcli, isAppliance, merge, windowsProfile } from '../src/network/wifi.ts'
 
 const NAME = 'common.lgthinq.com'
 const HOME = '192.168.1.20'
@@ -141,6 +141,12 @@ describe('Wi-Fi', () => {
     expect(isAppliance('LGE_Washer_1a2b')).toBe(true)
     expect(isAppliance('Home')).toBe(false)
     expect(appliancePassword('LGE_Washer_1a2b')).toBe('1a2b1a2b')
+    for (const open of ['LG_Smart_Dryer2_open', 'LG_Smart_Laundry2_open']) {
+      expect(isAppliance(open)).toBe(true)
+      expect(appliancePassword(open)).toBe('')
+      expect(windowsProfile(open, '')).toContain('<authentication>open</authentication><encryption>none</encryption>')
+      expect(windowsProfile(open, '')).not.toContain('sharedKey')
+    }
   })
   it('reads nmcli, with a colon in a name', () => {
     expect(fromNmcli('My\\: Wi-Fi:2412 MHz:WPA2\nFast:5180 MHz:WPA3\n:2412 MHz:\nCafe:2437 MHz:')).toEqual([

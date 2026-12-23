@@ -372,7 +372,7 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
             busy={scan.busy}
             disabled={scan.blocked}
             onClick={async () => {
-              await scan.start()
+              await scan.start({ appliance: true })
               setLooked(true)
             }}
           >

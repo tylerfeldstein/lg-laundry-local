@@ -245,9 +245,14 @@ export class Engine {
       if (input.anyTtl === true) this.anyTtl = true
       return this.run('check', 'Checking your network', (signal) => this.check(signal, server))
     },
-    networks: () =>
-      this.run('networks', 'Looking for Wi-Fi networks', async () => {
-        const around = await this.parts.wifi.scan()
+    networks: (input) =>
+      this.run('networks', 'Looking for Wi-Fi networks', async (signal) => {
+        let around = await this.parts.wifi.scan()
+        // One search doesn't always see every network.
+        for (let i = 1; input.appliance === true && i < 4 && around && !signal.aborted; i++) {
+          if (around.some((n) => this.parts.wifi.isAppliance(n.ssid))) break
+          around = (await this.parts.wifi.scan()) ?? around
+        }
         this.change({
           networks: around && {
             appliances: around.map((n) => n.ssid).filter(this.parts.wifi.isAppliance),
@@ -266,7 +271,7 @@ export class Engine {
       const problem = wifiProblem(home)
       if (problem) throw new Refused(`${problem.charAt(0).toUpperCase()}${problem.slice(1)}.`, 'input')
       if (network && !this.parts.wifi.isAppliance(network))
-        throw new Refused('The appliance’s network is named LGE_…', 'input')
+        throw new Refused('The appliance’s network is named LGE_… or LG_Smart_…', 'input')
       addSecret(home.password)
       addPrivate(home.ssid)
       return this.run('machine', '', (signal) => this.machine(home, network, signal))
