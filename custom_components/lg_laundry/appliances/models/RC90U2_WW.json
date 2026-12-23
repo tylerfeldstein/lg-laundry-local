@@ -1,0 +1,64 @@
+{
+  "models": [
+    "RC90U2_WW",
+    "RC90V9_WW",
+    "RC90V9_AUS"
+  ],
+  "name": "LG 24-inch heat pump dryers (RC9DN9029, RC91V9EV2Q, DVH9-09B)",
+  "kind": "dryer",
+  "size": 25,
+  "source": "https://github.com/anszom/rethink (cloud/devices/RC90U2_WW.ts)",
+  "unlisted": "state",
+  "state": {
+    "at": 0,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "drying", "0x03": "paused", "0x04": "done",
+      "0x05": "error", "0x08": "diagnosis", "0x32": "drying", "0x33": "cooling", "0x38": "wrinkle_care",
+      "0x64": "delayed"
+    }
+  },
+  "overrides": [
+    {
+      "state": "cooling",
+      "when": [
+        {"at": 0, "is": "0x02"},
+        {"at": 9, "is": "0x05"}
+      ]
+    }
+  ],
+  "remaining": {"at": 1, "as": "h:m"},
+  "total": {"at": 3, "as": "h:m"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "first": 20,
+      "values": {
+        "0x00": "none", "0x02": "cotton_soft", "0x04": "duvet", "0x05": "easy_care",
+        "0x06": "mixed_fabric", "0x07": "cotton", "0x08": "sportswear", "0x09": "quick_dry",
+        "0x0A": "delicate", "0x0B": "wool", "0x0C": "rack_dry", "0x0D": "cool_air", "0x0E": "warm_air",
+        "0x10": "allergy_care", "0x65": "baby_wear", "0x66": "gym_clothes", "0x67": "blanket",
+        "0x68": "blanket_refresh", "0x69": "rainy_season", "0x6A": "single_garments",
+        "0x6B": "deodorization", "0x6C": "small_load", "0x6D": "lingerie", "0x6E": "easy_iron",
+        "0x6F": "super_dry", "0x70": "economic_dry", "0x71": "big_size_item", "0x72": "minimize_wrinkles",
+        "0x73": "shoes_fabric_doll", "0x74": "full_size_load"
+      }
+    },
+    "dry_level": {
+      "at": 7,
+      "values": {"0x00": "none", "0x01": "iron", "0x03": "cupboard", "0x04": "extra"}
+    },
+    "error": {
+      "at": 6,
+      "values": {
+        "0x01": "tE1", "0x02": "tE2", "0x04": "tE4", "0x07": "CE1", "0x0D": "Drain motor error",
+        "0x0E": "Empty water container", "0x0F": "Door open", "0x11": "Filter missing", "0x13": "F1",
+        "0x14": "LE2", "0x15": "AE", "0x1E": "LE1", "0x25": "dE4", "0x2A": "dE2"
+      }
+    },
+    "delay_dry": {"at": 12, "as": "h:m"},
+    "wrinkle_care": {"at": 14, "bit": "0x02"},
+    "child_lock": {"at": 14, "bit": "0x10"},
+    "damp_dry_signal": {"at": 14, "bit": "0x40"},
+    "hand_iron": {"at": 14, "bit": "0x80"}
+  }
+}

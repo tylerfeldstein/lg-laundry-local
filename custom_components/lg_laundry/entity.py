@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-from homeassistant.core import callback
+from collections.abc import Callable
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
 from .appliances import Status
-from .const import DOMAIN, signal
+from .appliances.settings import KINDS
+from .const import DOMAIN, layout_signal, signal
 from .hub import Appliance
 
 
@@ -25,6 +30,7 @@ class LaundryEntity(Entity):
             name=appliance.name,
             manufacturer="LG",
             model=appliance.model,
+            model_id=appliance.thinq_model,
         )
 
     async def async_added_to_hass(self) -> None:
@@ -46,3 +52,33 @@ class LaundryEntity(Entity):
 
     def update_from(self, status: Status) -> None:
         raise NotImplementedError
+
+
+def add_settings(
+    hass: HomeAssistant, entry: ConfigEntry, add: Callable, domain: str, kinds: tuple[str, ...], make: Callable[[Appliance, str], Entity]
+) -> None:
+    """Add an entity for each setting an appliance has: those known from before now, any others once it is known how to read
+    the appliance. A setting its model doesn't have (any more) stays, without a new value."""
+
+    def watch(appliance: Appliance) -> None:
+        added: set[str] = set()
+
+        @callback
+        def update(keys=()) -> None:
+            layout = appliance.layout
+            wanted = {*keys, *(k for k, f in (layout.fields if layout else {}).items() if f.kind in kinds)} - added
+            added.update(wanted)
+            if wanted:
+                add([make(appliance, key) for key in sorted(wanted)])
+
+        prefix = f"{appliance.did}_"
+        update(
+            key
+            for known in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+            if known.domain == domain and known.unique_id.startswith(prefix)
+            and KINDS.get(key := known.unique_id.removeprefix(prefix)) in kinds
+        )
+        entry.async_on_unload(async_dispatcher_connect(hass, layout_signal(appliance.did), update))
+
+    for appliance in entry.runtime_data.appliances.values():
+        watch(appliance)

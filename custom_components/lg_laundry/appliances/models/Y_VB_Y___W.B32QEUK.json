@@ -1,0 +1,31 @@
+{
+  "models": [
+    "Y_VB_Y___W.B32QEUK"
+  ],
+  "name": "LG F14R76BSTA front-load washer",
+  "extends": "Y_V8_Y___W.B32QEUK",
+  "source": "https://github.com/anszom/rethink (cloud/devices/Y_VB_Y___W.B32QEUK.ts)",
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x01": "cotton", "0x02": "easy_care", "0x04": "eco_40_60", "0x05": "duvet",
+        "0x07": "mix", "0x08": "sportswear", "0x09": "silent_wash", "0x0C": "speed_14",
+        "0x0E": "rinse_spin", "0x12": "tub_clean", "0x17": "spin_only", "0x1B": "wool",
+        "0x20": "delicate", "0x2D": "allergy_spasteam", "0x30": "quick_tub_clean",
+        "0x31": "turbo_wash_39", "0x37": "dispenser_clean", "0x3A": "ai_wash",
+        "0x3B": "microplastic_care"
+      }
+    },
+    "detergent": {
+      "at": 30,
+      "values": {"0x00": "off", "0x01": "low", "0x02": "medium", "0x03": "high"}
+    },
+    "softener": {
+      "at": 31,
+      "values": {"0x00": "off", "0x01": "low", "0x02": "medium", "0x03": "high"}
+    },
+    "detergent_refill": {"at": 35, "bit": "0x01"},
+    "softener_refill": {"at": 35, "bit": "0x02"}
+  }
+}

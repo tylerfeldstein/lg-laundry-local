@@ -1,0 +1,38 @@
+name: Something doesn't work
+description: Setup, connection, entities or the card
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please run `node setup-tool/src/setup.ts --check` first; it finds most problems and says how to fix them. [Troubleshooting](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/install.md#troubleshooting) has the rest.
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, what did you expect, and what happened?
+    validations:
+      required: true
+  - type: input
+    id: thinq
+    attributes:
+      label: Appliance and its ThinQ model
+      placeholder: Dryer, RV13D5JSD_D_US
+  - type: dropdown
+    id: server
+    attributes:
+      label: What do the appliances connect to?
+      options: [The built-in server, My own Mosquitto, The built-in server behind my own proxy, I don't know]
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "Settings > Devices & services > LG Laundry > Download diagnostics, and drag the file here. For a problem with the setup tool: `setup-<time>.log` from `setup-tool/captures/`. [Neither has ids, addresses or your Wi-Fi's name.](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/logs.md)"
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Home Assistant and LG Laundry (local)
+      placeholder: 2026.12.3, 1.4.0

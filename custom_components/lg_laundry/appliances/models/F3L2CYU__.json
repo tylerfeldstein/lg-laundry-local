@@ -1,0 +1,61 @@
+{
+  "models": [
+    "F3L2CYU__"
+  ],
+  "name": "LG WM3900HBA front-load washer",
+  "kind": "washer",
+  "size": 24,
+  "source": "https://github.com/anszom/rethink (cloud/devices/F3L2CYU__.ts)",
+  "unlisted": "state",
+  "state": {
+    "at": 0,
+    "values": {
+      "0x00": "off", "0x05": "idle", "0x06": "paused", "0x07": "error", "0x0A": "delayed",
+      "0x14": "detecting", "0x15": "filling", "0x16": "detergent", "0x17": "washing",
+      "0x18": "pre_wash", "0x1E": "rinsing", "0x1F": "rinse_hold", "0x28": "spinning", "0x32": "drying",
+      "0x3C": "done", "0x3D": "refreshing", "0x4F": "diagnosis", "0x53": "idle", "0x54": "washing",
+      "0x55": "paused"
+    }
+  },
+  "remaining": {"at": 1, "as": "h:m"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x01": "tub_clean", "0x02": "bright_whites", "0x03": "allergiene",
+        "0x04": "sanitary", "0x05": "bedding", "0x06": "heavy_duty", "0x07": "normal",
+        "0x08": "sportswear", "0x09": "perm_press", "0x0A": "delicates", "0x0B": "towels",
+        "0x0C": "speed_wash", "0x0D": "rinse_spin", "0x0E": "small_load"
+      }
+    },
+    "soil": {
+      "at": 7,
+      "values": {
+        "0x00": "not_selected", "0x01": "light", "0x02": "light_normal", "0x03": "normal",
+        "0x04": "normal_heavy", "0x05": "heavy"
+      }
+    },
+    "spin": {
+      "at": 8,
+      "values": {
+        "0x00": "none", "0x01": "no_spin", "0x02": "low", "0x03": "medium", "0x04": "high",
+        "0x05": "extra_high"
+      }
+    },
+    "wash_temperature": {
+      "at": 9,
+      "values": {
+        "0x00": "none", "0x01": "tap_cold", "0x02": "cold", "0x04": "warm", "0x06": "hot",
+        "0x07": "extra_hot"
+      }
+    },
+    "extra_rinse": {"at": 10, "as": "number", "mask": "0xF0"},
+    "delay_wash": {"at": 12, "as": "h:m"},
+    "cold_wash": {"at": 15, "bit": "0x10"},
+    "door_locked": {"at": 15, "bit": "0x80"},
+    "pre_wash": {"at": 14, "bit": "0x08"},
+    "steam": {"at": 14, "bit": "0x04"},
+    "turbo_wash": {"at": 14, "bit": "0x80"},
+    "door": {"at": 16, "not": 2}
+  }
+}

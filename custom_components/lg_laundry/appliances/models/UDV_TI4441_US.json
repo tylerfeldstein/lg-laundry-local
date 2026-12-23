@@ -1,0 +1,76 @@
+{
+  "models": [
+    "UDV_TI4441_US"
+  ],
+  "name": "LG 27-inch dryer",
+  "kind": "dryer",
+  "size": 27,
+  "source": "Read from the machine, one setting at a time (docs/developers/protocol.md); offsets first found by https://github.com/anszom/rethink",
+  "unlisted": "all",
+  "state": {
+    "at": 0,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "drying", "0x03": "paused", "0x04": "done",
+      "0x05": "error", "0x08": "diagnosis", "0x32": "drying", "0x33": "cooling", "0x38": "wrinkle_care"
+    }
+  },
+  "remaining": {"at": 1, "as": "h:m"},
+  "total": {"at": 3, "as": "h:m"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x01": "heavy_duty", "0x02": "towels", "0x03": "normal", "0x04": "perm_press",
+        "0x05": "delicates", "0x06": "ultra_delicate", "0x07": "bedding", "0x08": "antibacterial",
+        "0x09": "small_load", "0x0A": "jeans", "0x0B": "sportswear", "0x0C": "kidswear",
+        "0x0D": "low_temp", "0x0E": "jumbo", "0x10": "speed_dry", "0x11": "air_dry", "0x12": "time_dry",
+        "0x13": "rack_dry", "0x15": "steam_fresh", "0x16": "steam_sanitary", "0x1A": "super_dry"
+      }
+    },
+    "dry_level": {
+      "at": 7,
+      "values": {
+        "0x00": "none", "0x01": "damp", "0x02": "less", "0x03": "normal", "0x04": "more", "0x05": "very"
+      }
+    },
+    "temperature_setting": {
+      "at": 8,
+      "values": {
+        "0x00": "none", "0x01": "ultra_low", "0x02": "low", "0x03": "medium", "0x04": "mid_high",
+        "0x05": "high"
+      }
+    },
+    "error": {
+      "at": 6,
+      "values": {
+        "0x01": "tE1", "0x02": "tE2", "0x05": "tE5", "0x06": "tE6", "0x0D": "PS", "0x13": "nP"
+      }
+    },
+    "downloaded_course": {
+      "at": 23,
+      "values": {
+        "0x00": "none", "0x64": "super_dry", "0x65": "denim", "0x66": "kids_clothes",
+        "0x67": "small_load", "0x68": "ultra_delicate", "0x6B": "gym_clothes", "0x6C": "blankets",
+        "0x6D": "blanket_refresh", "0x6E": "rainy_day", "0x71": "socks", "0x72": "overnight",
+        "0x73": "bedding_curtains", "0xCA": "wrinkle_prevention", "0xCC": "static_reduce",
+        "0xCD": "half_load", "0xCE": "full_load", "0xD0": "rack_dry"
+      }
+    },
+    "time_dry": {
+      "at": 9,
+      "when": {"at": 5, "is": "0x12"},
+      "values": {"0x01": 20, "0x02": 30, "0x03": 40, "0x04": 50, "0x05": 60}
+    },
+    "more_less_time": {"at": 11, "as": "signed"},
+    "damp_dry_signal": {"at": 14, "bit": "0x08"},
+    "wrinkle_care": {"at": 14, "bit": "0x10"},
+    "energy_saver": {"at": 15, "bit": "0x02"},
+    "turbo_steam": {"at": 15, "bit": "0x04"},
+    "child_lock": {"at": 14, "bit": "0x01"},
+    "reduce_static": {"at": 14, "bit": "0x02"},
+    "signal": {"at": 10, "bit": "0x04"},
+    "drum_light": {"at": 14, "bit": "0x40"},
+    "drum_turning": {"at": 15, "bit": "0x01"},
+    "ai": {"at": 16, "bit": "0x04"}
+  }
+}

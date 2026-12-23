@@ -1,0 +1,85 @@
+{
+  "models": [
+    "FAFXU25006"
+  ],
+  "name": "LG WM5800HVA front-load washer",
+  "kind": "washer",
+  "size": 72,
+  "source": "https://github.com/anszom/rethink (cloud/devices/FAFXU25006.ts)",
+  "request": "F0ED112101000000180411120000",
+  "unlisted": "state",
+  "state": {
+    "at": 21,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "paused", "0x03": "detecting", "0x05": "filling",
+      "0x06": "detergent", "0x07": "delayed", "0x08": "washing", "0x09": "pre_wash", "0x0B": "washing",
+      "0x0C": "rinsing", "0x0D": "rinse_hold", "0x0E": "spinning", "0x0F": "drying", "0x10": "done",
+      "0x15": "refreshing", "0x17": "error", "0x1B": "idle", "0x1C": "paused", "0x1D": "washing",
+      "0x22": "diagnosis", "0x23": "door_open_pause", "0x24": "confirm_start", "0x25": "detecting",
+      "0x26": "detergent", "0x27": "rinsing", "0x28": "detecting", "0x29": "washing", "0x2A": "done",
+      "0x2B": "washing", "0x2F": "refreshing", "0x30": "washing", "0x34": "cooling"
+    }
+  },
+  "remaining": {"at": 14, "as": "le16"},
+  "total": {"at": 16, "as": "le16"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x05": "allergiene", "0x06": "cold_wash", "0x12": "color_care",
+        "0x16": "delicates", "0x1B": "bedding", "0x23": "heavy_duty", "0x26": "jeans",
+        "0x27": "kids_clothes", "0x2E": "normal", "0x2F": "overnight", "0x30": "perm_press",
+        "0x37": "rinse_spin", "0x3C": "sanitary", "0x44": "small_load", "0x4A": "quick_wash",
+        "0x4E": "spin_only", "0x54": "towels", "0x55": "tub_clean", "0x5A": "bright_whites",
+        "0x5E": "hand_wool", "0x63": "activewear", "0x71": "sweat_stains", "0x72": "ai_wash",
+        "0x77": "pet_care", "0x82": "swimwear", "0x83": "dresses", "0x84": "large_load",
+        "0x85": "xl_load", "0x88": "microplastic_care"
+      }
+    },
+    "soil": {
+      "at": 1,
+      "values": {
+        "0x00": "not_selected", "0x01": "light", "0x02": "light_normal", "0x03": "normal",
+        "0x04": "normal_heavy", "0x05": "heavy"
+      }
+    },
+    "spin": {
+      "at": 4,
+      "values": {
+        "0x00": "none", "0x0C": "drain_only", "0x0D": "low", "0x0E": "medium", "0x0F": "high",
+        "0x10": "extra_high"
+      }
+    },
+    "wash_temperature": {
+      "at": 2,
+      "values": {
+        "0x00": "none", "0x07": "tap_cold", "0x08": "cold", "0x09": "warm", "0x0A": "hot",
+        "0x0B": "extra_hot"
+      }
+    },
+    "extra_rinse": {
+      "at": 3,
+      "values": {"0x00": 0, "0x0E": 0, "0x0F": 1, "0x10": 2, "0x11": 3}
+    },
+    "delay_wash": {"at": 12, "as": "le16"},
+    "energy": {"at": 18, "as": "le16"},
+    "tub_clean_count": {"at": 28, "as": "number"},
+    "signal": {"at": 29, "not": 0},
+    "detergent": {
+      "at": 30,
+      "values": {"0x00": "off", "0x01": "less", "0x02": "normal", "0x03": "more"}
+    },
+    "softener": {
+      "at": 31,
+      "values": {"0x00": "off", "0x01": "less", "0x02": "normal", "0x03": "more"}
+    },
+    "turbo_wash": {"at": 34, "bit": "0x20"},
+    "pre_wash": {"at": 34, "bit": "0x40"},
+    "auto_soak": {"at": 34, "bit": "0x80"},
+    "steam": {"at": 35, "bit": "0x10"},
+    "fresh_care": {"at": 36, "bit": "0x40"},
+    "child_lock": {"at": 37, "bit": "0x20"},
+    "drum_light": {"at": 37, "bit": "0x40"},
+    "door_locked": {"at": 38, "not": 0}
+  }
+}

@@ -207,8 +207,10 @@ async def check(home: Home, https: int, mqtt: int) -> None:
         await run(expect, home, "sensor.small_dryer_status", "drying")
         await run(expect, home, "sensor.small_dryer_time_remaining", "156")
         await run(expect, home, "sensor.odd_dryer_status", "unknown")
-        await run(until, lambda: "layout this version can't read" in home.logs(), 40, "the warning about the unknown layout")
-        await run(until, lambda: f"- id: {NEW}" in home.logs(), 40, "the lines to add for the new appliance")
+        await run(expect, home, "sensor.small_dryer_dry_level", "extra")
+        assert home.state("sensor.odd_dryer_course") is None, "no settings before it is known how to read them"
+        await run(until, lambda: "| unknown_layout |" in home.logs(), 40, "the warning about the unknown layout")
+        await run(until, lambda: "| new_appliance |" in home.logs(), 40, "the message about the new appliance")
         await asyncio.wait_for(machines[4].deployed.wait(), 40)  # its Wi-Fi light stops blinking before it is configured
         print("ok  warnings for the unknown layout and the appliance that isn't configured")
         with urllib.request.urlopen(home.url, timeout=10) as page:
@@ -221,20 +223,63 @@ async def check(home: Home, https: int, mqtt: int) -> None:
         entry = next(e for e in home.api("GET", "/api/config/config_entries/entry") if e["domain"] == "lg_laundry")
         report = json.dumps(home.api("GET", f"/api/diagnostics/config_entry/{entry['entry_id']}")["data"])
         assert "ODD_MODEL" in report and "30eb0030" in report and "RV13_NEW" in report, report[:500]
+        assert "| registered |" in report, "the log lines are in the diagnostics file"
         assert "secret-ssid" not in report and "00000000-0000" not in report, report[:2000]
+        await run(model_file, home)
         print("ok  diagnostics have the frames, without uuids or the Wi-Fi's name")
         for machine in machines:
             machine.deployed.clear()
         await run(home.restart)
         await asyncio.wait_for(asyncio.gather(*(m.deployed.wait() for m in machines[:4])), 40)
         await run(expect, home, "sensor.dryer_status", "drying")
+        await run(expect, home, "sensor.odd_dryer_course", "Cotton + Extra")
         print("ok  all appliances are back after a restart of Home Assistant, with the CA they were set up with")
         assert not [t for t in tasks if t.done()], [t.exception() for t in tasks if t.done()]
         errors = [x for x in home.logs()[before:].splitlines() if " ERROR " in x or "Traceback" in x]
         assert not errors, "\n".join(errors)
+        check_log(home.logs())
     finally:
         for task in tasks:
             task.cancel()
+
+
+def model_file(home: Home) -> None:
+    """What the decoding tool does at the end: the file is used at once, and still there after a restart."""
+    about = {a["name"]: a for a in home.api("GET", "/api/lg_laundry/appliances")["appliances"]}
+    assert about["Small dryer"]["listed"] and about["Odd dryer"]["model_file"] is None, about
+    said = home.api("GET", f"/api/lg_laundry/appliances/{ODD}/records")
+    assert said["records"][-1]["data"] == "01" * 48, said
+    file = {
+        "models": ["ODD_MODEL"], "kind": "dryer", "size": 48, "state": {"at": 0, "values": {"0x00": "off", "0x01": "drying"}},
+        "remaining": {"at": 1, "as": "h:m"},
+        "fields": {"course": {"at": 3, "values": {"0x01": "Cotton + Extra"}}, "water_level": {"at": 5, "name": "Water level"}},
+    }
+    saved = home.api("POST", "/api/lg_laundry/model", file)
+    assert saved == {"file": "lg_laundry_models/ODD_MODEL.json"}, saved
+    expect(home, "sensor.odd_dryer_status", "drying")
+    expect(home, "sensor.odd_dryer_time_remaining", "61")
+    expect(home, "sensor.odd_dryer_course", "Cotton + Extra")
+    expect(home, "sensor.odd_dryer_water_level", "1")
+    try:
+        home.api("POST", "/api/lg_laundry/model", {**file, "models": ["../../x"]})
+        raise AssertionError("a bad model file was taken")
+    except RuntimeError as err:
+        assert "400" in str(err), err
+    token, home.token = home.token, None
+    assert home.api("GET", "/api/lg_laundry/appliances") is None, "only with a token"
+    home.token = token
+    print("ok  a model file adds the settings of an unknown model at once")
+
+
+def check_log(text: str) -> None:
+    """Every line of ours has the same form and nothing private."""
+    lines = [x.split("] ", 1)[1] for x in text.splitlines() if "[custom_components.lg_laundry" in x]
+    assert len(lines) > 20
+    for line in lines:
+        assert len(line.split(" | ")) == 5, line
+    for private in ("00000000-0000", "secret-ssid", "lg-mqtt.home.arpa"):
+        assert not [x for x in lines if private in x], private
+    print(f"ok  {len(lines)} log lines, all in one form, without ids, addresses or names")
 
 
 async def _mqtt(machine: Appliance, server: str, port: int) -> None:
@@ -326,7 +371,11 @@ def own_broker(version: str, proxy: str | None) -> None:
             start_proxy(home, proxy, servers)
         flow = home.api("POST", "/api/config/config_entries/flow", {"handler": "mqtt"})
         login = {"broker": "mosquitto", "port": 1883, "username": "homeassistant", "password": "e2e", "other_settings": {"set_client_cert": False, "set_ca_cert": "off"}}
-        done = home.api("POST", f"/api/config/config_entries/flow/{flow['flow_id']}", login)
+        for _ in range(10):  # the broker may still be starting
+            done = home.api("POST", f"/api/config/config_entries/flow/{flow['flow_id']}", login)
+            if done and done["type"] == "create_entry":
+                break
+            time.sleep(1)
         assert done and done["type"] == "create_entry", done
         home.restart()
         home.setup_tool_check()

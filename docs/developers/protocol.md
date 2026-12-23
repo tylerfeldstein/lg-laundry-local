@@ -82,35 +82,34 @@ command and a 2-byte total length, and its checksum isn't the short frame's, so 
 ### Washer
 
 The status frame is a long frame with body `20 0A 00 42` (66 bytes). The washer sends it on every change, roughly
-every 3 s while running. The record starts at body byte 12 (`rec = body[12:]`, marker `0x30`, 48 bytes). Its first
-44 bytes have the same layout as the WM4000HWA's record in rethink (`cloud/devices/F3P2CYUBE__.ts`; offsets from its
-`0x2B` marker equal ours from `0x30`).
+every 3 s while running. The record is 48 bytes. Its first 43 have the same layout as
+the WM4000HWA's record in rethink (`cloud/devices/F3P2CYUBE__.ts`, whose offsets are one more than here).
 
 | rec | Meaning |
 |---|---|
-| `[2]` | soil level (`SOIL_LEVELS`); cleared to 0 after the wash phase (`lg_laundry` keeps the cycle's value) |
-| `[3]` | temperature (`WASH_TEMPERATURES`); 0 during the spin (kept likewise) |
-| `[4]` | Extra Rinse: `0x0E` none … `0x11` +3; counted down as the extra rinses are done (`lg_laundry` keeps the highest) |
-| `[5]` | spin (`SPIN_SPEEDS`) |
-| `[6]` | course (`WASHER_COURSES`) |
-| `[12:14]` | Delay Wash, minutes left |
-| `[14:16]` | remaining minutes (16-bit, not h:m) |
-| `[16:18]` | cycle minutes |
-| `[19]` | Wh used this cycle |
-| `[20]` | error (`WASHER_ERRORS`, as the display shows them) |
-| `[22]` | state (`WASHER_STATES`); `[23]` the previous one |
-| `[24]` | the course in the Downloaded slot (`DOWNLOADED_COURSES`) |
-| `[25]` | phase progress (repeats the state; not exposed) |
-| `[28]` | rinses left, extra ones included (Normal 1, Towels 3); down by one as each rinse ends |
-| `[29]` | washes since Tub Clean |
-| `[30]` | Signal |
-| `[35]` | `0x04` Cold Wash, `0x20` TurboWash, `0x40` Pre-wash |
-| `[36]` | `0x10` Steam, `0x20` Rinse+Spin |
-| `[37]` | `0x40` FreshCare |
-| `[38]` | `0x10` Remote Start, `0x20` Child Lock, `0x40` panel activity (not the door), `0x80` Add Item |
-| `[40]` | `0x40` an extra rinse is still to come (same as `[4]`; not exposed) |
-| `[41]` | `0x01` AI DD |
-| `[49]` | changes every frame (a check byte) |
+| `[1]` | soil level; cleared to 0 after the wash phase (`lg_laundry` keeps the cycle's value) |
+| `[2]` | temperature; 0 during the spin (kept likewise) |
+| `[3]` | Extra Rinse: `0x0E` none … `0x11` +3; counted down as the extra rinses are done (`lg_laundry` keeps the highest) |
+| `[4]` | spin |
+| `[5]` | course |
+| `[11:13]` | Delay Wash, minutes left |
+| `[13:15]` | remaining minutes (16-bit, not h:m) |
+| `[15:17]` | cycle minutes |
+| `[18]` | Wh used this cycle |
+| `[19]` | error (as the display shows them) |
+| `[21]` | state; `[22]` the previous one |
+| `[23]` | the course in the Downloaded slot |
+| `[24]` | phase progress (repeats the state; not exposed) |
+| `[27]` | rinses left, extra ones included (Normal 1, Towels 3); down by one as each rinse ends |
+| `[28]` | washes since Tub Clean |
+| `[29]` | Signal |
+| `[34]` | `0x04` Cold Wash, `0x20` TurboWash, `0x40` Pre-wash |
+| `[35]` | `0x10` Steam, `0x20` Rinse+Spin |
+| `[36]` | `0x40` FreshCare |
+| `[37]` | `0x10` Remote Start, `0x20` Child Lock, `0x40` panel activity (not the door), `0x80` Add Item |
+| `[39]` | `0x40` an extra rinse is still to come (same as `[3]`; not exposed) |
+| `[40]` | `0x01` AI DD |
+| `[48]` | changes every frame (a check byte) |
 
 The WM4000HWA and WM3850HVA send the same record in other frames: `20 EB` (one record) and `20 EC` (the previous and the
 current one), 44 bytes each, marker `0x2B`. These are tested with rethink's captures, not on a machine here.
@@ -129,42 +128,43 @@ The record is the last 29 bytes (`00 1B` + 27). It has the layout of LG's RV13 d
 
 | rec | Meaning |
 |---|---|
-| `[2]` | state (`DRYER_STATES`); `[21]` the previous one |
-| `[3:5]` | remaining h:m |
-| `[5:7]` | cycle time h:m |
-| `[7]` | course (`DRYER_COURSES`) |
-| `[8]` | error (`DRYER_ERRORS`) |
-| `[9]` | dry level |
-| `[10]` | temperature setting |
-| `[11]` | Time Dry, 1–5 = 20–60 min |
-| `[12]` | `0x04` Signal |
-| `[13]` | More/Less Time, signed minutes |
-| `[16]` | `0x01` Child Lock, `0x02` Reduce Static, `0x08` Damp Dry Signal, `0x10` Wrinkle Care, `0x40` drum light |
-| `[17]` | `0x01` drum turning, `0x02` Energy Saver, `0x04` Turbo Steam, `0x80` Energy Saver on by itself; `0x08` and `0x20` always set (unknown) |
-| `[18]` | `0x04` the AI lamp; `0x08` and `0x10` always set (unknown) |
-| `[19:21]` | counts up about 1.5/s while the drum turns, from 0 each cycle (unknown; not exposed) |
-| `[24]` | load-item step |
-| `[25]` | the course in the Downloaded Cycle slot (`DRYER_DOWNLOADED_COURSES`) |
+| `[0]` | state; `[19]` the previous one |
+| `[1:3]` | remaining h:m |
+| `[3:5]` | cycle time h:m |
+| `[5]` | course |
+| `[6]` | error |
+| `[7]` | dry level |
+| `[8]` | temperature setting |
+| `[9]` | Time Dry, 1–5 = 20–60 min |
+| `[10]` | `0x04` Signal |
+| `[11]` | More/Less Time, signed minutes |
+| `[14]` | `0x01` Child Lock, `0x02` Reduce Static, `0x08` Damp Dry Signal, `0x10` Wrinkle Care, `0x40` drum light |
+| `[15]` | `0x01` drum turning, `0x02` Energy Saver, `0x04` Turbo Steam, `0x80` Energy Saver on by itself; `0x08` and `0x20` always set (unknown) |
+| `[16]` | `0x04` the AI lamp; `0x08` and `0x10` always set (unknown) |
+| `[17:19]` | counts up about 1.5/s while the drum turns, from 0 each cycle (unknown; not exposed) |
+| `[22]` | load-item step |
+| `[23]` | the course in the Downloaded Cycle slot |
 
 Checked on this dryer, one panel change at a time. The error byte, Signal, Child Lock, Reduce Static, the AI lamp,
 the load item, the Downloaded codes and the states `0x02`, `0x05` and `0x08` come from rethink (its DLEX4000W has the
-same record). Remote Start isn't in this dryer's record: the DLEX4000W has it at our `[17]` `0x01`, which on this
+same record). Remote Start isn't in this dryer's record: the DLEX4000W has it at our `[15]` `0x01`, which on this
 dryer is the drum.
 
 **24-inch dryers** (`RC90U2_WW`, `RC90V9_WW`) send `00 19` + 25 bytes. State, remaining time and cycle time are at the
-same place, `[11]` is the part of the cycle (5 = cooling), and the settings use other codes, so only state and times are
+same place, `[9]` is the part of the cycle (5 = cooling), and the settings use other codes, so only state and times are
 read. From rethink (`cloud/devices/RC90U2_WW.ts`), tested with its captures.
 
 ## Mapping a new model or code
+
+What each byte means is in one JSON file per model, `appliances/models/`; [model-files.md](model-files.md) describes them.
+At the machine, the [decoding tool](../other-models.md) makes such a file. By hand:
 
 1. Get the frames while `lg_laundry` runs. **Settings > Devices & services > LG Laundry > Download diagnostics** has the
    latest 200 different ones per appliance, with the time of each. With debug logging they are all in the log. With your
    own broker, `python3 dev/record.py --broker <broker> --uuid <uuid> --out run.jsonl` records a whole cycle.
    For settings, change one thing at a time on the panel, a few seconds apart, and note the time of each change.
 2. Read it: `python3 dev/show.py washer run.jsonl --bytes`. Each line shows the decoded status and the record bytes
-   that changed, as `rec[i]:old>new`.
-3. Add the code or offset to `appliances/washer.py` or `dryer.py`, and the recording to `tests/recordings/` with a test in
-   `tests/unit/test_appliances.py`. Recordings hold only frames, but check one before you share it.
-
-If your model's records don't start with a marker described above, its entities stay `unknown` and the log says so once,
-with a frame. Open an issue with the diagnostics file: the model may need its own layout, as rethink has per model.
+   that changed, as `at:old>new`. `--file mine.json` reads it with a model file of your own.
+3. Put the file in `appliances/models/`, and the recording in `tests/recordings/` with a test in
+   `tests/unit/test_appliances.py`. A new name for a setting or a value also goes in `translations/en.json`. Recordings hold
+   only frames, but check one before you share it.

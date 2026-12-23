@@ -1,0 +1,22 @@
+{
+  "models": [
+    "RV13D4ASJW_D_US"
+  ],
+  "name": "LG DLEX4000W dryer",
+  "extends": "UDV_TI4441_US",
+  "source": "https://github.com/anszom/rethink (cloud/devices/RV13D4ASJW_D_US.ts)",
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x01": "heavy_duty", "0x02": "towels", "0x03": "normal", "0x04": "perm_press",
+        "0x05": "delicates", "0x06": "ultra_delicate", "0x07": "bedding", "0x08": "antibacterial",
+        "0x09": "small_load", "0x0A": "jeans", "0x0B": "sportswear", "0x0C": "kidswear",
+        "0x0D": "low_temp", "0x0E": "jumbo", "0x10": "speed_dry", "0x11": "air_dry", "0x12": "time_dry",
+        "0x13": "rack_dry", "0x15": "steam_fresh", "0x16": "steam_sanitary", "0x1A": "super_dry"
+      }
+    },
+    "drum_turning": null,
+    "remote_start": {"at": 15, "bit": "0x01"}
+  }
+}

@@ -96,8 +96,8 @@ appliance's Wi-Fi and add it in the app again.
 
 ## 5. Add it to Home Assistant
 
-The tool prints the lines to add to `configuration.yaml`. If you missed them, they are also in Home Assistant's log
-(Settings > System > Logs), under `A new washer` or `A new dryer`. Keep one `lg_laundry:` and one `appliances:` in the
+The tool prints the lines to add to `configuration.yaml`. If you missed them, they are also in Home Assistant's
+notifications (the bell in the sidebar). Keep one `lg_laundry:` and one `appliances:` in the
 file; for a second appliance add only its three lines. With both it looks like this:
 
 ```yaml
@@ -181,9 +181,11 @@ Every appliance has these:
 - Drum turning, Drum light and AI, as diagnostics
 
 The enum sensors keep the raw byte in their `code` attribute. A code not seen yet makes the sensor `unknown` and logs a
-warning with the byte. Please report those (see [protocol notes](developers/protocol.md), "Mapping a new model or code").
+warning with the byte. Please report those.
 
-24-inch dryers (the `RC90...` models) have status, times and progress only; their settings stay unknown.
+Other models have the settings their status reports, so some of these are missing and others are there instead: Rinse and
+Drying on European models, for example. The setting entities of an appliance appear once it has registered. A model that
+isn't known has status and times, or nothing, until it gets a [model file](other-models.md).
 
 States:
 - **Washer:** `off`, `idle`, `delayed`, `detecting`, `filling`, `detergent`, `pre_wash`, `washing`, `rinsing`,
@@ -200,29 +202,22 @@ See [card.md](card.md).
 
 ## Troubleshooting
 
-Run the check from step 3 first. It finds most problems. Then turn on debug logging:
+Run the check from step 3 first. It finds most problems. Then look at the log: Settings > Devices & services > LG
+Laundry > *Download diagnostics* has the integration's last 300 lines, without ids, addresses or your Wi-Fi's name, so you
+can post it or give it to an AI assistant. [logs.md](logs.md) explains the lines and how to log more.
 
-```yaml
-logger:
-  logs:
-    custom_components.lg_laundry: debug
-```
-
-Restart Home Assistant and read the full log: Settings > System > Logs > menu > *Show raw logs*, or `docker logs`. Without
-the lines above, only warnings and errors are in it.
-
-A setup that works logs, within a minute: `asked for its servers`, `asked for the list of CAs`, `asked for the CA`,
-`connected from` (not with your own broker), `registered`.
+A setup that works has these events within a minute: `setup_route`, `setup_ca`, `setup_certificate`, `connected` (not with
+your own broker), `registered`.
 
 | Symptom | Look at |
 |---|---|
 | The appliance never asks for its servers | The Wi-Fi password, and that the network is 2.4 GHz. Then DNS: does the appliance use the DNS server that has the record, and is the TTL above 0? On a separate IoT network, it needs to reach ports 443 and 8886 (or your own) on Home Assistant |
 | Asks for the CA over and over, and never connects | It doesn't accept the CA or the certificate. If you use your own proxy, does it serve `server.crt` from `ca_dir`? If you made the CA yourself, see [server-setup.md](server-setup.md#if-you-made-your-ca-before-2026-12-23) |
 | Asked for its servers, but never connects to MQTT | The MQTT port, from the appliance's network. If the setup tool said that the appliance keeps its earlier registration, delete it in the LG ThinQ app and set it up again |
-| `doesn't finish its registration` | The module wants something this version doesn't know. Open an issue |
-| `sends its status in a layout this version can't read` | Your model needs its own decoder. Open an issue with the diagnostics file (Settings > Devices & services > LG Laundry > Download diagnostics); it holds the frames, and no uuid, name or address |
-| A sensor is `unknown` with a warning about a code | A setting or state that isn't mapped yet; see [protocol notes](developers/protocol.md#mapping-a-new-model-or-code) |
-| `Can't serve https://common.lgthinq.com on port 443` | Something else uses the port: [server-setup.md](server-setup.md#port-443-is-taken) |
-| `Can't open port ... for the appliances` | Something else uses the MQTT port: set `mqtt_port` to a free one |
+| `not_deployed` | The module wants something this version doesn't know. Open an issue |
+| `unknown_layout` or `unlisted_model` | Your model has no model file yet: [other-models.md](other-models.md) |
+| `unknown_state` or `unknown_value` | A state or setting that your model's file doesn't list yet. Please report it, with what the panel showed |
+| `https_port_taken` | Something else uses the port: [server-setup.md](server-setup.md#port-443-is-taken) |
+| `not_started` | Something else uses the MQTT port: set `mqtt_port` to a free one |
 | Connects, but never registers (your own broker) | The broker's ACL: [server-setup.md](server-setup.md#your-own-broker), step 4 |
-| `The CA in ... Using a corrected copy` | Nothing to do: a CA made with this guide's old command had a fault, and what the appliances get is now right. Set up again only an appliance that never finished |
+| `ca`, "Using a corrected copy" | Nothing to do: a CA made with this guide's old command had a fault, and what the appliances get is now right. Set up again only an appliance that never finished |

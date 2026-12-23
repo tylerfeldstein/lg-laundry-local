@@ -1,0 +1,12 @@
+{
+  "models": [
+    "F3P2CYUBE__"
+  ],
+  "name": "LG WM4000HWA front-load washer",
+  "extends": "FATIU21019",
+  "size": 43,
+  "source": "https://github.com/anszom/rethink (cloud/devices/F3P2CYUBE__.ts)",
+  "silent_when_off": false,
+  "unlisted": "all",
+  "fields": {}
+}

@@ -1,0 +1,47 @@
+{
+  "models": [
+    "RV13U6AM8W_D_US_WIFI"
+  ],
+  "name": "LG DLE7300WE dryer",
+  "kind": "dryer",
+  "size": 27,
+  "source": "https://github.com/anszom/rethink (cloud/devices/RV13U6AM8W_D_US_WIFI.ts)",
+  "state": {
+    "at": 0,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "drying", "0x03": "paused", "0x04": "done",
+      "0x05": "error", "0x08": "diagnosis", "0x32": "drying", "0x33": "cooling", "0x38": "wrinkle_care"
+    }
+  },
+  "remaining": {"at": 1, "as": "h:m"},
+  "total": {"at": 3, "as": "h:m"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x01": "heavy_duty", "0x03": "normal", "0x04": "perm_press", "0x05": "delicates",
+        "0x07": "bedding", "0x10": "speed_dry", "0x11": "air_dry", "0x12": "time_dry", "0x00": "none"
+      }
+    },
+    "dry_level": {
+      "at": 7,
+      "values": {
+        "0x00": "none", "0x01": "damp", "0x02": "less", "0x03": "normal", "0x04": "more", "0x05": "very"
+      }
+    },
+    "temperature_setting": {
+      "at": 8,
+      "values": {
+        "0x00": "none", "0x01": "ultra_low", "0x02": "low", "0x03": "medium", "0x04": "mid_high",
+        "0x05": "high"
+      }
+    },
+    "error": {
+      "at": 6,
+      "values": {
+        "0x01": "tE1", "0x02": "tE2", "0x05": "tE5", "0x06": "tE6", "0x0D": "PS", "0x13": "nP"
+      }
+    },
+    "drum_turning": {"at": 15, "bit": "0x01"}
+  }
+}

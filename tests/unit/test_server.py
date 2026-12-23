@@ -66,7 +66,7 @@ def test_whole_setup(tmp_path):
             task = asyncio.create_task(dryer.run(("127.0.0.1", home.https), "127.0.0.1"))
             await until(lambda: "device_packet" in home.commands(dryer.did))
             assert home.commands(dryer.did)[:3] == ["preDeploy", "completeProvisioning_ack", "deploy"]
-            assert appliances.decode("dryer", home.messages[-1][1]["data"]).state == "idle"
+            assert appliances.record(home.messages[-1][1]["data"])[0] == "dryer"
             # A forced reconnect: it comes back and registers again.
             before = len(home.messages)
             home.server.disconnect(dryer.did)

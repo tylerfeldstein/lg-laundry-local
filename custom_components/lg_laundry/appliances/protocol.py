@@ -123,8 +123,12 @@ def packet(did: str, body: bytes, mid: int) -> str:
 
 
 # The dryer reports only when asked (the washer pushes changes unprompted). It answers with 30 EB and, while running,
-# then pushes 30 EC about every second. Washers that use the 20 EB/EC frames answer it too.
+# then pushes 30 EC about every second. Washers that use the 20 EB/EC frames answer it too. The other two are the ones some
+# models want instead (appliances/models/); they too only ask. For a model without a file they are tried in turn.
 STATUS_REQUEST = bytes.fromhex("F0ED1121010000001800")
+STATUS_REQUESTS = (
+    STATUS_REQUEST, bytes.fromhex("F0ED112101000000180413140000"), bytes.fromhex("F0ED112101000000180411120000"),
+)
 
 
 def frame(data: str) -> bytes | None:

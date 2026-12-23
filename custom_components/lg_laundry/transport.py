@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-import logging
 import threading
 
 from homeassistant.core import HomeAssistant, callback
 
 from .appliances import protocol
+from .log import Log
 from .server.certs import Authority, tls_context
 from .server.mqtt import MqttServer
 
-_LOGGER = logging.getLogger(__name__)
+log = Log("transport")
 
 type OnMessage = Callable[[str, bytes], None]  # the appliance's uuid, the payload
 
@@ -40,7 +40,7 @@ class BuiltIn:
     @callback
     def publish(self, did: str, payload: str) -> None:
         if self.server is None or not self.server.publish(did, payload):
-            _LOGGER.debug("Not sent, %s isn't connected: %s", did, payload[:120])
+            log.debug("not_sent", "The appliance isn't connected", did)
 
     async def async_disconnect(self, did: str) -> None:
         if self.server is not None:
@@ -95,7 +95,7 @@ class Broker:
         try:
             await self.hass.async_add_executor_job(_take_over, dict(data), did)
         except Exception as err:  # noqa: BLE001 - this only delays the appliance's next report
-            _LOGGER.warning("Couldn't reconnect %s: %s", did, err)
+            log.warning("reconnect_failed", "Couldn't make the appliance reconnect through the broker", did, reason=err)
 
     def connected(self, did: str) -> bool | None:
         return None  # a broker doesn't tell

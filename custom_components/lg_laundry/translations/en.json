@@ -82,7 +82,102 @@
           "speed_wash": "Speed Wash",
           "spin_only": "Spin Only",
           "tub_clean": "Tub Clean",
-          "downloaded": "Downloaded"
+          "downloaded": "Downloaded",
+          "cotton": "Cotton",
+          "ease_care": "Ease Care",
+          "eco_40_60": "Eco 40-60",
+          "duvet": "Duvet",
+          "mix": "Mix",
+          "night_wash": "Night Wash",
+          "gentle_care": "Gentle Care",
+          "quick_14": "Quick 14",
+          "steam_refresh": "Steam Refresh",
+          "rinse_spin": "Rinse + Spin",
+          "drum_clean": "Drum Clean",
+          "wash_dry": "Wash + Dry",
+          "spin_drain": "Spin + Drain",
+          "drying": "Drying",
+          "wool": "Wool",
+          "delicate": "Delicate",
+          "quick_30": "Quick 30",
+          "direct_wear": "Direct Wear",
+          "allergy_care": "Allergy Care",
+          "baby_steam_care": "Baby Steam Care",
+          "turbo_wash_39": "TurboWash 39",
+          "turbo_wash_59": "TurboWash 59",
+          "baby_clothes": "Baby Clothes",
+          "kids_clothes": "Kids' Clothes",
+          "school_uniform": "School Uniform",
+          "swimwear": "Swimwear",
+          "rainy_season_care": "Rainy Season Care",
+          "lightly_soiled_refresh": "Lightly Soiled Refresh",
+          "denim": "Denim",
+          "sweat_stains": "Sweat Stains",
+          "single_garments": "Single Garments",
+          "overnight": "Overnight",
+          "fast_wash_dry": "Fast Wash + Dry",
+          "turbo_drying": "Turbo Drying",
+          "drying_shirts": "Drying Shirts",
+          "delicate_dresses": "Delicate Dresses",
+          "cold_wash": "Cold Wash",
+          "powder_residue": "Powder Residue",
+          "collars_cuffs": "Collars and Cuffs",
+          "juice_food_stains": "Juice and Food Stains",
+          "saving_time": "Saving Time",
+          "reducing_wrinkles": "Reducing Wrinkles",
+          "cotton_plus": "Cotton+",
+          "ai_wash": "AI Wash",
+          "easy_care": "Easy Care",
+          "speed_14": "Speed 14",
+          "allergy_spasteam": "Allergy SpaSteam",
+          "silent_wash": "Silent Wash",
+          "quick_tub_clean": "Quick Tub Clean",
+          "microplastic_care": "Microplastic Care",
+          "dispenser_clean": "Dispenser Clean",
+          "mixed_fabric": "Mixed Fabric",
+          "hand_wool": "Hand/Wool",
+          "activewear": "Activewear",
+          "mixed": "Mixed",
+          "rainy_day": "Rainy Day",
+          "down_jacket": "Down Jacket",
+          "drain_spin": "Drain+Spin",
+          "waterproof": "Waterproof",
+          "deep_wash": "Deep Wash",
+          "pre_wash_normal": "Pre Wash+Normal",
+          "color_care": "Color Care",
+          "quick_wash": "Quick Wash",
+          "pet_care": "Pet Care",
+          "dresses": "Dresses",
+          "large_load": "Large Load",
+          "xl_load": "XL Load",
+          "cotton_soft": "Cotton Soft",
+          "quick_dry": "Quick Dry",
+          "cool_air": "Cool Air",
+          "warm_air": "Warm Air",
+          "baby_wear": "Baby Wear",
+          "gym_clothes": "Gym Clothes",
+          "blanket": "Blanket",
+          "blanket_refresh": "Blanket Refresh",
+          "rainy_season": "Rainy Season",
+          "deodorization": "Deodorization",
+          "lingerie": "Lingerie",
+          "easy_iron": "Easy Iron",
+          "economic_dry": "Economic Dry",
+          "big_size_item": "Big Size Item",
+          "minimize_wrinkles": "Minimize Wrinkles",
+          "shoes_fabric_doll": "Shoes/Fabric Doll",
+          "full_size_load": "Full Size Load",
+          "bedding_refresh": "Bedding Refresh",
+          "power_dry": "Power Dry",
+          "condenser_care": "Condenser Care",
+          "drum_care": "Drum Care",
+          "down_jacket_refresh": "Down Jacket Refresh",
+          "timed_dry": "Timed Dry",
+          "outerwear_refresh": "Outerwear Refresh",
+          "ai_dry": "AI Dry",
+          "silent_dry": "Silent Dry",
+          "shrinkage_relief": "Shrinkage Relief",
+          "easy_ironing": "Easy Ironing"
         }
       },
       "dry_level": {
@@ -93,7 +188,10 @@
           "less": "Less",
           "normal": "Normal",
           "more": "More",
-          "very": "Very"
+          "very": "Very",
+          "iron": "Iron",
+          "cupboard": "Cupboard",
+          "extra": "Extra"
         }
       },
       "temperature_setting": {
@@ -143,7 +241,45 @@
           "bedding_curtains": "Bedding / Curtains",
           "wrinkle_prevention": "Wrinkle Prevention",
           "static_reduce": "Static Reduce",
-          "rack_dry": "Rack Dry"
+          "rack_dry": "Rack Dry",
+          "school_uniform": "School Uniform",
+          "rainy_season": "Rainy Season",
+          "jeans": "Jeans",
+          "blanket": "Blanket",
+          "colour_protection": "Colour Protection",
+          "noise_minimize": "Noise Minimize",
+          "baby_care": "Baby Care",
+          "hygiene": "Hygiene",
+          "lingerie": "Lingerie",
+          "wool": "Wool",
+          "skin_care": "Skin Care",
+          "cold_wash": "Cold Wash",
+          "rinse_spin": "Rinse + Spin",
+          "lightly_soiled_items": "Lightly Soiled Items",
+          "minimize_detergent_residue": "Minimize Detergent Residue",
+          "1hr_wash": "1hr. Wash",
+          "sleeve_hems_and_collars": "Sleeve Hems and Collars",
+          "juice_food_stains": "Juice and Food Stains",
+          "minimize_wrinkles": "Minimize Wrinkles",
+          "quick_tub_clean": "Quick Tub Clean",
+          "drain": "Drain",
+          "spin": "Spin",
+          "silent_wash": "Silent Wash",
+          "microplastic_care": "Microplastic Care",
+          "single_item": "Single Item",
+          "wrinkle_stop_gentle_wave": "Wrinkle Stop/Gentle Wave",
+          "rapid_clean": "Rapid Clean",
+          "curtains": "Curtains",
+          "dress_shirts": "Dress Shirts",
+          "collar_stains": "Collar Stains",
+          "pillow_covers": "Pillow Covers",
+          "baby_wear": "Baby Wear",
+          "baby_bibs": "Baby Bibs",
+          "pet_hair_and_odor": "Pet Hair and Odor",
+          "collars_cuffs": "Collars and Cuffs",
+          "half_load_wash": "Half Load Wash",
+          "full_load_wash": "Full Load Wash",
+          "whites": "Whites"
         }
       },
       "wash_temperature": {
@@ -156,7 +292,15 @@
           "warm": "Warm",
           "warm_rinse": "Warm Rinse",
           "hot": "Hot",
-          "extra_hot": "Extra Hot"
+          "extra_hot": "Extra Hot",
+          "20c": "20 °C",
+          "30c": "30 °C",
+          "40c": "40 °C",
+          "50c": "50 °C",
+          "60c": "60 °C",
+          "95c": "95 °C",
+          "semi_warm": "Semi Warm",
+          "cold_hot": "Cold/Hot"
         }
       },
       "spin": {
@@ -167,7 +311,21 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "extra_high": "Extra High"
+          "extra_high": "Extra High",
+          "400_rpm": "400 rpm",
+          "600_rpm": "600 rpm",
+          "700_rpm": "700 rpm",
+          "800_rpm": "800 rpm",
+          "900_rpm": "900 rpm",
+          "1000_rpm": "1000 rpm",
+          "1100_rpm": "1100 rpm",
+          "1200_rpm": "1200 rpm",
+          "1400_rpm": "1400 rpm",
+          "1600_rpm": "1600 rpm",
+          "max": "Max",
+          "drain_only": "Drain Only",
+          "dry_intensive": "Dry Intensive",
+          "delicate": "Delicate"
         }
       },
       "soil": {
@@ -178,7 +336,13 @@
           "light_normal": "Light-Normal",
           "normal": "Normal",
           "normal_heavy": "Normal-Heavy",
-          "heavy": "Heavy"
+          "heavy": "Heavy",
+          "turbowash": "TurboWash",
+          "time_save": "Time Save",
+          "intensive": "Intensive",
+          "medium": "Medium",
+          "pre_wash": "Pre-wash",
+          "soaking": "Soaking"
         }
       },
       "extra_rinse": {
@@ -195,6 +359,59 @@
       },
       "tub_clean_count": {
         "name": "Washes since Tub Clean"
+      },
+      "rinse": {
+        "name": "Rinse",
+        "state": {
+          "none": "Not selected",
+          "normal": "Normal",
+          "rinse_plus": "Rinse+",
+          "rinse_plus_2": "Rinse++",
+          "normal_hold": "Normal + Hold",
+          "rinse_plus_hold": "Rinse+ + Hold"
+        }
+      },
+      "drying_mode": {
+        "name": "Drying mode",
+        "state": {
+          "off": "Off",
+          "auto": "Auto",
+          "30_min": "30 min",
+          "60_min": "60 min",
+          "90_min": "90 min",
+          "120_min": "120 min",
+          "150_min": "150 min",
+          "iron": "Iron",
+          "delicate": "Delicate",
+          "eco": "Eco"
+        }
+      },
+      "detergent": {
+        "name": "Detergent dose",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
+          "less": "Less",
+          "normal": "Normal",
+          "more": "More"
+        }
+      },
+      "softener": {
+        "name": "Softener dose",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
+          "less": "Less",
+          "normal": "Normal",
+          "more": "More"
+        }
+      },
+      "delay_dry": {
+        "name": "Delay"
       }
     },
     "binary_sensor": {
@@ -260,6 +477,45 @@
       },
       "drum_turning": {
         "name": "Drum turning"
+      },
+      "auto_soak": {
+        "name": "Auto Soak"
+      },
+      "crease_care": {
+        "name": "Crease Care"
+      },
+      "detergent_refill": {
+        "name": "Detergent refill"
+      },
+      "door": {
+        "name": "Door"
+      },
+      "door_locked": {
+        "name": "Door locked"
+      },
+      "hand_iron": {
+        "name": "Hand Iron"
+      },
+      "intensive": {
+        "name": "Intensive"
+      },
+      "medic_rinse": {
+        "name": "Medic Rinse"
+      },
+      "soak": {
+        "name": "Soak"
+      },
+      "softener_refill": {
+        "name": "Softener refill"
+      },
+      "stain_care": {
+        "name": "Stain Care"
+      },
+      "steam_softener": {
+        "name": "Steam Softener"
+      },
+      "water_plus": {
+        "name": "Water Plus"
       }
     }
   }

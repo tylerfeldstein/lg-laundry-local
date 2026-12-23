@@ -1,0 +1,70 @@
+{
+  "models": [
+    "VCDWL2QEUK"
+  ],
+  "name": "LG F4X7511TWS front-load washer",
+  "kind": "washer",
+  "size": 64,
+  "source": "https://github.com/anszom/rethink (cloud/devices/VCDWL2QEUK.ts)",
+  "unlisted": "state",
+  "state": {
+    "at": 21,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "paused", "0x03": "detecting", "0x05": "filling",
+      "0x06": "detergent", "0x07": "delayed", "0x08": "washing", "0x09": "pre_wash", "0x0B": "washing",
+      "0x0C": "rinsing", "0x0D": "rinse_hold", "0x0E": "spinning", "0x0F": "drying", "0x10": "done",
+      "0x15": "refreshing", "0x17": "error", "0x1B": "idle", "0x1C": "paused", "0x1D": "washing",
+      "0x23": "paused", "0x25": "detecting", "0x26": "washing", "0x27": "rinsing", "0x28": "detecting",
+      "0x29": "washing", "0x2A": "done", "0x2B": "washing", "0x2F": "refreshing", "0x30": "washing",
+      "0x31": "done", "0x39": "refreshing"
+    }
+  },
+  "remaining": {"at": 13, "as": "be16"},
+  "total": {"at": 15, "as": "be16"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x04": "allergy_care", "0x07": "baby_steam_care", "0x11": "cold_wash",
+        "0x13": "eco_40_60", "0x16": "delicate", "0x1B": "duvet", "0x1D": "easy_care", "0x2B": "mixed",
+        "0x2E": "cotton", "0x37": "rinse_spin", "0x42": "silent_wash", "0x4B": "quick_14",
+        "0x4E": "spin_only", "0x4F": "activewear", "0x54": "towels", "0x55": "drum_clean",
+        "0x5E": "hand_wool", "0x6A": "rainy_day", "0x72": "ai_wash", "0x73": "down_jacket",
+        "0x7A": "turbo_wash_39", "0x81": "bedding", "0x88": "microplastic_care", "0xA9": "collars_cuffs"
+      }
+    },
+    "soil": {
+      "at": 1,
+      "values": {"0x00": "not_selected", "0x01": "light", "0x03": "medium", "0x05": "heavy"}
+    },
+    "wash_temperature": {
+      "at": 2,
+      "values": {
+        "0x00": "cold", "0x01": "20c", "0x02": "30c", "0x03": "40c", "0x04": "50c", "0x05": "60c",
+        "0x06": "95c"
+      }
+    },
+    "spin": {
+      "at": 4,
+      "values": {
+        "0x00": "no_spin", "0x01": "400_rpm", "0x02": "600_rpm", "0x03": "700_rpm", "0x04": "800_rpm",
+        "0x05": "900_rpm", "0x06": "1000_rpm", "0x07": "1100_rpm", "0x08": "1200_rpm", "0x09": "1400_rpm",
+        "0x0A": "1600_rpm"
+      }
+    },
+    "rinse": {
+      "at": 27,
+      "values": {
+        "0x00": "none", "0x01": "normal", "0x02": "rinse_plus", "0x03": "rinse_plus_2",
+        "0x04": "normal_hold", "0x05": "rinse_plus_hold"
+      }
+    },
+    "energy": {"at": 17, "as": "be16"},
+    "tub_clean_count": {"at": 28, "as": "number"},
+    "pre_wash": {"at": 34, "bit": "0x40"},
+    "turbo_wash": {"at": 34, "bit": "0x20"},
+    "steam": {"at": 35, "bit": "0x10"},
+    "child_lock": {"at": 37, "bit": "0x20"},
+    "remote_start": {"at": 37, "bit": "0x10"}
+  }
+}

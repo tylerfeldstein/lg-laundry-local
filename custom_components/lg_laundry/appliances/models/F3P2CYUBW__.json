@@ -1,0 +1,11 @@
+{
+  "models": [
+    "F3P2CYUBW__"
+  ],
+  "name": "LG WM3850HVA front-load washer",
+  "extends": "F3P2CYUBE__",
+  "source": "https://github.com/anszom/rethink (cloud/devices/F3P2CYUBE__.ts)",
+  "fields": {
+    "turbo_wash": null
+  }
+}

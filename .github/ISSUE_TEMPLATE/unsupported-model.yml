@@ -1,0 +1,48 @@
+name: My model isn't supported, or shows wrong values
+description: Add a washer or dryer, or correct what one shows
+title: "Model: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [decoding tool](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/other-models.md) can work out most models at the machine. If you used it, attach its two files below. If not, the diagnostics file is enough to start with.
+  - type: input
+    id: thinq
+    attributes:
+      label: ThinQ model
+      description: "On the device page in Home Assistant, or printed by the setup tool."
+      placeholder: RV13D5JSD_D_US
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model on the label
+      description: On the sticker inside the door.
+      placeholder: DLEX4200B
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Appliance
+      options: [Washer, Dryer, Washer-dryer]
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: "Settings > Devices & services > LG Laundry > Download diagnostics, while the machine is on. Drag the file here. It has the appliance's messages and the log, and no ids, addresses or Wi-Fi name."
+    validations:
+      required: true
+  - type: textarea
+    id: tool
+    attributes:
+      label: Files of the decoding tool
+      description: "If you used it: `<model>.json` and `decode-<time>.log` from `setup-tool/captures/`. GitHub takes a .json file as it is."
+  - type: textarea
+    id: panel
+    attributes:
+      label: What the panel showed
+      description: "Course, settings and time on the display when you downloaded the file, and what Home Assistant showed if it was something else."

@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import json
-import logging
 import re
 import ssl
 
 from aiohttp import web
 from cryptography import x509
 
+from ..appliances.protocol import did_from_topic
+from ..log import Log
 from .certs import Authority
 
-_LOGGER = logging.getLogger(__name__)
+log = Log("https")
 
 
 class Enrollment:
@@ -23,14 +24,14 @@ class Enrollment:
         self.authority = authority
 
     async def route(self, request: web.Request) -> web.Response:
-        _LOGGER.info("Setup: %r (%r) asked for its servers", request.headers.get("x-device-id"), request.headers.get("x-model-name"))
+        log.info("setup_route", "The appliance asked for its servers", _did(request), model=request.headers.get("x-model-name"))
         return _ok(self.servers)
 
     async def roots(self, request: web.Request) -> web.Response:
         # Without ?name= the appliance asks which roots exist; it then fetches the one it needs. Both are our CA:
         # "common-server" is for this server, "aws-iot" for the MQTT server.
         name = request.query.get("name")
-        _LOGGER.info("Setup: %r asked for %s", request.headers.get("x-device-id"), f"the CA {name!r}" if name else "the list of CAs")
+        log.info("setup_ca", f"The appliance asked for {'a CA' if name else 'the list of CAs'}", _did(request), ca=name)
         return _ok({"certificatePem": self.authority.pem} if name else ["common-server", "aws-iot"])
 
     async def certificate(self, request: web.Request) -> web.Response:
@@ -39,10 +40,14 @@ class Enrollment:
             csr = x509.load_pem_x509_csr(extract_csr(await request.text()).encode())
             pem = self.authority.sign_request(csr)
         except ValueError as err:
-            _LOGGER.error("Setup: certificate request from %r not signed: %s", did, err)
+            log.error("setup_certificate_refused", "The appliance's certificate request was not signed", did_from_topic(did), reason=err)
             return web.json_response({"resultCode": "9999", "result": None})
-        _LOGGER.info("Setup: signed a client certificate for %r", did)
+        log.info("setup_certificate", "Signed the appliance's certificate", did_from_topic(did))
         return _ok({"certificatePem": pem})
+
+
+def _did(request: web.Request) -> str | None:
+    return did_from_topic(request.headers.get("x-device-id", ""))
 
 
 def _ok(result) -> web.Response:

@@ -1,77 +1,89 @@
-"""What the appliances say: their messages (protocol.py) and status records (washer.py, dryer.py).
+"""What the appliances say: their messages (protocol.py), and their status records, read with a model file (models.py).
 
 No Home Assistant imports, so it can be tested on its own.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
-from . import dryer, washer
-from .dryer import DryerSettings
+from .models import Layout, Library, ModelError, Reading
 from .protocol import DRYER, WASHER, frame
-from .washer import WasherSettings
+from .settings import RUNNING, STATES
 
-STATES = sorted(set(washer.STATES.values()) | set(dryer.STATES.values()))
-# The cycle is under way (paused included: it isn't over). Not: delayed (armed, not started), refreshing and
-# wrinkle_care (after done), confirm_start, error.
-RUNNING = {
-    "detecting", "filling", "detergent", "pre_wash", "washing", "rinsing", "rinse_hold", "spinning", "drying", "paused",
-    "door_open_pause", "cooling",
-}
+__all__ = ["DRYER", "RUNNING", "STATES", "WASHER", "Layout", "Library", "ModelError", "Reading", "Status", "decode", "layout_for", "record"]
+
+CLASSES = {0x20: WASHER, 0x30: DRYER}
+SMALLEST = 20  # shorter records aren't a status
 
 
 @dataclass(frozen=True)
 class Status:
-    state: str | None  # one of STATES; None for a code not seen yet (see `code`)
+    state: str | None  # one of STATES; None for a code the model file doesn't list (see `code`)
     code: int  # the raw state byte
     remaining: int  # minutes
     total: int  # minutes the cycle was set for
-    washer: WasherSettings | None = None  # washer only: course and options
-    dryer: DryerSettings | None = None  # dryer only: course and options
+    settings: Mapping[str, Reading] = field(default_factory=dict)  # settings.KINDS, those this model has
+    layout: Layout | None = field(default=None, compare=False)
 
     @property
     def running(self) -> bool:
         return self.state in RUNNING
 
+    def value(self, key: str) -> str | int | bool | None:
+        reading = self.settings.get(key)
+        return None if reading is None else reading.value
 
-def decode(kind: str, data: str) -> Status | None:
-    """The appliance's status from a device_packet's `data`, or None if the frame carries no status we can read."""
+
+def record(data: str) -> tuple[str, bytes] | None:
+    """The current status record in a device_packet's `data`, without its length, and the kind of appliance it is from.
+
+    Every LG washer and dryer sends them alike: <class> EB with one record, or <class> EC with the previous and the current
+    one, each led by its length (2 bytes). Newer ones put that in an envelope: <class> 0A, 8 bytes, EB or EC, the length of
+    all records, and the records, which here have a length of their own on some models only.
+    """
     body = frame(data)
-    if body is None:
+    if body is None or len(body) < 4 or (kind := CLASSES.get(body[0])) is None:
         return None
-    if kind == WASHER:
-        rec = washer.record(body)
-        # Right after power-on some washers send one blank record (only rec[4] and rec[23] set) before the real one.
-        if rec is None or (rec[4] == 0x0E and rec[23] == 0x10 and not any(rec[1:4] + rec[5:23] + rec[24:41])):
+    if body[1] in (0xEB, 0xEC):
+        count, records = body[1] - 0xEA, body[2:]
+    elif body[1] == 0x0A and len(body) > 13 and body[10] in (0xEB, 0xEC):
+        count, size = body[10] - 0xEA, body[11] << 8 | body[12]
+        if len(body) - 13 - size not in (0, 1):  # a long frame has one more checksum byte
             return None
-        code = rec[22]
-        # Times are 16-bit minutes (a Sanitary run of 140 min is 00 8C), not hours and minutes.
-        return Status(
-            washer.STATES.get(code), code, rec[14] << 8 | rec[15], rec[16] << 8 | rec[17], washer=WasherSettings.from_record(rec)
-        )
-    if kind == DRYER:
-        rec = dryer.record(body)
-        if rec is None:
-            return None
-        code = rec[2]
-        state = dryer.STATES.get(code)
-        times = rec[3] * 60 + rec[4], rec[5] * 60 + rec[6]
-        if rec[1] == dryer.LAYOUT_24_INCH:
-            # Only the state and the times are read: the courses and settings have other codes than dryer.COURSES. These
-            # dryers stay in "drying" while they cool; rec[11] is the part of the cycle, 5 = cooling.
-            return Status("cooling" if state == "drying" and rec[11] == 5 else state, code, *times)
-        return Status(state, code, *times, dryer=DryerSettings.from_record(rec))
-    return None
+        records = body[13 : 13 + size]
+    else:
+        return None
+    size, odd = divmod(len(records), count)
+    if odd or size < 2:
+        return None
+    current = records[-size:]
+    if current[0] << 8 | current[1] == size - 2:
+        current = current[2:]
+    elif body[1] != 0x0A:
+        return None
+    return (kind, current) if len(current) >= SMALLEST else None
 
 
-def unsupported(kind: str, data: str) -> bool:
-    """Whether a frame that decode() can't read looks like a status record of a model with another layout."""
-    body = frame(data)
-    if body is None or len(body) < 20:
-        return False
-    if kind == WASHER:
-        if body[0:4] == b"\x20\x0a\x00\x42" or body[0:2] in (b"\x20\xeb", b"\x20\xec"):
-            return washer.record(body) is None
-        return False
-    return body[0] == 0x30 and body[1] in (0xEB, 0xEC) and dryer.record(body) is None
+def layout_for(library: Library, kind: str, model: str | None, rec: bytes) -> Layout | None:
+    """How to read this record. The model's own file comes first."""
+    layout = library.find(model)
+    if layout is not None and layout.kind == kind and layout.size == len(rec):
+        return layout
+    return library.similar(kind, len(rec))
+
+
+def decode(layout: Layout, rec: bytes) -> Status | None:
+    """The status in a record, or None if it says nothing."""
+    if any(all(rec[at] == value for at, value in pattern) for pattern in layout.ignore):
+        return None
+    state = layout.state.read(rec)
+    name = state.value
+    for other, conditions in layout.overrides:
+        if all(rec[at] == value for at, value in conditions):
+            name = other
+    return Status(
+        name, state.code, layout.remaining.code(rec), layout.total.code(rec) if layout.total else 0,
+        {key: item.read(rec) for key, item in layout.fields.items()}, layout,
+    )

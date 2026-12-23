@@ -1,0 +1,72 @@
+{
+  "models": [
+    "F3P2CYVAT__"
+  ],
+  "name": "LG WM3600HWA front-load washer",
+  "kind": "washer",
+  "size": 43,
+  "source": "https://github.com/anszom/rethink (cloud/devices/F3P2CYVAT__.ts)",
+  "request": "F0ED112101000000180413140000",
+  "state": {
+    "at": 21,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "paused", "0x03": "detecting", "0x05": "filling",
+      "0x06": "detergent", "0x07": "delayed", "0x09": "pre_wash", "0x0B": "washing", "0x0C": "rinsing",
+      "0x0D": "rinse_hold", "0x0E": "spinning", "0x0F": "drying", "0x10": "done", "0x15": "refreshing",
+      "0x17": "error", "0x1B": "idle", "0x1C": "paused", "0x1D": "washing", "0x24": "confirm_start"
+    }
+  },
+  "remaining": {"at": 13, "as": "be16"},
+  "total": {"at": 15, "as": "be16"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x05": "allergiene", "0x0D": "bedding", "0x16": "delicates",
+        "0x23": "heavy_duty", "0x2E": "normal", "0x30": "perm_press", "0x37": "rinse_spin",
+        "0x4A": "speed_wash", "0x4E": "spin_only", "0x55": "tub_clean", "0xFF": "downloaded"
+      }
+    },
+    "soil": {
+      "at": 1,
+      "values": {
+        "0x00": "not_selected", "0x01": "light", "0x02": "light_normal", "0x03": "normal",
+        "0x04": "normal_heavy", "0x05": "heavy"
+      }
+    },
+    "spin": {
+      "at": 4,
+      "values": {
+        "0x00": "none", "0x0C": "drain_only", "0x0D": "low", "0x0E": "medium", "0x0F": "high",
+        "0x10": "extra_high"
+      }
+    },
+    "wash_temperature": {
+      "at": 2,
+      "values": {
+        "0x00": "none", "0x0D": "tap_cold", "0x0E": "cold", "0x0F": "eco_warm", "0x10": "warm",
+        "0x11": "warm_rinse", "0x12": "hot", "0x13": "extra_hot"
+      }
+    },
+    "extra_rinse": {
+      "at": 3,
+      "values": {"0x00": 0, "0x0E": 0, "0x0F": 1, "0x10": 2, "0x11": 3}
+    },
+    "rinses_left": {"at": 27, "as": "number"},
+    "delay_wash": {"at": 11, "as": "be16"},
+    "tub_clean_count": {"at": 28, "as": "number"},
+    "error": {
+      "at": 19,
+      "values": {
+        "0x02": "IE", "0x03": "OE", "0x04": "UE", "0x05": "FE", "0x06": "AE", "0x07": "PE", "0x08": "tE",
+        "0x09": "LE", "0x0A": "CE", "0x0B": "dHE", "0x0D": "FF", "0x0E": "dCE", "0x0F": "EE",
+        "0x10": "LOE", "0x13": "PS", "0x14": "DE1", "0x15": "dE2", "0x17": "VS", "0x23": "PF",
+        "0x29": "sud", "0x2B": "Ed1", "0x2C": "Ed2", "0x2D": "Ed3", "0x2E": "Ed4", "0x2F": "Ed5"
+      }
+    },
+    "cold_wash": {"at": 34, "bit": "0x04"},
+    "pre_wash": {"at": 34, "bit": "0x40"},
+    "steam": {"at": 35, "bit": "0x10"},
+    "ai_dd": {"at": 40, "bit": "0x01"}
+  }
+}

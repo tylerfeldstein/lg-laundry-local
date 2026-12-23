@@ -1,0 +1,27 @@
+{
+  "models": [
+    "F_V__F___W.B__QEUK"
+  ],
+  "name": "LG CV9011EC4 washer-dryer",
+  "extends": "F_V__F___W.B_1QEUK",
+  "source": "https://github.com/anszom/rethink (cloud/devices/F_V__F___W.B__QEUK.ts)",
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x01": "cotton", "0x02": "ease_care", "0x04": "cotton_plus", "0x05": "duvet", "0x07": "mix",
+        "0x08": "sportswear", "0x09": "night_wash", "0x0B": "gentle_care", "0x0C": "quick_14",
+        "0x0D": "steam_refresh", "0x0E": "rinse_spin", "0x12": "drum_clean", "0x13": "wash_dry",
+        "0x17": "spin_drain", "0x18": "drying", "0x1B": "wool", "0x20": "delicate", "0x22": "quick_30",
+        "0x24": "direct_wear", "0x2C": "baby_steam_care", "0x2D": "allergy_care", "0x31": "turbo_wash_39",
+        "0x32": "turbo_wash_59", "0x33": "baby_clothes", "0x34": "kids_clothes", "0x35": "school_uniform",
+        "0x36": "swimwear", "0x37": "rainy_season_care", "0x38": "lightly_soiled_refresh",
+        "0x39": "denim", "0x3A": "bedding", "0x3B": "sweat_stains", "0x3E": "single_garments",
+        "0x40": "overnight", "0x42": "fast_wash_dry", "0x45": "turbo_drying", "0x46": "drying_shirts",
+        "0x48": "sanitary", "0x49": "small_load", "0x4A": "delicate_dresses", "0x4B": "wool",
+        "0x4D": "cold_wash", "0x64": "rinse_spin", "0x66": "powder_residue", "0x6B": "collars_cuffs",
+        "0x6C": "juice_food_stains", "0x6E": "saving_time", "0x6F": "reducing_wrinkles"
+      }
+    }
+  }
+}

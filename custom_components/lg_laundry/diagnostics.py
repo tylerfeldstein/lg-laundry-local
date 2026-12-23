@@ -6,6 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .hub import Appliance, Hub
+from .log import RECENT
 from .transport import BuiltIn
 
 
@@ -16,6 +17,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "server": "built-in" if isinstance(hub.transport, BuiltIn) else "own broker",
         "appliances": [_appliance(hub, a) for a in hub.appliances.values()],
         "not_configured": [a.thinq_model for a in hub.strangers.values()],
+        "log": list(RECENT),
     }
 
 
@@ -30,6 +32,10 @@ def _appliance(hub: Hub, appliance: Appliance) -> dict:
         "connected": hub.transport.connected(appliance.did),
         "registration": appliance.registration,
         "decoded": appliance.status is not None,
+        "model_file": appliance.layout.id if appliance.layout else None,
+        "own_model_file": appliance.layout is not None and appliance.layout.own,
         "state": appliance.status.state if appliance.status else None,
+        "settings": {k: r.value for k, r in appliance.status.settings.items()} if appliance.status else None,
+        "records": [{"time": at.isoformat(timespec="seconds"), "data": rec.hex()} for _seq, at, rec in list(appliance.records)[-200:]],
         "frames": [{"time": at.isoformat(timespec="seconds"), "data": data} for at, data in appliance.frames],
     }

@@ -1,9 +1,8 @@
-"""Status, time remaining, cycle time, progress, finish time, and each appliance's course and settings."""
+"""Status, time remaining, cycle time, progress, finish time, and the course and settings each model has."""
 
 from __future__ import annotations
 
 from datetime import timedelta
-import logging
 
 from homeassistant.components.sensor import (
     RestoreSensor,
@@ -14,48 +13,45 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOf
 from homeassistant.util import dt as dt_util
 
 from . import appliances
-from .appliances import dryer, protocol, washer
-from .entity import LaundryEntity
+from .appliances import protocol
+from .appliances.settings import NUMBER, TEXT
+from .entity import LaundryEntity, add_settings
 
-_LOGGER = logging.getLogger(__name__)
+ICONS = {
+    "downloaded_course": "mdi:download-box-outline",
+    "wash_temperature": "mdi:thermometer",
+    "temperature_setting": "mdi:thermometer",
+    "spin": "mdi:autorenew",
+    "soil": "mdi:liquid-spot",
+    "dry_level": "mdi:water-percent",
+    "drying_mode": "mdi:tumble-dryer",
+    "rinse": "mdi:water-sync",
+    "detergent": "mdi:cup-outline",
+    "softener": "mdi:cup-outline",
+    "extra_rinse": "mdi:water-plus",
+    "rinses_left": "mdi:water-sync",
+    "delay_wash": "mdi:clock-plus-outline",
+    "delay_dry": "mdi:clock-plus-outline",
+    "time_dry": "mdi:timer-cog-outline",
+    "more_less_time": "mdi:plus-minus-variant",
+    "tub_clean_count": "mdi:counter",
+}
+UNITS = {
+    "delay_wash": UnitOfTime.MINUTES, "delay_dry": UnitOfTime.MINUTES, "time_dry": UnitOfTime.MINUTES,
+    "more_less_time": UnitOfTime.MINUTES, "energy": UnitOfEnergy.WATT_HOUR,
+}
+DIAGNOSTIC = {"more_less_time", "tub_clean_count"}
+# The washer clears soil (after washing) and temperature (for the spin) to 0; the sensors keep what the cycle was set to.
+KEPT_MID_CYCLE = {"soil", "wash_temperature"}
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     entities = []
     for appliance in entry.runtime_data.appliances.values():
         entities += [Status(appliance), Remaining(appliance), CycleTime(appliance), Progress(appliance), FinishesAt(appliance)]
-        if appliance.type == protocol.WASHER:
-            entities += [
-                SettingEnum(appliance, "course", "washer", "course", washer.COURSES, "mdi:washing-machine"),
-                SettingEnum(
-                    appliance, "downloaded_course", "washer", "downloaded_course", washer.DOWNLOADED_COURSES,
-                    "mdi:download-box-outline",
-                ),
-                SettingEnum(
-                    appliance, "wash_temperature", "washer", "temperature", washer.TEMPERATURES, "mdi:thermometer",
-                    keep_mid_cycle=True,
-                ),
-                SettingEnum(appliance, "spin", "washer", "spin", washer.SPIN_SPEEDS, "mdi:autorenew"),
-                SettingEnum(appliance, "soil", "washer", "soil", washer.SOIL_LEVELS, "mdi:liquid-spot", keep_mid_cycle=True),
-                ExtraRinse(appliance),
-                RinsesLeft(appliance),
-                DelayWash(appliance),
-                Energy(appliance),
-                TubCleanCount(appliance),
-            ]
-        if appliance.type == protocol.DRYER:
-            entities += [
-                SettingEnum(appliance, "course", "dryer", "course", dryer.COURSES, "mdi:tumble-dryer"),
-                SettingEnum(appliance, "dry_level", "dryer", "dry_level", dryer.DRY_LEVELS, "mdi:water-percent"),
-                SettingEnum(appliance, "temperature_setting", "dryer", "temperature", dryer.TEMPERATURES, "mdi:thermometer"),
-                SettingEnum(
-                    appliance, "downloaded_course", "dryer", "downloaded_course", dryer.DOWNLOADED_COURSES,
-                    "mdi:download-box-outline",
-                ),
-                TimeDry(appliance),
-                MoreLessTime(appliance),
-            ]
     async_add_entities(entities)
+    add_settings(hass, entry, async_add_entities, "sensor", (TEXT,), TextSetting)
+    add_settings(hass, entry, async_add_entities, "sensor", (NUMBER,), _number)
 
 
 class _Sensor(LaundryEntity, RestoreSensor):
@@ -69,7 +65,7 @@ class _Sensor(LaundryEntity, RestoreSensor):
 
 class Status(_Sensor):
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = appliances.STATES
+    _attr_options = list(appliances.STATES)
 
     def __init__(self, appliance) -> None:
         super().__init__(appliance, "status")
@@ -141,137 +137,72 @@ class FinishesAt(_Sensor):
             self._attr_native_value = dt_util.utcnow().replace(second=0, microsecond=0) + timedelta(minutes=status.remaining)
 
 
-class _WasherValue(_Sensor):
-    """A number the washer reports with its settings."""
+class Setting(_Sensor):
+    """One of the settings of the appliance's model file."""
 
-    _field = ""
+    def __init__(self, appliance, key: str) -> None:
+        super().__init__(appliance, key)
+        self.key = key
+        field = appliance.layout.fields.get(key) if appliance.layout else None
+        if field and field.name:  # the model file's own setting, so there is no translation
+            self._attr_translation_key = None
+            self._attr_name = field.name
+        unit = {"min": UnitOfTime.MINUTES, "Wh": UnitOfEnergy.WATT_HOUR}.get(field.unit) if field and field.unit else UNITS.get(key)
+        if unit:
+            self._attr_native_unit_of_measurement = unit
+            self._attr_device_class = SensorDeviceClass.ENERGY if unit == UnitOfEnergy.WATT_HOUR else SensorDeviceClass.DURATION
+        if icon := ICONS.get(key):
+            self._attr_icon = icon
+        if key in DIAGNOSTIC:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
+
+class TextSetting(Setting):
+    """A setting with a list of values, as the panel shows it: course, temperature, spin."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    def __init__(self, appliance, key: str) -> None:
+        super().__init__(appliance, key)
+        if key == "course":
+            self._attr_icon = "mdi:washing-machine" if appliance.type == protocol.WASHER else "mdi:tumble-dryer"
 
     def update_from(self, status: appliances.Status) -> None:
-        if status.washer is not None:
-            self._attr_native_value = getattr(status.washer, self._field)
+        if (reading := status.settings.get(self.key)) is None:
+            return
+        self._attr_options = sorted(set(status.layout.fields[self.key].values.values()))
+        kept = self._attr_native_value if self._attr_native_value in self._attr_options else None
+        if self.key in KEPT_MID_CYCLE and reading.code == 0 and status.running and kept:
+            self._attr_native_value = kept
+            return
+        self._attr_native_value = reading.value
+        self._attr_extra_state_attributes = {"code": f"0x{reading.code:02X}"}
 
 
-class ExtraRinse(_WasherValue):
-    """Rinses added with the Extra Rinse button (0-3), as set for the cycle.
+class NumberSetting(Setting):
+    def update_from(self, status: appliances.Status) -> None:
+        if (reading := status.settings.get(self.key)) is not None:
+            self._attr_native_value = reading.value
+
+
+class ExtraRinse(NumberSetting):
+    """Rinses added with the Extra Rinse button, as set for the cycle.
 
     The washer counts the setting down as it does the extra rinses (a Towels cycle with +1 reads 0 from the end of its
     first rinse), so while a cycle runs this keeps the highest value it was set to.
     """
 
-    _attr_icon = "mdi:water-plus"
-    _field = "extra_rinse"
-
-    def __init__(self, appliance) -> None:
-        super().__init__(appliance, "extra_rinse")
-
     def update_from(self, status: appliances.Status) -> None:
-        if status.washer is None:
-            return
-        value = status.washer.extra_rinse
-        if status.state in appliances.RUNNING and isinstance(self._attr_native_value, int) and value < self._attr_native_value:
-            return
-        self._attr_native_value = value
+        value, before = status.value(self.key), self._attr_native_value
+        if not (status.running and isinstance(before, int) and isinstance(value, int) and value < before):
+            super().update_from(status)
 
 
-class RinsesLeft(_WasherValue):
-    """Rinses still to come this cycle, the extra ones included (Normal 1, Towels 3); counts down as each one ends."""
-
-    _attr_icon = "mdi:water-sync"
-    _field = "rinses_left"
-
-    def __init__(self, appliance) -> None:
-        super().__init__(appliance, "rinses_left")
-
-
-class DelayWash(_WasherValue):
-    """Minutes left on Delay Wash before the cycle starts; 0 when no delay is set."""
-
-    _attr_device_class = SensorDeviceClass.DURATION
-    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
-    _attr_icon = "mdi:clock-plus-outline"
-    _field = "delay"
-
-    def __init__(self, appliance) -> None:
-        super().__init__(appliance, "delay_wash")
-
-
-class Energy(_WasherValue):
+class Energy(NumberSetting):
     """Energy the current (or last) cycle has used; starts again from 0 with each cycle."""
 
-    _attr_device_class = SensorDeviceClass.ENERGY
-    _attr_native_unit_of_measurement = UnitOfEnergy.WATT_HOUR
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
-    _field = "energy"
-
-    def __init__(self, appliance) -> None:
-        super().__init__(appliance, "energy")
 
 
-class TubCleanCount(_WasherValue):
-    """Washes since the last Tub Clean (the washer asks for one at 30)."""
-
-    _attr_icon = "mdi:counter"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _field = "tub_clean_count"
-
-    def __init__(self, appliance) -> None:
-        super().__init__(appliance, "tub_clean_count")
-
-
-class SettingEnum(_Sensor):
-    """One of the appliance's settings as the panel shows it; a code not seen yet is unknown and logged once."""
-
-    _attr_device_class = SensorDeviceClass.ENUM
-
-    def __init__(
-        self, appliance, key: str, source: str, field: str, codes: dict[int, str], icon: str, keep_mid_cycle: bool = False
-    ) -> None:
-        super().__init__(appliance, key)
-        self._source, self._field, self._codes = source, field, codes
-        self._keep_mid_cycle = keep_mid_cycle
-        self._attr_options = sorted(set(codes.values()))
-        self._attr_icon = icon
-        self._warned: set[int] = set()
-
-    def update_from(self, status: appliances.Status) -> None:
-        if (settings := getattr(status, self._source)) is None:
-            return
-        code = getattr(settings, self._field)
-        if self._keep_mid_cycle and code == 0 and status.state in appliances.RUNNING and self._attr_native_value:
-            return  # the washer clears soil (after washing) and temperature (for the spin) to 0; keep what the cycle was set to
-        self._attr_native_value = self._codes.get(code)
-        self._attr_extra_state_attributes = {"code": f"0x{code:02X}"}
-        if self._attr_native_value is None and code not in self._warned:
-            self._warned.add(code)
-            _LOGGER.warning("%s reported an unknown %s 0x%02X", self.appliance.name, self._field, code)
-
-
-class TimeDry(_Sensor):
-    """The Time Dry length (20-60 min); unknown on other courses."""
-
-    _attr_device_class = SensorDeviceClass.DURATION
-    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
-    _attr_icon = "mdi:timer-cog-outline"
-
-    def __init__(self, appliance) -> None:
-        super().__init__(appliance, "time_dry")
-
-    def update_from(self, status: appliances.Status) -> None:
-        if status.dryer is not None:
-            self._attr_native_value = status.dryer.time_dry or None
-
-
-class MoreLessTime(_Sensor):
-    """Minutes added (+) or taken off (-) the course's default time with the More/Less Time buttons."""
-
-    _attr_device_class = SensorDeviceClass.DURATION
-    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:plus-minus-variant"
-
-    def __init__(self, appliance) -> None:
-        super().__init__(appliance, "more_less_time")
-
-    def update_from(self, status: appliances.Status) -> None:
-        if status.dryer is not None:
-            self._attr_native_value = status.dryer.more_less
+def _number(appliance, key: str) -> NumberSetting:
+    return {"extra_rinse": ExtraRinse, "energy": Energy}.get(key, NumberSetting)(appliance, key)

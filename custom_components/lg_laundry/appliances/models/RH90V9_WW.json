@@ -1,0 +1,24 @@
+{
+  "models": [
+    "RH90V9_WW"
+  ],
+  "name": "LG RC10V9AV2W heat pump dryer",
+  "extends": "RC90U2_WW",
+  "source": "https://github.com/anszom/rethink (cloud/devices/RH90V9_WW.ts)",
+  "fields": {
+    "course": {
+      "at": 5,
+      "first": 20,
+      "values": {
+        "0x00": "none", "0x02": "cotton_soft", "0x04": "duvet", "0x05": "easy_care",
+        "0x06": "mixed_fabric", "0x07": "cotton", "0x08": "sportswear", "0x09": "quick_dry",
+        "0x0A": "delicate", "0x0B": "wool", "0x0C": "rack_dry", "0x0D": "cool_air", "0x0E": "warm_air",
+        "0x10": "allergy_care", "0x13": "tub_clean", "0x19": "cotton_plus", "0x65": "baby_wear",
+        "0x66": "gym_clothes", "0x67": "blanket", "0x68": "blanket_refresh", "0x69": "rainy_season",
+        "0x6A": "single_garments", "0x6B": "deodorization", "0x6C": "small_load", "0x6D": "lingerie",
+        "0x6E": "easy_iron", "0x6F": "super_dry", "0x70": "economic_dry", "0x71": "big_size_item",
+        "0x72": "minimize_wrinkles", "0x73": "shoes_fabric_doll", "0x74": "full_size_load"
+      }
+    }
+  }
+}

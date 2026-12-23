@@ -1,0 +1,66 @@
+{
+  "models": [
+    "BDH_D30007_US"
+  ],
+  "name": "LG DLHC5502V heat pump dryer",
+  "kind": "dryer",
+  "size": 42,
+  "source": "https://github.com/anszom/rethink (cloud/devices/BDH_D30007_US.ts)",
+  "request": "F0ED112101000000180411120000",
+  "unlisted": "state",
+  "state": {
+    "at": 13,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "drying", "0x03": "paused", "0x04": "done",
+      "0x05": "error", "0x06": "diagnosis", "0x07": "drying", "0x08": "cooling", "0x09": "wrinkle_care",
+      "0x0A": "delayed", "0x0B": "detecting", "0x0C": "delayed", "0x0E": "detecting", "0x0F": "drying",
+      "0x10": "detecting", "0x11": "drying", "0x12": "drying", "0x13": "refreshing", "0x14": "drying",
+      "0x15": "drying", "0x16": "done", "0x17": "idle", "0x18": "wrinkle_care", "0x19": "drying",
+      "0x1A": "done", "0x1B": "done", "0x1C": "drying", "0x1D": "paused", "0x1E": "cooling"
+    }
+  },
+  "remaining": {"at": 9, "as": "be16"},
+  "total": {"at": 11, "as": "be16"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x02": "towels", "0x04": "bedding", "0x05": "perm_press", "0x07": "normal",
+        "0x08": "activewear", "0x09": "small_load", "0x0A": "delicates", "0x0D": "air_dry",
+        "0x0F": "bedding_refresh", "0x10": "power_dry", "0x11": "heavy_duty", "0x12": "condenser_care",
+        "0x13": "drum_care", "0x14": "down_jacket_refresh", "0x15": "timed_dry",
+        "0x16": "outerwear_refresh", "0x17": "quick_dry", "0x2C": "ai_dry", "0x2D": "silent_dry",
+        "0x2E": "shrinkage_relief", "0x32": "rainy_day", "0x33": "easy_ironing", "0xFF": "downloaded"
+      }
+    },
+    "downloaded_course": {
+      "at": 23,
+      "values": {"0x00": "none", "0x72": "wrinkle_prevention", "0x8C": "rack_dry"}
+    },
+    "dry_level": {
+      "at": 1,
+      "values": {
+        "0x00": "none", "0x01": "damp", "0x02": "less", "0x03": "normal", "0x04": "more", "0x05": "very"
+      }
+    },
+    "error": {
+      "at": 15,
+      "values": {
+        "0x01": "tE1", "0x02": "tE2", "0x03": "tE3", "0x04": "tE4", "0x05": "tE5", "0x06": "tE6",
+        "0x07": "CE1", "0x08": "CE2", "0x09": "HE1", "0x0A": "E1", "0x0B": "E3", "0x0C": "E4",
+        "0x0D": "E5", "0x0E": "OE", "0x0F": "Empty water container", "0x10": "dE1",
+        "0x11": "Filter clogged", "0x12": "Filter missing", "0x13": "EEPROM error", "0x14": "F1",
+        "0x15": "LE2", "0x16": "AE", "0x1F": "LE1", "0x26": "dE4", "0x28": "LE3", "0x2B": "dE2",
+        "0x2C": "PS", "0x2E": "HS", "0x2F": "Clothes not drying", "0x30": "nP", "0x31": "IR",
+        "0x32": "BF1", "0x33": "Gas error", "0x34": "dE5", "0x35": "Dehumidification error", "0x36": "LO",
+        "0x37": "CC"
+      }
+    },
+    "energy": {"at": 17, "as": "be16"},
+    "signal": {"at": 19, "not": 0},
+    "wrinkle_care": {"at": 24, "bit": "0x08"},
+    "drum_light": {"at": 24, "bit": "0x20"},
+    "damp_dry_signal": {"at": 24, "bit": "0x40"},
+    "remote_start": {"at": 26, "bit": "0x40"}
+  }
+}

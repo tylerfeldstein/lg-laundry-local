@@ -9,42 +9,13 @@ import { type Args, ciphers, parseArgs, usage } from './args.ts'
 import { checkHome, Problem } from './check.ts'
 import { config } from './config.ts'
 import { checkEncryptVal, ensureSetupKey } from './pki.ts'
+import { prompt } from './prompt.ts'
 import { connect, Session } from './session.ts'
-import { addSecret, startTranscript } from './transcript.ts'
+import { about, addPrivate, addSecret, startTranscript } from './transcript.ts'
 import { rejoin } from './wifi.ts'
 
 const JOIN_TIMEOUT = 15 * 60_000
 const TYPES: Record<string, string> = { '201': 'washer', '202': 'dryer' }
-
-async function prompt(question: string, hidden = false): Promise<string> {
-  process.stdout.write(question)
-  const stdin = process.stdin
-  const raw = hidden && stdin.isTTY
-  if (raw) stdin.setRawMode(true)
-  return new Promise((resolve) => {
-    let value = ''
-    const onData = (buf: Buffer) => {
-      for (const ch of buf.toString('utf8')) {
-        if (ch === '\r' || ch === '\n') {
-          stdin.off('data', onData)
-          if (raw) stdin.setRawMode(false)
-          stdin.pause()
-          process.stdout.write('\n')
-          resolve(value)
-          return
-        }
-        if (ch === '\u0003') {
-          if (raw) stdin.setRawMode(false)
-          process.exit(130)
-        }
-        if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1)
-        else value += ch
-      }
-    }
-    stdin.resume()
-    stdin.on('data', onData)
-  })
-}
 
 // The appliance's setup connection. When it isn't there yet, wait for this computer to join its network.
 async function connectAppliance(wait: boolean) {
@@ -99,9 +70,10 @@ async function main(args: Args) {
   let password = process.env.THINQ_WIFI_PASSWORD ?? ''
   addSecret(password)
   if (!args.infoOnly) {
-    if (!ssid) ssid = await prompt('Home Wi-Fi name (2.4 GHz) the appliance should join: ')
-    if (!password && args.security !== 'OPEN') password = await prompt('Home Wi-Fi password (not shown): ', true)
+    if (!ssid) ssid = await prompt('Home Wi-Fi name (2.4 GHz) the appliance should join: ', 'private')
+    if (!password && args.security !== 'OPEN') password = await prompt('Home Wi-Fi password (not shown): ', 'hidden')
     addSecret(password)
+    addPrivate(ssid)
     if (!ssid) throw new Error('the Wi-Fi name is needed')
     if (args.security !== 'OPEN' && password.length < 8) throw new Error('a Wi-Fi password has at least 8 characters')
   }
@@ -139,6 +111,7 @@ async function main(args: Args) {
       `protocol=${d.protocolVer} isReg=${d.isReg} lastError=${d.errorCode}/${d.subErrorCode}`,
   )
   const type = TYPES[d.deviceType ?? '']
+  if (d.uuid) about(type ?? 'appliance', d.uuid)
   if (!type)
     console.warn(`!! Type ${d.deviceType} is neither a washer (201) nor a dryer (202). lg_laundry can't read it.`)
   checkEncryptVal(d.encrypt_val, d.uuid, key.keyFile)

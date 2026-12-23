@@ -47,6 +47,20 @@ jobs:
       - run: pip install cryptography
       - run: python tests/end-to-end/run.py ${{ matrix.setup }}
 
+  decoding-tool:
+    name: Decoding tool with a real Home Assistant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install cryptography
+      - run: python tests/end-to-end/decode.py
+
   setup-tool:
     name: Setup tool (${{ matrix.os }}, Node ${{ matrix.node }})
     strategy:
@@ -69,6 +83,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: node src/setup.ts --help
+      - run: node src/decode.ts --help
 
   hassfest:
     name: Home Assistant manifest

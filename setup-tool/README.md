@@ -3,6 +3,9 @@
 Puts LG ThinQ2 appliances (washers, dryers) on your home Wi-Fi, where they enroll by themselves with Home Assistant's
 `lg_laundry`. [Install the integration](../docs/install.md) first.
 
+The folder also has the decoding tool, `src/decode.ts`, for models that the integration doesn't know:
+[other-models.md](../docs/other-models.md).
+
 It runs on a computer with Wi-Fi, because the computer has to join the appliance's own network for a minute. It needs
 [Node.js](https://nodejs.org) 22.18 or later (or [Bun](https://bun.sh)) and nothing else: no packages to install. Two
 appliances were set up with it, from a Mac with Bun. With Node.js it is tested against a simulated appliance, on a Mac and
@@ -89,8 +92,9 @@ key`). Nothing else uses it: the CA and client certificates come from `lg_laundr
 - The Wi-Fi password is read hidden from the terminal (or from `THINQ_WIFI_PASSWORD`), sent only inside `setApInfo`,
   never printed, never written to disk. As a second guard every printed line passes a filter that replaces the
   password and its base64 form with `***`.
-- `captures/` (gitignored): a transcript of each run, `setup-<time>.log`, and the appliance's `getDeviceInfo` answer,
-  `setup-<uuid>.json`.
+- `captures/` (gitignored): a log of each run, `setup-<time>.log`, in the [integration's form](../docs/logs.md) and without
+  the Wi-Fi's name, the full uuid or addresses, so it can be posted. Don't post `setup-<uuid>.json`, the appliance's whole
+  `getDeviceInfo` answer. The decoding tool keeps its log, its answers so far and the model file there too.
 - `pki/` (gitignored): the setup key pair.
 - `.gitignore` also keeps out keys, certificates and packet captures. Commit none.
 
@@ -112,9 +116,12 @@ pnpm test
 | `src/args.ts` | Flags and usage |
 | `src/config.ts` | Defaults and env overrides, the TLS profile, the OpenSSL path |
 | `src/pki.ts` | The setup key pair and the `encrypt_val` check |
-| `src/transcript.ts` | The transcript file and the password filter |
+| `src/prompt.ts` | Questions in the terminal |
+| `src/transcript.ts` | The log file, and what is left out of it |
+| `src/decode.ts` | The decoding tool |
+| `src/decoding/` | Its parts: the conversation (`guide.ts`), finding a value in the records (`find.ts`), making the file (`build.ts`), Home Assistant (`home.ts`), the known models (`models.ts`) |
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint and the tests with pnpm, then `node src/setup.ts --help` as a
+CI (`.github/workflows/ci.yml`) runs typecheck, lint and the tests with pnpm, then `--help` of both tools as a
 smoke test.
 
 Without an appliance, `node src/setup.ts --info-only` gives up after 10 seconds with

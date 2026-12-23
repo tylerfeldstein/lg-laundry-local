@@ -1,0 +1,97 @@
+{
+  "models": [
+    "FATIU21019"
+  ],
+  "name": "LG WM8900HBA front-load washer",
+  "kind": "washer",
+  "size": 48,
+  "source": "Read from the machine, one setting at a time (docs/developers/protocol.md); offsets first found by https://github.com/anszom/rethink",
+  "silent_when_off": true,
+  "unlisted": "all",
+  "state": {
+    "at": 21,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "paused", "0x03": "detecting", "0x05": "filling",
+      "0x06": "detergent", "0x07": "delayed", "0x09": "pre_wash", "0x0B": "washing", "0x0C": "rinsing",
+      "0x0D": "rinse_hold", "0x0E": "spinning", "0x0F": "drying", "0x10": "done", "0x15": "refreshing",
+      "0x17": "error", "0x1B": "idle", "0x1C": "paused", "0x1D": "washing", "0x22": "diagnosis",
+      "0x23": "door_open_pause", "0x24": "confirm_start"
+    }
+  },
+  "ignore": [
+    "00 00 00 0E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  ],
+  "remaining": {"at": 13, "as": "be16"},
+  "total": {"at": 15, "as": "be16"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x05": "allergiene", "0x0D": "bedding", "0x16": "delicates",
+        "0x23": "heavy_duty", "0x2E": "normal", "0x30": "perm_press", "0x3C": "sanitary",
+        "0x4A": "speed_wash", "0x4E": "spin_only", "0x54": "towels", "0x55": "tub_clean",
+        "0x5A": "bright_whites", "0x63": "sportswear", "0xFF": "downloaded"
+      }
+    },
+    "downloaded_course": {
+      "at": 23,
+      "values": {
+        "0x00": "none", "0x65": "sweat_stains", "0x67": "swimwear", "0x68": "baby_clothes",
+        "0x69": "small_load", "0x6A": "overnight", "0x6B": "single_garments", "0x6D": "rainy_day",
+        "0x6E": "gym_clothes", "0x6F": "color_care", "0x70": "denim", "0x71": "full_load",
+        "0x73": "beachwear", "0x74": "new_clothes", "0x76": "half_load", "0x78": "econo_wash",
+        "0x79": "delicate_dresses", "0xDD": "hand_wash_wool"
+      }
+    },
+    "soil": {
+      "at": 1,
+      "values": {
+        "0x00": "not_selected", "0x01": "light", "0x02": "light_normal", "0x03": "normal",
+        "0x04": "normal_heavy", "0x05": "heavy"
+      }
+    },
+    "wash_temperature": {
+      "at": 2,
+      "values": {
+        "0x00": "none", "0x0D": "tap_cold", "0x0E": "cold", "0x0F": "eco_warm", "0x10": "warm",
+        "0x11": "warm_rinse", "0x12": "hot", "0x13": "extra_hot"
+      }
+    },
+    "spin": {
+      "at": 4,
+      "values": {
+        "0x00": "none", "0x0C": "no_spin", "0x0D": "low", "0x0E": "medium", "0x0F": "high",
+        "0x10": "extra_high"
+      }
+    },
+    "extra_rinse": {
+      "at": 3,
+      "values": {"0x00": 0, "0x0E": 0, "0x0F": 1, "0x10": 2, "0x11": 3}
+    },
+    "rinses_left": {"at": 27, "as": "number"},
+    "delay_wash": {"at": 11, "as": "be16"},
+    "energy": {"at": 18, "as": "number"},
+    "tub_clean_count": {"at": 28, "as": "number"},
+    "error": {
+      "at": 19,
+      "values": {
+        "0x02": "IE", "0x03": "OE", "0x04": "UE", "0x05": "FE", "0x06": "AE", "0x07": "PE", "0x08": "tE",
+        "0x09": "LE", "0x0A": "CE", "0x0B": "dHE", "0x0C": "PF", "0x0D": "FF", "0x0E": "dCE",
+        "0x0F": "EE", "0x10": "LOE", "0x13": "PS", "0x14": "dE1", "0x15": "dE2", "0x17": "vS",
+        "0x23": "PF", "0x29": "Sud", "0x2B": "Ed1", "0x2C": "Ed2", "0x2D": "Ed3", "0x2E": "Ed4",
+        "0x2F": "Ed5"
+      }
+    },
+    "signal": {"at": 29, "not": 0},
+    "cold_wash": {"at": 34, "bit": "0x04"},
+    "turbo_wash": {"at": 34, "bit": "0x20"},
+    "pre_wash": {"at": 34, "bit": "0x40"},
+    "steam": {"at": 35, "bit": "0x10"},
+    "rinse_spin": {"at": 35, "bit": "0x20"},
+    "fresh_care": {"at": 36, "bit": "0x40"},
+    "remote_start": {"at": 37, "bit": "0x10"},
+    "child_lock": {"at": 37, "bit": "0x20"},
+    "add_item": {"at": 37, "bit": "0x80"},
+    "ai_dd": {"at": 40, "bit": "0x01"}
+  }
+}

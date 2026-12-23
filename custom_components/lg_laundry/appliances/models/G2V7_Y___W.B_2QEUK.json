@@ -1,0 +1,53 @@
+{
+  "models": [
+    "G2V7_Y___W.B_2QEUK"
+  ],
+  "name": "LG F2NX50S9TKC front-load washer",
+  "kind": "washer",
+  "size": 67,
+  "source": "https://github.com/anszom/rethink (cloud/devices/G2V7_Y___W.B_2QEUK.ts)",
+  "unlisted": "state",
+  "state": {
+    "at": 21,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "paused", "0x03": "detecting", "0x07": "delayed",
+      "0x0B": "washing", "0x0C": "rinsing", "0x0E": "spinning", "0x10": "done"
+    }
+  },
+  "remaining": {"at": 13, "as": "be16"},
+  "total": {"at": 15, "as": "be16"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x04": "allergy_care", "0x13": "eco_40_60", "0x1D": "easy_care", "0x2B": "mixed_fabric",
+        "0x2E": "cotton", "0x4B": "quick_14", "0x4F": "activewear", "0x5E": "hand_wool",
+        "0x72": "ai_wash", "0x7A": "turbo_wash_39", "0x88": "microplastic_care", "0xFF": "downloaded"
+      }
+    },
+    "wash_temperature": {
+      "at": 2,
+      "values": {
+        "0x00": "none", "0x01": "20c", "0x02": "30c", "0x03": "40c", "0x05": "60c", "0x06": "95c",
+        "0x08": "cold"
+      }
+    },
+    "spin": {
+      "at": 4,
+      "values": {
+        "0x00": "none", "0x01": "400_rpm", "0x04": "800_rpm", "0x06": "1000_rpm", "0x08": "1200_rpm",
+        "0x0C": "no_spin"
+      }
+    },
+    "extra_rinse": {"at": 39, "as": "number", "mask": "0x40"},
+    "delay_wash": {"at": 11, "as": "be16"},
+    "energy": {"at": 17, "as": "be16"},
+    "tub_clean_count": {"at": 28, "as": "number"},
+    "intensive": {"at": 34, "bit": "0x08"},
+    "turbo_wash": {"at": 34, "bit": "0x20"},
+    "pre_wash": {"at": 34, "bit": "0x40"},
+    "door": {"at": 37, "bit": "0x01", "inverted": true},
+    "child_lock": {"at": 37, "bit": "0x20"},
+    "remote_start": {"at": 37, "bit": "0x10"}
+  }
+}

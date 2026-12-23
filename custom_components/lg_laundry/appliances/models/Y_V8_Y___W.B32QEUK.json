@@ -1,0 +1,100 @@
+{
+  "models": [
+    "Y_V8_Y___W.B32QEUK",
+    "Y_V8_Y___W.B_2QEUK"
+  ],
+  "name": "LG F2WR709S2W and similar front-load washers",
+  "kind": "washer",
+  "size": 37,
+  "source": "https://github.com/anszom/rethink (cloud/devices/Y_V8_Y___W.B32QEUK.ts)",
+  "state": {
+    "at": 0,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "paused", "0x03": "delayed", "0x04": "detecting",
+      "0x06": "washing", "0x07": "rinsing", "0x08": "spinning", "0x09": "drying", "0x0A": "done",
+      "0x0B": "cooling", "0x0C": "rinse_hold", "0x0E": "refreshing", "0x0F": "refreshing",
+      "0x10": "idle", "0x12": "error"
+    }
+  },
+  "remaining": {"at": 1, "as": "h:m"},
+  "total": {"at": 3, "as": "h:m"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x01": "cotton", "0x02": "easy_care", "0x04": "eco_40_60", "0x05": "duvet",
+        "0x07": "mix", "0x08": "sportswear", "0x09": "silent_wash", "0x0C": "speed_14",
+        "0x0E": "rinse_spin", "0x12": "tub_clean", "0x17": "spin_only", "0x1B": "wool",
+        "0x20": "delicate", "0x2D": "allergy_spasteam", "0x30": "quick_tub_clean",
+        "0x31": "turbo_wash_39", "0x3A": "ai_wash", "0x3B": "microplastic_care"
+      }
+    },
+    "spin": {
+      "at": 8,
+      "values": {
+        "0x00": "none", "0x01": "no_spin", "0x02": "400_rpm", "0x03": "600_rpm", "0x04": "700_rpm",
+        "0x05": "800_rpm", "0x06": "900_rpm", "0x07": "1000_rpm", "0x08": "1100_rpm", "0x09": "1200_rpm",
+        "0x0A": "1400_rpm", "0x0B": "1600_rpm", "0xFF": "max"
+      }
+    },
+    "wash_temperature": {
+      "at": 9,
+      "values": {
+        "0x00": "none", "0x01": "cold", "0x02": "20c", "0x03": "30c", "0x04": "40c", "0x05": "50c",
+        "0x06": "60c", "0x07": "95c"
+      }
+    },
+    "delay_wash": {"at": 12, "as": "h:m"},
+    "energy": {"at": 28, "as": "be16"},
+    "tub_clean_count": {"at": 21, "as": "number"},
+    "error": {
+      "at": 6,
+      "values": {
+        "0x01": "DE2", "0x02": "DE1", "0x03": "IE", "0x04": "OE", "0x05": "UE", "0x06": "FE",
+        "0x07": "PE", "0x08": "TE", "0x09": "LE", "0x0B": "dHE", "0x0C": "PF", "0x0D": "FF",
+        "0x0E": "DCE", "0x0F": "AE", "0x10": "EEPROM error", "0x11": "PS", "0x12": "DE4", "0x13": "VS",
+        "0x14": "LE8", "0x15": "LE9", "0x16": "ED1", "0x17": "ED2", "0x18": "ED3", "0x19": "ED4",
+        "0x1A": "ED5"
+      }
+    },
+    "remote_start": {"at": 15, "bit": "0x02"},
+    "door_locked": {"at": 15, "bit": "0x40"},
+    "soil": {
+      "at": 7,
+      "values": {
+        "0x00": "not_selected", "0x01": "turbowash", "0x02": "time_save", "0x03": "normal",
+        "0x04": "intensive"
+      }
+    },
+    "rinse": {
+      "at": 10,
+      "values": {
+        "0x00": "none", "0x01": "normal", "0x02": "rinse_plus", "0x03": "rinse_plus_2",
+        "0x04": "normal_hold", "0x05": "rinse_plus_hold"
+      }
+    },
+    "downloaded_course": {
+      "at": 20,
+      "values": {
+        "0x00": "none", "0x34": "kids_clothes", "0x35": "school_uniform", "0x36": "swimwear",
+        "0x37": "rainy_season", "0x38": "gym_clothes", "0x39": "jeans", "0x3A": "blanket",
+        "0x3B": "sweat_stains", "0x3E": "single_garments", "0x3F": "colour_protection",
+        "0x40": "noise_minimize", "0x47": "baby_care", "0x48": "hygiene", "0x49": "small_load",
+        "0x4A": "lingerie", "0x4B": "wool", "0x4C": "skin_care", "0x4D": "cold_wash",
+        "0x64": "rinse_spin", "0x65": "lightly_soiled_items", "0x66": "minimize_detergent_residue",
+        "0x67": "1hr_wash", "0x6B": "sleeve_hems_and_collars", "0x6C": "juice_food_stains",
+        "0x6F": "minimize_wrinkles", "0x71": "quick_tub_clean", "0x79": "drain", "0x7A": "spin",
+        "0x84": "silent_wash", "0x86": "microplastic_care"
+      }
+    },
+    "child_lock": {"at": 15, "bit": "0x80"},
+    "wrinkle_care": {"at": 15, "bit": "0x20"},
+    "turbo_wash": {"at": 14, "bit": "0x01"},
+    "pre_wash": {"at": 14, "bit": "0x40"},
+    "steam": {"at": 14, "bit": "0x80"},
+    "crease_care": {"at": 14, "bit": "0x02"},
+    "steam_softener": {"at": 14, "bit": "0x04"},
+    "medic_rinse": {"at": 14, "bit": "0x10"},
+    "ai_dd": {"at": 16, "bit": "0x01"}
+  }
+}

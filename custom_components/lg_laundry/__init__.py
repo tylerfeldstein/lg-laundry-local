@@ -14,7 +14,6 @@ Configured in configuration.yaml (`lg_laundry:`), imported into one config entry
 from __future__ import annotations
 
 from dataclasses import dataclass
-import logging
 from pathlib import Path
 import re
 from urllib.parse import urlparse
@@ -28,7 +27,7 @@ from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from .appliances import protocol
+from .appliances import Library, protocol
 from .card import async_register_card
 from .const import (
     CONF_API_SERVER,
@@ -42,15 +41,18 @@ from .const import (
     DEFAULT_HTTPS_PORT,
     DEFAULT_MQTT_PORT,
     DOMAIN,
+    MODEL_FILES,
 )
 from .hub import Appliance, Hub
+from .log import Log, hide
 from .server import https
 from .server.certs import COMMON_HOST, SETUP_HOSTS, CAError, open_authority, tls_context
 from .server.https import Enrollment
 from .server.views import register_views
+from .tool import register_tool_views
 from .transport import Broker, BuiltIn
 
-_LOGGER = logging.getLogger(__name__)
+log = Log("init")
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 OLD_CA_DIR = "/etc/lg-laundry-ca"  # the default until 1.1
@@ -132,6 +134,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         f"ssl://{conf.get(CONF_MQTT_HOST, COMMON_HOST)}:{conf.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT)}"
     )
     hosts = [*SETUP_HOSTS, urlparse(conf[CONF_API_SERVER]).hostname, urlparse(mqtt_server).hostname]
+    for host in hosts[len(SETUP_HOSTS):]:
+        if host not in SETUP_HOSTS:
+            hide(host, "your server")
+    hide(conf.get(CONF_CA_DIR), "ca_dir")
+    register_tool_views(hass)
     default_dir = Path(hass.config.path("lg_laundry_ca"))
 
     def open_ca():
@@ -143,11 +150,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     try:
         authority = await hass.async_add_executor_job(open_ca)
     except CAError as err:
-        _LOGGER.error("Appliances can't be set up: %s", err)
+        log.error("ca_unusable", "Appliances can't be set up: the CA can't be used", reason=err)
         hass.data[DOMAIN] = _Settings(conf, None, str(err))
     else:
         for note in authority.notes:
-            _LOGGER.warning(note)
+            log.warning("ca", note)
         enrollment = Enrollment(conf[CONF_API_SERVER], mqtt_server, authority)
         hass.data[DOMAIN] = _Settings(conf, enrollment)
         register_views(hass, enrollment)
@@ -181,7 +188,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for old in er.async_entries_for_config_entry(registry, entry.entry_id):
         if old.domain == "switch" or (old.domain == "sensor" and old.unique_id.endswith("_cycles")):
             registry.async_remove(old.entity_id)
-    hub = entry.runtime_data = Hub(hass, appliances, transport)
+    models = await hass.async_add_executor_job(Library)
+    for file, reason in await hass.async_add_executor_job(models.load_own, Path(hass.config.path(MODEL_FILES))):
+        log.error("model_file_unusable", "A model file can't be used", file=file, reason=reason)
+    hub = entry.runtime_data = Hub(hass, appliances, transport, models)
 
     async def stop(*_) -> None:
         await hub.async_stop()
@@ -190,7 +200,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         try:
             await hub.async_start()
         except OSError as err:
-            _LOGGER.error("LG appliances can't be reached: %s", err)
+            log.error("not_started", "The appliances can't be reached", reason=err)
 
     if isinstance(transport, BuiltIn):
         try:
@@ -218,10 +228,10 @@ async def _serve_https(hass: HomeAssistant, entry: ConfigEntry, enrollment: Enro
         runner = await https.serve(port, context, enrollment)
     except OSError as err:
         # Appliances that are already set up don't need it.
-        _LOGGER.error(
-            "Can't serve https://common.lgthinq.com on port %s (%s). Appliances already set up keep working, but no new one can "
-            "be set up. If something else on this machine uses the port, let that pass the requests on: "
-            "docs/server-setup.md, \"Port 443 is taken\"", port, err,
+        log.error(
+            "https_port_taken", "Can't serve https://common.lgthinq.com. Appliances already set up keep working, but no new one "
+            "can be set up. If something else on this machine uses the port, let that pass the requests on: "
+            "docs/server-setup.md, \"Port 443 is taken\"", port=port, reason=err,
         )
         return
 

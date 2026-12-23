@@ -28,12 +28,12 @@ change. An animated card draws what each machine is doing.
 |---|---|---|
 | LG WM8900HBA front-load washer | `FATIU21019` (type 201) | Tested on the machine: every setting |
 | LG dryer | `UDV_TI4441_US` (type 202) | Tested on the machine: every setting |
-| LG WM4000HWA, WM3850HVA washers | `F3P2CYUBE__`, `F3P2CYUBW__` | Decoded from another project's captures; not tried on a machine |
-| LG 24-inch dryers | `RC90U2_WW`, `RC90V9_WW` | Status and times, from another project's captures; not tried on a machine |
+| 28 more washers, washer-dryers and dryers | [The list](docs/other-models.md#models-with-a-file) | From another project's captures; not tried on a machine by us |
 
-Other ThinQ2 washers and dryers (the ones that set up through an `LGE_...` Wi-Fi network) use the same setup and MQTT
-protocol, but may lay out their status record differently. If the integration can't read yours, it says so in the log,
-and its diagnostics file has what is needed to add it. Please open an issue with that file.
+Other ThinQ2 washers and dryers (the ones that set up through an `LGE_...` Wi-Fi network) use the same setup and messages,
+but may order the bytes of their status differently. For those there is a [decoding tool](docs/other-models.md): it tells
+you what to press on the machine, works out what each byte means, and Home Assistant shows the values at once. No code
+needed. Or [open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=unsupported-model.yml).
 
 ## How it works
 
@@ -62,11 +62,11 @@ stay as it is. The setup tool is used on a Mac and tested on Linux; Windows shou
 | Path | What |
 |---|---|
 | `custom_components/lg_laundry/` | The integration |
-| `custom_components/lg_laundry/appliances/` | What the appliances say: the messages, and the washers' and dryers' status records. Start here to add a model |
+| `custom_components/lg_laundry/appliances/` | What the appliances say: the messages, and in `models/` one file per model with what its status bytes mean |
 | `custom_components/lg_laundry/server/` | What takes the place of LG's cloud: certificates, HTTPS and MQTT |
 | `custom_components/lg_laundry/frontend/` | The card and the machine drawings |
-| `setup-tool/` | The network check and Wi-Fi setup (TypeScript, Node.js; Mac, Linux, Windows) |
-| `docs/` | Install, your own proxy or broker, the card; `docs/developers/` has the protocol notes |
+| `setup-tool/` | The network check, Wi-Fi setup and the decoding tool (TypeScript, Node.js; Mac, Linux, Windows) |
+| `docs/` | Install, your own proxy or broker, the card; other models, the log; `docs/developers/` has the protocol and the model files |
 | `examples/` | `home-assistant/`: configuration, a dashboard, the Live Activity. `own-servers/`: nginx, Caddy, Traefik and Mosquitto |
 | `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |
 | `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte |
@@ -95,8 +95,8 @@ Better yet, hire me. My washer has steady work; I'd like some too. I taught my w
 ## Credits and license
 
 The status records were decoded from these appliances, guided by
-[anszom/rethink](https://github.com/anszom/rethink). Its per-model decoders (WM4000HWA, RV13 dryers) share many of
-these offsets and codes, which are credited inline in `appliances/` and [docs/developers/protocol.md](docs/developers/protocol.md).
+[anszom/rethink](https://github.com/anszom/rethink). The model files for all
+other appliances come from its per-model decoders; each names its source.
 Released under the GNU General Public License v2, the same as rethink ([LICENSE](LICENSE)).
 
 This project isn't affiliated with or endorsed by LG Electronics. LG and ThinQ are trademarks of LG Electronics.

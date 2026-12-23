@@ -10,12 +10,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-import logging
 import ssl
 
 from ..appliances.protocol import command_topic, did_from_topic
+from ..log import Log
 
-_LOGGER = logging.getLogger(__name__)
+log = Log("mqtt")
 
 CONNECT_TIMEOUT = 20.0
 MAX_PACKET = 256 * 1024  # a deploy message is about 4 KB
@@ -73,7 +73,7 @@ class MqttServer:
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = (writer.get_extra_info("peername") or ("?",))[0]
         if len(self._open) >= MAX_CONNECTIONS:
-            _LOGGER.warning("Refused a connection from %s: too many are open", peer)
+            log.warning("refused", "Refused a connection: too many are open", peer=peer, open=len(self._open))
             writer.close()
             return
         self._open.add(writer)
@@ -83,25 +83,25 @@ class MqttServer:
             client_id, keepalive = _parse_connect(body)
             did = did_from_topic(client_id)
             if did is None or did != client_id.lower():
-                _LOGGER.warning("Refused %s: its client id %r isn't an appliance's uuid", peer, client_id[:64])
+                log.warning("refused", "Refused a client whose id isn't an appliance's", peer=peer, length=len(client_id))
                 writer.write(_packet(CONNACK, b"\x00\x02"))
                 await writer.drain()
                 return
             self.disconnect(did)  # a new connection replaces the old one
             client = self.clients[did] = _Client(did, writer)
             writer.write(_packet(CONNACK, b"\x00\x00"))
-            _LOGGER.info("%s connected from %s", did, peer)
+            log.info("connected", "The appliance connected", did, peer=peer)
             await self._session(client, reader, keepalive * 1.5 if keepalive else None)
         except (asyncio.IncompleteReadError, TimeoutError, ConnectionError, ssl.SSLError):
             pass
         except ProtocolError as err:
-            _LOGGER.warning("Closed the connection from %s: %s", peer, err)
+            log.warning("closed", "Closed a connection", client.did if client else None, peer=peer, reason=err)
         finally:
             self._open.discard(writer)
             if client is not None:
                 if self.clients.get(client.did) is client:
                     del self.clients[client.did]
-                _LOGGER.info("%s disconnected", client.did)
+                log.info("disconnected", "The appliance disconnected", client.did)
             writer.close()
 
     async def _session(self, client: _Client, reader: asyncio.StreamReader, timeout: float | None) -> None:
@@ -115,12 +115,12 @@ class MqttServer:
                     packet_id, rest = _take(rest, 2)
                     writer.write(_packet(PUBACK if qos == 1 else PUBREC, packet_id))
                 if did_from_topic(topic) != client.did:
-                    _LOGGER.warning("Ignored a message from %s on another topic, %r", client.did, topic[:120])
+                    log.warning("wrong_topic", "Ignored a message on a topic that isn't the appliance's", client.did, topic=topic[:120])
                     continue
                 try:
                     self.on_message(client.did, rest)
                 except Exception:  # one bad message must not end the connection
-                    _LOGGER.exception("Failed on a message from %s", client.did)
+                    log.exception("failed", "Failed on a message from the appliance", client.did)
             elif kind == PUBREL:
                 writer.write(_packet(PUBCOMP, body[:2]))
             elif kind == SUBSCRIBE:
@@ -130,7 +130,7 @@ class MqttServer:
                     topic, rest = _string(rest)
                     _qos, rest = _take(rest, 1)
                     if topic.lower() != command_topic(client.did):
-                        _LOGGER.debug("%s listens to %r, where nothing is sent", client.did, topic[:120])
+                        log.debug("other_topic", "The appliance listens where nothing is sent", client.did, topic=topic[:120])
                     granted += b"\x00"  # everything is sent with QoS 0
                 writer.write(_packet(SUBACK, packet_id + granted))
             elif kind == UNSUBSCRIBE:

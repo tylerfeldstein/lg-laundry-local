@@ -11,18 +11,26 @@ from pathlib import Path
 import pytest
 
 from lg_laundry import appliances
-from lg_laundry.appliances import dryer, protocol, washer
+from lg_laundry.appliances import protocol, settings
+from lg_laundry.appliances.models import BUILT_IN, ModelError, build
 
 RECORDINGS = Path(__file__).resolve().parents[1] / "recordings"
+LIBRARY = appliances.Library()
+OURS = {protocol.WASHER: "FATIU21019", protocol.DRYER: "UDV_TI4441_US"}
 
 
-def statuses(name: str, kind: str) -> list:
-    out = []
-    for line in (RECORDINGS / name).read_text().splitlines():
-        status = appliances.decode(kind, json.loads(line)["data"])
-        if status is not None:
-            out.append(status)
-    return out
+def read(kind: str, data: str, model: str | None = None, library: appliances.Library = LIBRARY) -> appliances.Status | None:
+    """What the hub does with a frame."""
+    found = appliances.record(data)
+    if found is None or found[0] != kind:
+        return None
+    layout = appliances.layout_for(library, kind, model, found[1])
+    return appliances.decode(layout, found[1]) if layout else None
+
+
+def statuses(name: str, kind: str) -> list[appliances.Status]:
+    rows = [json.loads(line) for line in (RECORDINGS / name).read_text().splitlines()]
+    return [s for row in rows if (s := read(kind, row["data"], OURS[kind])) is not None]
 
 
 def phases(items: list) -> list[str]:
@@ -37,46 +45,76 @@ def phases(items: list) -> list[str]:
 def test_washer_normal_then_spin_only():
     items = statuses("washer-normal-then-spin-only.jsonl", protocol.WASHER)
     assert phases(items) == ["washing", "rinsing", "spinning", "done", "off", "spinning"]
-    first = items[0].washer
-    assert washer.COURSES[first.course] == "normal"
-    assert washer.TEMPERATURES[first.temperature] == "warm"
-    assert first.turbo_wash  # Normal turns TurboWash on by itself
-    assert first.extra_rinse == 0 and first.rinses_left == 1
-    assert washer.COURSES[items[-1].washer.course] == "spin_only"
+    first = items[0]
+    assert first.value("course") == "normal"
+    assert first.value("wash_temperature") == "warm"
+    assert first.value("turbo_wash") is True  # Normal turns TurboWash on by itself
+    assert first.value("extra_rinse") == 0 and first.value("rinses_left") == 1
+    assert items[-1].value("course") == "spin_only"
     assert all(s.state is not None for s in items), "every state code is known"
 
 
 def test_washer_towels_with_extra_rinse():
     items = statuses("washer-towels-extra-rinse.jsonl", protocol.WASHER)
+    # The blank record right after power-on is left out ("ignore" in the model file).
     assert phases(items) == ["idle", "detecting", "washing", "rinsing", "spinning", "done", "off"]
     start = next(s for s in items if s.state == "detecting")
-    w = start.washer
-    assert washer.COURSES[w.course] == "towels"
-    assert washer.TEMPERATURES[w.temperature] == "warm"
-    assert washer.SPIN_SPEEDS[w.spin] == "extra_high"
-    assert washer.SOIL_LEVELS[w.soil] == "normal"
-    assert w.extra_rinse == 1 and not w.turbo_wash and w.remote_start
     assert start.total == 71
+    expected = {"course": "towels", "wash_temperature": "warm", "spin": "extra_high", "soil": "normal", "extra_rinse": 1}
+    assert {k: start.value(k) for k in expected} == expected
+    assert start.value("turbo_wash") is False and start.value("remote_start") is True
     # Rinses left counts down 4 (Towels' 3 + the extra one) to 0, one per rinse.
     left = []
     for s in items:
-        if s.running and (not left or left[-1] != s.washer.rinses_left):
-            left.append(s.washer.rinses_left)
+        if s.running and (not left or left[-1] != s.value("rinses_left")):
+            left.append(s.value("rinses_left"))
     assert left == [4, 3, 2, 1, 0]
 
 
 def test_dryer_drying():
     items = statuses("dryer-normal.jsonl", protocol.DRYER)
     assert items and all(s.state == "drying" for s in items)
-    d = items[0].dryer
-    assert dryer.COURSES[d.course] == "normal"
+    assert items[0].value("course") == "normal"
+    assert items[0].value("time_dry") is None  # only on Time Dry
     assert all(s.remaining <= s.total for s in items)
+
+
+OTHER_MODELS = json.loads((RECORDINGS / "other-models.json").read_text())
+
+
+@pytest.mark.parametrize("model", OTHER_MODELS)
+def test_other_models(model):
+    """Real frames from anszom/rethink's tests (GPL v2), with the values its own decoder for the model reads from them."""
+    layout = LIBRARY.find(model)
+    for frame, state, remaining, total, values in OTHER_MODELS[model]:
+        status = read(layout.kind, frame, model)
+        assert (status.state, status.remaining, status.total) == (state, remaining, total)
+        assert {key: reading.value for key, reading in status.settings.items()} == values
+
+
+def test_model_files():
+    """Every file is valid, and everything in it has a name on the screen."""
+    names = json.loads((BUILT_IN.parents[1] / "translations/en.json").read_text())["entity"]
+    assert set(names["sensor"]["status"]["state"]) == set(settings.STATES)
+    for key, kind in settings.KINDS.items():
+        assert names["sensor" if kind in (settings.TEXT, settings.NUMBER) else "binary_sensor"][key]["name"]
+    seen: set[str] = set()
+    for file in BUILT_IN.glob("*.json"):
+        layout = LIBRARY.find(file.stem)
+        assert layout.id == file.stem, "a file is named after its first model"
+        assert not seen & set(layout.models)
+        seen.update(layout.models)
+        assert layout.request in (None, *protocol.STATUS_REQUESTS)
+        for key, field in layout.fields.items():
+            assert key in settings.KINDS
+            if field.kind == settings.TEXT:
+                assert set(field.values.values()) <= set(names["sensor"][key]["state"]), (file.name, key)
 
 
 @pytest.mark.parametrize("kind", [protocol.WASHER, protocol.DRYER])
 def test_rejects_garbage(kind):
-    assert appliances.decode(kind, "not hex") is None
-    assert appliances.decode(kind, "AA05BB") is None
+    assert read(kind, "not hex") is None
+    assert read(kind, "AA05BB") is None
 
 
 def test_short_frame_checksum():
@@ -86,7 +124,7 @@ def test_short_frame_checksum():
     assert protocol.frame(broken) is None
 
 
-# Real frames from other models, captured by anszom/rethink (tests/cloud/devices/, GPL v2).
+# From anszom/rethink too.
 WM4000HWA_RUNNING = (
     "aa6020ec002b00040d0f0f2e000000000000000038003800000000032469000000023b0400000000200000100040010000002b00040d0f0f2e00000000"
     "00000000280028000000000b0369030000023b040000000020000010004001000001bb"
@@ -98,13 +136,11 @@ RC90V9_DRYING = "AA3C30EC0019020224030007000401020000000000050000AD0100000071000
 RC90V9_COOLING = "AA3C30EC00190200030300070004010400000000000500043F010000007100001902000203000700040105000000002005000444010000007100A8BB"
 
 
-def test_washer_with_other_frames():
-    status = appliances.decode(protocol.WASHER, WM4000HWA_RUNNING)
+def test_model_without_a_file_is_read_like_a_similar_one():
+    status = read(protocol.WASHER, WM4000HWA_RUNNING, "NOT_IN_A_FILE")
     assert (status.state, status.remaining, status.total) == ("washing", 40, 40)
-    w = status.washer
-    assert washer.COURSES[w.course] == "normal"
-    assert w.extra_rinse == 1 and w.rinses_left == 2 and w.turbo_wash and w.remote_start and w.tub_clean_count == 59
-    assert appliances.decode(protocol.WASHER, WM4000HWA_OFF).state == "off"
+    assert status.value("course") == "normal" and status.value("tub_clean_count") == 59
+    assert read(protocol.WASHER, WM4000HWA_OFF, "NOT_IN_A_FILE").state == "off"
 
 
 @pytest.mark.parametrize(
@@ -117,25 +153,81 @@ def test_washer_with_other_frames():
     ],
 )
 def test_24_inch_dryer(frame, expected):
-    status = appliances.decode(protocol.DRYER, frame)
+    status = read(protocol.DRYER, frame, "NOT_IN_A_FILE")
     assert (status.state, status.remaining, status.total) == expected
-    assert status.dryer is None  # its settings have other codes
+    assert not status.settings, "only the state and times: other models of this size may have other codes"
+    assert read(protocol.DRYER, frame, "RC90V9_WW").value("course") is not None
 
 
-def test_unknown_layout_is_told_apart_from_other_frames():
-    long_record = bytes([0x30, 0xEB, 0, 30]) + bytes(30)
-    assert appliances.decode(protocol.DRYER, protocol.aabb(long_record)) is None
-    assert appliances.unsupported(protocol.DRYER, protocol.aabb(long_record))
-    other_washer = bytes([0x20, 0xEC]) + bytes(60)
-    assert appliances.unsupported(protocol.WASHER, protocol.aabb(other_washer))
-    # The machines we know send many other frames all the time; none of them may raise the warning.
+def test_other_frames_are_not_a_status():
+    """The machines send many other frames all the time; only status records may lead to a message about the layout."""
     for name, kind in (
         ("washer-normal-then-spin-only.jsonl", protocol.WASHER),
         ("washer-towels-extra-rinse.jsonl", protocol.WASHER),
         ("dryer-normal.jsonl", protocol.DRYER),
     ):
         rows = [json.loads(line) for line in (RECORDINGS / name).read_text().splitlines()]
-        assert not any(appliances.unsupported(kind, row["data"]) for row in rows if "data" in row)
+        found = [r for row in rows if "data" in row and (r := appliances.record(row["data"]))]
+        assert found and {(k, len(rec)) for k, rec in found} == {(kind, LIBRARY.find(OURS[kind]).size)}
+
+
+def test_unknown_record_is_found():
+    rec = bytes(range(1, 31))
+    assert appliances.record(protocol.aabb(bytes([0x30, 0xEB, 0, 30]) + rec)) == (protocol.DRYER, rec)
+    assert appliances.record(protocol.aabb(bytes([0x30, 0xEC, 0, 30]) + bytes(30) + bytes([0, 30]) + rec)) == (protocol.DRYER, rec)
+    assert read(protocol.DRYER, protocol.aabb(bytes([0x30, 0xEB, 0, 30]) + rec), "NEW") is None
+
+
+OWN = {
+    "models": ["NEW_DRYER"], "kind": "dryer", "size": 30, "state": {"at": 0, "values": {"0x00": "off", "0x01": "drying"}},
+    "remaining": {"at": 1, "as": "h:m"},
+    "fields": {
+        "course": {"at": 3, "values": {"0x04": "Cotton + Extra"}},
+        "water_level": {"at": 5, "name": "Water level"},
+        "wrinkle_care": {"at": 6, "bit": "0x07", "inverted": True},
+    },
+}
+
+
+def test_own_model_file(tmp_path):
+    library = appliances.Library()
+    (tmp_path / "a.json").write_text(json.dumps(OWN))
+    (tmp_path / "b.json").write_text("{")
+    (tmp_path / "c.json").write_text(json.dumps({"models": ["RV13D5JSD_D_US"], "extends": "RV13D5JSD_D_US", "fields": {"course": None}}))
+    problems = library.load_own(tmp_path)
+    assert [name for name, _ in problems] == ["b.json"]
+    rec = bytes([1, 1, 5, 4, 0, 9, 7]) + bytes(23)
+    status = read(protocol.DRYER, protocol.aabb(bytes([0x30, 0xEB, 0, 30]) + rec), "NEW_DRYER", library)
+    assert (status.state, status.remaining, status.total) == ("drying", 65, 0)
+    assert {k: r.value for k, r in status.settings.items()} == {"course": "Cotton + Extra", "water_level": 9, "wrinkle_care": False}
+    own = library.find("RV13D5JSD_D_US")  # the user's file wins, and keeps what it doesn't change
+    assert own.own and "course" not in own.fields and "dry_level" in own.fields
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"models": ["../../secrets"]}, "not a ThinQ model"),
+        ({"models": []}, "ThinQ model"),
+        ({"kind": "oven"}, "washer or dryer"),
+        ({"size": 100000}, "size"),
+        ({"size": 2.5}, "size"),
+        ({"request": "F024"}, "come with the integration"),
+        ({"state": {"at": 40, "values": {"0x00": "off"}}}, "0 to 29"),
+        ({"state": {"at": True, "values": {"0x00": "off"}}}, "0 to 29"),
+        ({"state": {"at": 0, "values": {"0x00": "flying"}}}, "not one of"),
+        ({"remaining": {"at": 29, "as": "h:m"}}, "0 to 28"),
+        ({"fields": {"water_level": {"at": 5}}}, "needs a \"name\""),
+        ({"fields": {"course": {"at": 5, "bit": "0x01"}}}, "must be a text"),
+        ({"fields": {"steam": {"at": 5, "bit": "0x00"}}}, "mask is 0"),
+        ({"fields": {"error": {"at": 5, "bit": "0x01"}}}, "error codes"),
+        ({"extends": "NOTHING"}, "extends"),
+        ({"surprise": 1}, "unknown surprise"),
+    ],
+)
+def test_bad_model_files_say_why(change, reason):
+    with pytest.raises(ModelError, match=reason):
+        build({**OWN, **change}, {}.get, own=True)
 
 
 def test_identity():

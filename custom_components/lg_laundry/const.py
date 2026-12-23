@@ -13,6 +13,14 @@ DEFAULT_MQTT_PORT = 8886
 DEFAULT_HTTPS_PORT = 443
 
 
+MODEL_FILES = "lg_laundry_models"  # the user's model files, in the configuration folder
+
+
 def signal(did: str) -> str:
     """Dispatcher signal sent when an appliance's status changes."""
     return f"{DOMAIN}_{did}"
+
+
+def layout_signal(did: str) -> str:
+    """Dispatcher signal sent when it is known (or changes) how to read an appliance, and so which settings it has."""
+    return f"{DOMAIN}_{did}_layout"

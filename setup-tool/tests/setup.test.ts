@@ -78,26 +78,34 @@ async function appliance(registered: [string, string], deviceType = '202', refus
 }
 
 async function run(port: number, ...args: string[]) {
+  // With --typed, not one of the tool's own, the Wi-Fi's name is typed.
+  const typed = args[0] === '--typed'
+  if (typed) args.shift()
   const dir = mkdtempSync(join(tmpdir(), 'lg-setup-'))
   const child = spawn(process.execPath, [join(import.meta.dirname, '../src/setup.ts'), '--no-rejoin', ...args], {
     env: {
       ...process.env,
       THINQ_DEVICE_IP: '127.0.0.1',
       THINQ_DEVICE_PORT: String(port),
-      THINQ_WIFI_SSID: 'Home',
+      THINQ_WIFI_SSID: typed ? '' : 'Home',
       THINQ_WIFI_PASSWORD: PASSWORD,
       THINQ_PKI_DIR: join(dir, 'pki'),
       THINQ_CAPTURES_DIR: join(dir, 'captures'),
     },
   })
+  if (typed) child.stdin.write('Typed Wi-Fi\n')
   let out = ''
   for (const stream of [child.stdout, child.stderr])
     stream.on('data', (d) => {
       out += d
     })
   const code = await new Promise<number | null>((done) => child.on('close', done))
-  const files = readdirSync(join(dir, 'captures')).map((f) => readFileSync(join(dir, 'captures', f), 'utf8'))
-  return { code, out, files: files.join('\n') }
+  const read = (end: string) =>
+    readdirSync(join(dir, 'captures'))
+      .filter((f) => f.endsWith(end))
+      .map((f) => readFileSync(join(dir, 'captures', f), 'utf8'))
+      .join('\n')
+  return { code, out, files: read(''), log: read('.log') }
 }
 
 describe('the setup tool', () => {
@@ -117,6 +125,25 @@ describe('the setup tool', () => {
       expect(text).not.toContain(PASSWORD)
       expect(text).not.toContain(Buffer.from(PASSWORD).toString('base64'))
     }
+  }, 20_000)
+
+  it('keeps a log that can be posted', async () => {
+    const { port } = await appliance(['N', 'N'])
+    const { code, out, log } = await run(port, '--typed', '--skip-check')
+    expect(code, out).toBe(0)
+    const lines = log.trim().split('\n')
+    expect(lines.length).toBeGreaterThan(8)
+    for (const line of lines) expect(line.split(' | '), line).toHaveLength(5)
+    expect(log).toMatch(/ INFO setup \| dryer-cdef \| received \| /)
+    for (const secret of [
+      'Typed Wi-Fi',
+      Buffer.from('Typed Wi-Fi').toString('base64'),
+      PASSWORD,
+      UUID,
+      UUID.toLowerCase(),
+      '127.0.0.1',
+    ])
+      expect(log).not.toContain(secret)
   }, 20_000)
 
   it('clears an earlier registration, and says so when the appliance keeps it', async () => {

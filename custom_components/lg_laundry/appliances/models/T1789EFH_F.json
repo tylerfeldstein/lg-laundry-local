@@ -1,0 +1,70 @@
+{
+  "models": [
+    "T1789EFH_F"
+  ],
+  "name": "LG WT7300CW top-load washer",
+  "kind": "washer",
+  "size": 25,
+  "source": "https://github.com/anszom/rethink (cloud/devices/T1789EFH_F.ts)",
+  "unlisted": "state",
+  "state": {
+    "at": 0,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "paused", "0x03": "detecting", "0x04": "washing",
+      "0x05": "washing", "0x06": "rinsing", "0x07": "spinning", "0x08": "done", "0x09": "delayed",
+      "0x0A": "idle", "0x0B": "diagnosis"
+    }
+  },
+  "remaining": {"at": 1, "as": "h:m"},
+  "total": {"at": 3, "as": "h:m"},
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x00": "none", "0x01": "normal", "0x02": "heavy_duty", "0x04": "delicates", "0x05": "waterproof",
+        "0x07": "speed_wash", "0x08": "bedding", "0x0C": "tub_clean", "0x11": "rinse_spin",
+        "0x12": "spin_only", "0x19": "deep_wash", "0x29": "pre_wash_normal"
+      }
+    },
+    "soil": {
+      "at": 7,
+      "values": {
+        "0x00": "not_selected", "0x01": "light", "0x02": "light_normal", "0x03": "normal",
+        "0x04": "normal_heavy", "0x05": "heavy"
+      }
+    },
+    "spin": {
+      "at": 8,
+      "values": {
+        "0x00": "no_spin", "0x01": "low", "0x02": "medium", "0x03": "high", "0x04": "extra_high"
+      }
+    },
+    "wash_temperature": {
+      "at": 9,
+      "values": {
+        "0x00": "none", "0x01": "tap_cold", "0x02": "cold", "0x03": "semi_warm", "0x04": "warm",
+        "0x05": "hot", "0x06": "extra_hot"
+      }
+    },
+    "downloaded_course": {
+      "at": 23,
+      "values": {
+        "0x00": "none", "0x64": "small_load", "0x65": "single_item", "0x67": "wrinkle_stop_gentle_wave",
+        "0x68": "rapid_clean", "0x69": "sweat_stains", "0x6A": "swimwear", "0x6B": "curtains",
+        "0x6D": "dress_shirts", "0x6E": "collar_stains", "0x6F": "pillow_covers", "0x70": "lingerie",
+        "0x71": "baby_wear", "0x73": "kids_clothes", "0x74": "juice_food_stains", "0x75": "baby_bibs",
+        "0x76": "pet_hair_and_odor", "0x77": "econo_wash", "0x78": "collars_cuffs",
+        "0x79": "delicate_dresses", "0x7A": "half_load_wash", "0x7B": "full_load_wash", "0x83": "whites"
+      }
+    },
+    "delay_wash": {"at": 12, "as": "h:m"},
+    "child_lock": {"at": 14, "bit": "0x01"},
+    "door_locked": {"at": 14, "bit": "0x04"},
+    "turbo_wash": {"at": 14, "bit": "0x40"},
+    "extra_rinse": {"at": 15, "as": "number", "mask": "0x01"},
+    "water_plus": {"at": 15, "bit": "0x02"},
+    "stain_care": {"at": 15, "bit": "0x08"},
+    "soak": {"at": 15, "bit": "0x20"},
+    "remote_start": {"at": 16, "bit": "0x01"}
+  }
+}
