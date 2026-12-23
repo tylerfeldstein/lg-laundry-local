@@ -1,7 +1,7 @@
 # LG Laundry (local) for Home Assistant
 
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a-coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/tylerfeldstein)
-[![Donate with Bitcoin](https://img.shields.io/badge/Donate-Bitcoin-f7931a?logo=bitcoin&logoColor=white)](https://tylerfeldstein.us/?tip=1)
+<a href="https://buymeacoffee.com/tylerfeldstein" target="_blank" rel="noopener"><img src="https://img.shields.io/badge/Buy%20me%20a-coffee-ffdd00?logo=buymeacoffee&amp;logoColor=black" alt="Buy me a coffee"></a>
+<a href="https://tylerfeldstein.us/?tip=1" target="_blank" rel="noopener"><img src="https://img.shields.io/badge/Donate-Bitcoin-f7931a?logo=bitcoin&amp;logoColor=white" alt="Donate with Bitcoin"></a>
 [![Hire me](https://img.shields.io/badge/hire-me-0a7ea4)](https://tylerfeldstein.us)
 
 See what your LG ThinQ washer and dryer are doing in Home Assistant, without LG's cloud or an LG account. The machines connect
@@ -99,12 +99,12 @@ Better yet, hire me. My washer has steady work; I'd like some too. I taught my w
 <table>
   <tr>
     <td align="center" valign="top" width="50%">
-      <a href="https://buymeacoffee.com/tylerfeldstein"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="50"></a><br>
+      <a href="https://buymeacoffee.com/tylerfeldstein" target="_blank" rel="noopener"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="50"></a><br>
       <b>By card</b><br>
       <sub>No account needed</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <a href="https://tylerfeldstein.us/?tip=1"><img src=".github/donate-bitcoin.svg" alt="Donate Bitcoin" height="50"></a><br>
+      <a href="https://tylerfeldstein.us/?tip=1" target="_blank" rel="noopener"><img src=".github/donate-bitcoin.svg" alt="Donate Bitcoin" height="50"></a><br>
       <b>With Bitcoin</b><br>
       <sub>Anonymous. Any wallet or exchange, Coinbase included</sub>
     </td>
