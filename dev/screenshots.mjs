@@ -112,7 +112,7 @@ try {
       await run(`await pick("A reverse proxy"); await fill("Address of the proxy", "192.168.1.30"); await pick("192.168.1.20");`);
       await shot("proxy", `rows(${TASK}.querySelector("h1"), by("main button", "Save and restart"))`);
       await run(`await press("Save and restart"); await until(() => by("main label", "Caddy"), "the proxies"); await pick("NGINX app");`);
-      await shot("proxy-settings", `rows(by("main h2", "Set up your own server"), document.querySelector("main pre"))`);
+      await shot("proxy-settings", `rows(by("main h2", "Set up your proxy"), document.querySelector("main pre"))`);
       await run(`await press("Test it"); await until(() => by("main button", "Trust"), "Trust");`);
       await shot("proxy-trust", `rows(by("main li", "LG Laundry answers on"), by("main button", "Trust"))`);
     }),

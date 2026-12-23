@@ -26,6 +26,9 @@ export type NewMachine = { id: string; type: Kind | null; model: string | null }
 /** missing: not installed. old: a version the setup can't work with. waiting: installed, needs a restart. off: not turned on. */
 export type Integration = 'missing' | 'old' | 'waiting' | 'off' | 'on'
 export type Way = 'marketplace' | 'hacs' | 'folder'
+/** PEM, for common.lgthinq.com (custom_components/lg_laundry/tool.py, CertificateView). */
+export type Certificate = { certificate: string; key: string }
+
 /** How the appliances reach Home Assistant (custom_components/lg_laundry/tool.py, SettingsView). */
 export type Settings = {
   mqtt_server: string | null
@@ -428,6 +431,8 @@ export class HomeAssistant {
 
   appliances = () => this.api<{ appliances: Machine[]; new: NewMachine[] }>('GET', `${COMPONENT}/appliances`)
   configure = (settings: Partial<Settings>) => this.api('PUT', `${COMPONENT}/settings`, settings)
+  /** What the user's own proxy or broker needs. It isn't kept here, and never logged. */
+  certificate = () => this.api<Certificate>('GET', `${COMPONENT}/certificate`)
   add = (id: string, name: string, type: Kind) =>
     this.api('PUT', `${COMPONENT}/appliances/${encodeURIComponent(id)}`, { name, type })
   remove = (id: string) => this.api('DELETE', `${COMPONENT}/appliances/${encodeURIComponent(id)}`)

@@ -113,9 +113,8 @@ export const HELP: Record<string, Help> = {
     title: 'The certificate isn’t the one LG Laundry made',
     body: () => (
       <p>
-        Copy <span className="font-code">server.crt</span> and <span className="font-code">server.key</span> again from
-        the folder <span className="font-code">lg_laundry_ca</span>, next to configuration.yaml, and restart what uses
-        them.
+        Copy <span className="font-code">server.crt</span> and <span className="font-code">server.key</span> again in
+        the Connection step, and restart what uses them.
       </p>
     ),
   },
@@ -158,7 +157,7 @@ export const HELP: Record<string, Help> = {
         <p>
           Check that your broker listens on that port with TLS, and that it uses{' '}
           <span className="font-code">server.crt</span> and <span className="font-code">server.key</span> from the
-          folder lg_laundry_ca.
+          Connection step.
         </p>
       ) : (
         <>

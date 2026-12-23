@@ -55,6 +55,7 @@ const home = (address: string, client: string) =>
     turnOn: async () => {
       now.integration = 'on'
     },
+    certificate: async () => ({ certificate: 'the certificate\n', key: 'the key\n' }),
     configure: async (change: Partial<Settings>) => void Object.assign(settings, change),
     appliances: async () => ({
       appliances: machines,
@@ -100,7 +101,10 @@ const home = (address: string, client: string) =>
 const parts: Parts = {
   ...real,
   home,
-  addressOf: async () => HOME,
+  addressOf: async (name) => {
+    if (name.startsWith('no')) throw new Error('ENOTFOUND')
+    return name.startsWith('proxy') ? '192.168.1.30' : HOME
+  },
   checkHome: async (passed = () => {}, known = {}) => {
     const step = async (check: Check, text: string) => {
       await sleep(500)

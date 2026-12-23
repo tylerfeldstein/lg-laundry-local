@@ -20,26 +20,28 @@ that name. MQTT goes straight to Home Assistant on port 8886.
 
 <img src="images/setup/proxy.webp" width="720" alt="The step Choose what your machines connect to. A reverse proxy is selected, with the address of the proxy and of Home Assistant.">
 
-In the third step, select **A reverse proxy**. Enter the address of the system it runs on, and select the address of Home
-Assistant. Then select **Save and restart Home Assistant**.
+In the third step, select **A reverse proxy**. Enter the IP address or the name of the system it runs on, and select the
+address of Home Assistant. Then select **Save and restart Home Assistant**.
 
 If the two addresses are different, LG Laundry uses a second name for MQTT, `lg-mqtt.home.arpa`. You'll add a DNS record for it in
 the next step, and the app shows you both records.
 
 ### 2. Copy the certificate
 
-Copy `server.crt` and `server.key` from the folder `lg_laundry_ca`, next to `configuration.yaml`, to your proxy. Wait until Home
-Assistant has restarted, because it makes the certificate for the names you chose. The key is private, so only the proxy should be
-able to read it.
+When Home Assistant has restarted, the page shows **Set up your proxy**. Select your proxy, download **server.crt** and **server.key**
+with the two buttons, and put both files where your proxy can read them. The key is private, so only the proxy should be able to
+read it.
+
+Home Assistant also keeps both files in the folder `lg_laundry_ca`, next to `configuration.yaml`.
 
 A certificate from Let's Encrypt doesn't work here. The machines only trust the certificate authority they got from LG Laundry.
 
 ### 3. Add the settings to your proxy
 
-<img src="images/setup/proxy-settings.webp" width="720" alt="Set up your own server. nginx is selected, and its settings are shown with the address of Home Assistant filled in.">
+<img src="images/setup/proxy-settings.webp" width="720" alt="Set up your proxy. nginx is selected, with the steps to take there and its settings below, which have the address of Home Assistant filled in.">
 
-Select your proxy on the page, and copy the settings. They already have the address of your Home Assistant in them. Change the
-paths of the certificate to where you put it, and reload the proxy.
+This happens in your proxy, not in the setup app. Copy the settings below the steps on the page. They already have the address of
+your Home Assistant in them. Change the paths of the certificate to where you put it, and reload the proxy.
 
 You can also find the settings in this repository, for [nginx](../examples/own-servers/nginx.conf),
 [Caddy](../examples/own-servers/Caddyfile), and [Traefik](../examples/own-servers/traefik.yaml).
@@ -139,7 +141,7 @@ Then select **Save and restart Home Assistant**.
 
 ### 2. Add a listener to Mosquitto
 
-Copy `server.crt` and `server.key` from the folder `lg_laundry_ca` to your broker. The user that Mosquitto runs as has to be able
+Download **server.crt** and **server.key** with the two buttons under **Set up your broker**, and copy both to your broker. The user that Mosquitto runs as has to be able
 to read them. Then add a listener for the machines. Your existing one stays as it is:
 
 ```conf
@@ -272,7 +274,7 @@ LG Laundry makes these when it first starts, in the folder `lg_laundry_ca`:
 | `tls.crt`, `tls.key` | The certificate authority. Every machine trusts the one it was set up with, so keep it. |
 | `server.crt`, `server.key` | The certificate for `common.lgthinq.com` and for the name of your broker. Your proxy and your broker both use this one. |
 
-If you change the name of the broker, restart Home Assistant and copy `server.crt` and `server.key` again.
+If you change the name of the broker, restart Home Assistant and download `server.crt` and `server.key` again.
 
 You can also use a certificate authority of your own. Save it as `tls.crt` and `tls.key` in that folder, with an RSA key, because
 we've only seen the machines use ECDHE-RSA. LG Laundry never replaces it.

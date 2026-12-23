@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Problem } from '../src/check.ts'
 import { type Parts, real } from '../src/web/engine.ts'
-import type { HomeAssistant, Machine, Settings } from '../src/web/home.ts'
+import { type HomeAssistant, type Machine, Refused, type Settings } from '../src/web/home.ts'
 import { serve } from '../src/web/server.ts'
 
 const KEY = 'a-key-for-the-tests'
@@ -118,6 +118,29 @@ describe('only this page gets in', () => {
     expect(again.headers.get('location')).toBe('/')
   })
 
+  it('hands over the certificate only to the page, and keeps it out of the state and the log', async () => {
+    const files = { certificate: 'PEM of the certificate', key: 'PEM of the key' }
+    const { base, port, post, signIn, engine } = await start(parts({}, { certificate: async () => files }))
+    expect((await post('certificate')).status).toBe(409)
+    await signIn()
+    const strange = await fetch(`${base}/api/certificate`, { method: 'POST', body: '{}' })
+    expect(strange.status).toBe(403)
+    const reply = await post('certificate')
+    expect(reply.headers.get('cache-control')).toBe('no-store')
+    expect(await reply.json()).toEqual(files)
+    expect(JSON.stringify(engine.state)).not.toContain(files.key)
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/log?key=${KEY}`)).text()).not.toContain(files.key)
+  })
+
+  it('says what to do when the integration is too old to hand over the certificate', async () => {
+    const certificate = async () => {
+      throw new Refused('404', '404')
+    }
+    const { post, signIn } = await start(parts({}, { certificate }))
+    await signIn()
+    expect(await (await post('certificate')).json()).toMatchObject({ message: expect.stringContaining('Update it') })
+  })
+
   it('gives no file from outside of the page', async () => {
     const { port } = await start()
     for (const path of [
@@ -182,8 +205,42 @@ describe('the jobs', () => {
   it('refuses addresses outside of the network', async () => {
     const { signIn, job, engine } = await start()
     await signIn()
-    for (const own of ['8.8.8.8', 'home', ''])
+    for (const own of ['8.8.8.8', '192.168.1', 'https://home', 'home:8123', ''])
       expect(await job('connection', { own, front: '', brokerAddress: '' }), own).toHaveProperty('message')
+    expect(engine.state.connection.ok).toBe(false)
+  })
+
+  it('takes names for the addresses, and makes the records with the addresses they lead to', async () => {
+    const at: Record<string, string> = { 'ha.home.arpa': HOME, 'proxy.home.arpa': PROXY, 'same.home.arpa': HOME }
+    at['far.example.com'] = '203.0.113.9'
+    at['self.home.arpa'] = '127.0.1.1'
+    const addressOf = async (name: string) => at[name] ?? Promise.reject(new Error('ENOTFOUND'))
+    const { signIn, job, engine } = await start(parts({ addressOf }))
+    await signIn()
+    const settings = { brokerAddress: '', broker: '', proxy: true }
+    await job('settings', { ...settings, own: 'ha.home.arpa', front: 'proxy.home.arpa' })
+    expect(engine.state.address).toBe(HOME)
+    expect(engine.state.records).toEqual([
+      { name: NAME, address: PROXY },
+      { name: 'lg-mqtt.home.arpa', address: HOME },
+    ])
+    expect(engine.state.names).toEqual({ 'ha.home.arpa': HOME, 'proxy.home.arpa': PROXY })
+    // The proxy's name leads to the system that runs Home Assistant, so one record is enough.
+    await job('settings', { ...settings, own: HOME, front: 'same.home.arpa' })
+    expect(engine.state.records).toEqual([{ name: NAME, address: HOME }])
+    expect(engine.state.home?.settings?.mqtt_host).toBeNull()
+    expect(await job('connection', { own: HOME, front: 'same.home.arpa', brokerAddress: '' })).toBeNull()
+    expect(engine.state.connection.ok).toBe(true)
+    for (const [own, said] of [
+      ['nowhere.home.arpa', 'can’t find nowhere.home.arpa'],
+      ['far.example.com', 'leads to 203.0.113.9'],
+      ['self.home.arpa', 'leads to 127.0.1.1'],
+    ] as const)
+      expect(await job('connection', { own, front: '', brokerAddress: '' })).toHaveProperty(
+        'text',
+        expect.stringContaining(said),
+      )
+    // The page would still say that the connection works.
     expect(engine.state.connection.ok).toBe(false)
   })
 

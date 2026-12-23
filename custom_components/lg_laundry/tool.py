@@ -45,7 +45,7 @@ log = Log("tool")
 
 
 def register_tool_views(hass: HomeAssistant) -> None:
-    for view in (AppliancesView, ApplianceView, LiveActivityView, SettingsView, RecordsView, ModelView):
+    for view in (AppliancesView, ApplianceView, LiveActivityView, SettingsView, CertificateView, RecordsView, ModelView):
         hass.http.register_view(view())
 
 
@@ -204,6 +204,22 @@ class SettingsView(HomeAssistantView):
             raise web.HTTPBadRequest from err
         hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SETTINGS: chosen})
         return self.json({"restart": True})
+
+
+class CertificateView(HomeAssistantView):
+    """server.crt and server.key from ca_dir, for your own proxy or broker. The CA's own key never leaves Home Assistant."""
+
+    url = "/api/lg_laundry/certificate"
+    name = "api:lg_laundry:certificate"
+
+    @require_admin
+    async def get(self, request: web.Request) -> web.Response:
+        _entry(request)
+        authority = request.app[KEY_HASS].data[DOMAIN].enrollment.authority
+        return self.json(
+            {"certificate": authority.server_cert.decode(), "key": authority.server_key.decode()},
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 async def _save(request: web.Request, entry: ConfigEntry, options: dict) -> None:

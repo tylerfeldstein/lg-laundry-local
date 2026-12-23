@@ -20,6 +20,7 @@ import random
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -331,6 +332,10 @@ PROXIES = {  # image, the file in examples/own-servers/, where the image wants i
 }
 
 
+# Traefik always adds X-Forwarded-For.
+TRUST = "  use_x_forwarded_for: true\n  trusted_proxies: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]\n"
+
+
 def start_proxy(home: Home, proxy: str, servers: Path) -> None:
     """`servers` holds the certificate from ca_dir."""
     image, example, inside, args = PROXIES[proxy]
@@ -339,17 +344,42 @@ def start_proxy(home: Home, proxy: str, servers: Path) -> None:
     (servers / example).write_text(site.replace("192.168.1.20:8123", "ha:8123").replace("/ssl/lgthinq/", "/m/"))
     home.run("proxy", image, "--network-alias", ALIAS["common"], "-v", f"{servers}:/m",
              "-v", f"{servers}/{example}:{inside}", *home.publish(443), command=args)
+    until(lambda: _speaks_tls(home.ports[443]), 30, f"{proxy} to start")
+
+
+def _speaks_tls(port: int) -> bool:
+    context = ssl.create_default_context()
+    context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+    try:
+        with socket.create_connection(("127.0.0.1", port), 3) as raw, context.wrap_socket(raw, server_hostname="common.lgthinq.com"):
+            return True
+    except OSError:
+        return False
+
+
+def certificate(home: Home, servers: Path) -> None:
+    """The two files as the setup's page offers them, and nobody else gets them."""
+    path, token = "/api/lg_laundry/certificate", home.token
+    files = home.api("GET", path)
+    assert set(files) == {"certificate", "key"} and "BEGIN CERTIFICATE" in files["certificate"], list(files)
+    for wrong in (None, "guessed"):
+        home.token = wrong
+        assert home.api("GET", path) is None, "the key without a login"
+    home.token = token
+    (servers / "server.crt").write_text(files["certificate"])
+    (servers / "server.key").write_text(files["key"])
+    print("ok  the certificate and its key, for an administrator only")
 
 
 def own_proxy(proxy: str) -> None:
     """The built-in MQTT server, and a proxy on another machine than Home Assistant."""
-    home = Home(f"lg_laundry:\n  https_port: 0\n  mqtt_host: lg-mqtt.home.arpa{APPLIANCES}")
+    trust = TRUST if proxy == "traefik" else ""
+    home = Home(f"lg_laundry:\n  https_port: 0\n  mqtt_host: lg-mqtt.home.arpa{APPLIANCES}", http=trust)
     try:
         home.start(8886, args=("--network-alias", ALIAS["mqtt"]))
         servers = home.dir / "servers"
         servers.mkdir()
-        copy = "cp /ha/lg_laundry_ca/server.* /m/ && chmod 644 /m/*"
-        docker("run", "--rm", "-v", f"{home.dir}/ha:/ha", "-v", f"{servers}:/m", "--entrypoint", "sh", IMAGE, "-c", copy)
+        certificate(home, servers)
         start_proxy(home, proxy, servers)
         home.setup_tool_check()
         asyncio.run(check(home, home.ports[443], home.ports[8886]))
@@ -364,7 +394,7 @@ def own_proxy(proxy: str) -> None:
 def own_broker(version: str, proxy: str | None) -> None:
     https = "" if proxy else "\n  https_port: 443"
     # Traefik adds X-Forwarded-For, so Home Assistant has to trust it.
-    trust = "  use_x_forwarded_for: true\n  trusted_proxies: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]\n" if proxy == "traefik" else ""
+    trust = TRUST if proxy == "traefik" else ""
     home = Home(f"lg_laundry:\n  mqtt_server: ssl://lg-mqtt.home.arpa:8883{https}{APPLIANCES}", trust)
     try:
         home.start(*([] if proxy else [443]), args=() if proxy else ("--network-alias", ALIAS["common"]))

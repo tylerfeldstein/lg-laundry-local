@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react'
 import { useState } from 'react'
 import caddy from '../../../examples/own-servers/Caddyfile?raw'
 import acl from '../../../examples/own-servers/mosquitto/acl?raw'
@@ -25,7 +26,7 @@ import {
 import { Failure } from '../components/failure.tsx'
 import { Logo, type LogoName } from '../components/logo.tsx'
 import { PORTS } from '../help.tsx'
-import { useJob, useSetup } from '../setup.ts'
+import { download, useJob, useSetup } from '../setup.ts'
 
 type Way = 'built-in' | 'proxy' | 'broker'
 const PROXIES = {
@@ -35,6 +36,11 @@ const PROXIES = {
   other: ['Another one', '', 'server'],
 } as const satisfies Record<string, [string, string, LogoName]>
 type Proxy = keyof typeof PROXIES
+const NAMES = {
+  nginx: { name: 'nginx', where: 'to its configuration' },
+  caddy: { name: 'Caddy', where: 'to your Caddyfile' },
+  traefik: { name: 'Traefik', where: 'to its dynamic configuration, for example as a new file for the file provider' },
+} as const
 const OTHER = 'other'
 const MQTT_NAME = 'lg-mqtt.home.arpa'
 
@@ -55,9 +61,12 @@ const WHY: Record<Candidate['why'], (name: string) => string> = {
     'Home Assistant says that it has this address. In a container with a network of its own, it is the container’s, which your machines can’t reach.',
 }
 
+const ADDRESS =
+  'The IP address or the name of the system it runs on, which doesn’t have to be the one that runs Home Assistant.'
+
 export function Connection({ go }: { go: Go }) {
   const state = useSetup()
-  const { home, records, connection, address, candidates, error } = state
+  const { home, records, connection, address, names, candidates, error } = state
   const settings = home?.settings
   const test = useJob('connection')
   const save = useJob('settings')
@@ -83,7 +92,9 @@ export function Connection({ go }: { go: Go }) {
 
   const isProxy = way === 'proxy' || (way === 'broker' && port443 === 'proxy')
   const own = (candidates.length === 0 || picked === OTHER ? typed : (picked ?? '')).trim()
-  const second = way === 'proxy' && !!front && !!own && front !== own
+  const at = (entry: string) => names[entry] ?? entry
+  const second = way === 'proxy' && !!front && !!own && at(front) !== at(own)
+  const leads = (entry: string, hint: string) => (names[entry] ? `${entry} leads to ${names[entry]}.` : hint)
   const yaml = settings?.yaml ?? false
   const changed =
     way !== null &&
@@ -151,7 +162,7 @@ export function Connection({ go }: { go: Go }) {
   return (
     <Screen
       title="Choose what your machines connect to"
-      lead="A washer or dryer first asks a server on port 443 where its MQTT broker is, and then connects to that broker. Choose what should answer in your home. The setup tests it afterwards."
+      lead="A washer or dryer first asks a server on port 443 where its MQTT broker is, and then connects to that broker. Choose what should answer in your home. The setup tests it right away, without DNS. The DNS record comes next, because it has to point to what you choose here."
     >
       <Choices
         label="What should your machines connect to?"
@@ -206,9 +217,9 @@ export function Connection({ go }: { go: Go }) {
             />
             <TextField
               label="Address of the broker"
-              hint="The IP address of the system it runs on, which doesn’t have to be the one that runs Home Assistant."
+              hint={leads(brokerAddress, ADDRESS)}
               code
-              inputMode="decimal"
+              inputMode="url"
               value={brokerAddress}
               onChange={(e) => setBrokerAddress(e.target.value.trim())}
             />
@@ -227,9 +238,9 @@ export function Connection({ go }: { go: Go }) {
       {isProxy && (
         <TextField
           label="Address of the proxy"
-          hint="The IP address of the system it runs on, which doesn’t have to be the one that runs Home Assistant."
+          hint={leads(front, ADDRESS)}
           code
-          inputMode="decimal"
+          inputMode="url"
           value={front}
           onChange={(e) => setFront(e.target.value.trim())}
         />
@@ -248,16 +259,16 @@ export function Connection({ go }: { go: Go }) {
       {way && (candidates.length === 0 || picked === OTHER) && (
         <TextField
           label={candidates.length > 0 ? 'The other address' : 'Address of Home Assistant'}
-          hint="The IP address of the system it runs on."
+          hint={leads(own, 'The IP address or the name of the system it runs on.')}
           code
-          inputMode="decimal"
+          inputMode="url"
           value={typed}
           onChange={(e) => setTyped(e.target.value.trim())}
         />
       )}
 
       {way !== null && way !== 'built-in' && !changed && (
-        <OwnServer {...{ isProxy, proxy, setProxy, own, isBroker: way === 'broker' }} />
+        <OwnServer {...{ isProxy, proxy, setProxy, own: at(own), isBroker: way === 'broker' }} />
       )}
       {changed && yaml && (
         <Notice title="These settings are in your configuration.yaml">
@@ -344,6 +355,26 @@ export function Connection({ go }: { go: Go }) {
   )
 }
 
+function Files() {
+  const [problem, setProblem] = useState('')
+  return (
+    <>
+      <div className="flex flex-wrap gap-3">
+        {(['server.crt', 'server.key'] as const).map((file) => (
+          <Button key={file} icon={Download} onClick={async () => setProblem(await download(file))}>
+            {file}
+          </Button>
+        ))}
+      </div>
+      {problem && <Notice tone="bad" title={problem} />}
+      <p className="text-small text-ink-soft">
+        Home Assistant also has them on its own system, in the folder <span className="font-code">lg_laundry_ca</span>{' '}
+        next to configuration.yaml.
+      </p>
+    </>
+  )
+}
+
 function OwnServer({
   isProxy,
   isBroker,
@@ -357,24 +388,18 @@ function OwnServer({
   setProxy: (proxy: Proxy) => void
   own: string
 }) {
+  const servers = [isProxy && 'proxy', isBroker && 'broker'].filter(Boolean).join(' and your ')
   return (
-    <Section title="Set up your own server">
+    <Section
+      title={`Set up ${isProxy ? 'your proxy' : ''}${isProxy && isBroker ? ' and ' : ''}${isBroker ? 'your broker' : ''}`}
+    >
       <p className="max-w-text">
-        The setup can’t change your own server, so you’ll do this part there. Come back and test it when you’re done.
+        This part doesn’t happen on this page. Your {servers} {isProxy && isBroker ? 'need' : 'needs'} two files and a
+        few settings, and you add them there yourself. Afterwards, come back here and test it.
       </p>
-      <Steps>
-        <li>
-          Copy <span className="font-code">server.crt</span> and <span className="font-code">server.key</span> from the
-          folder <span className="font-code">lg_laundry_ca</span>, next to configuration.yaml. Wait until Home Assistant
-          has restarted, because the certificate is made for the names you chose. Keep the key private, and let only
-          that server read it.
-        </li>
-        <li>Add the settings below, with your own paths.</li>
-        <li>Restart or reload that server.</li>
-      </Steps>
       {isProxy && (
         <Choices
-          label="Which proxy is it?"
+          label="Which proxy do you use?"
           value={proxy}
           onPick={setProxy}
           tiles
@@ -384,6 +409,33 @@ function OwnServer({
             logo: <Logo name={logo} />,
           }))}
         />
+      )}
+      {isProxy && !proxy ? (
+        <p className="max-w-text text-small text-ink-soft">Choose one, and you’ll see what to do there.</p>
+      ) : (
+        <Steps>
+          <li>
+            <div className="grid justify-items-start gap-3">
+              <p>
+                Download the certificate and its key, and put both where your {servers} can read them. The key is like a
+                password, so don’t share it.
+              </p>
+              <Files />
+            </div>
+          </li>
+          <li>
+            {isProxy &&
+              proxy &&
+              proxy !== 'other' &&
+              `Add the settings for ${NAMES[proxy].name} below ${NAMES[proxy].where}. `}
+            {isProxy && proxy === 'other' && 'Set your proxy up as described below. '}
+            {isBroker && 'Add the settings for Mosquitto below to its mosquitto.conf and its ACL file. '}
+            {proxy === 'other' && !isBroker
+              ? ''
+              : 'Change the paths of the certificate and the key to where you put the two files.'}
+          </li>
+          <li>Restart your {servers}, and then select Test it.</li>
+        </Steps>
       )}
       {isProxy && proxy === 'other' && (
         <div className="grid max-w-text gap-2">
@@ -407,7 +459,7 @@ function OwnServer({
       )}
       {isProxy && proxy && proxy !== 'other' && (
         <Snippet
-          about={`For ${PROXIES[proxy][0]}`}
+          about={`Settings for ${NAMES[proxy].name}`}
           text={PROXIES[proxy][1].replaceAll('192.168.1.20', own || '192.168.1.20')}
         />
       )}

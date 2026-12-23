@@ -11,7 +11,7 @@ import * as mdns from '../network/mdns.ts'
 import * as wifi from '../network/wifi.ts'
 import { setUp, waitForAppliance, wifiProblem } from '../steps.ts'
 import { addPrivate, addSecret } from '../transcript.ts'
-import { HomeAssistant, type Kind, Refused, type Settings, SOURCE, type Way } from './home.ts'
+import { type Certificate, HomeAssistant, type Kind, Refused, type Settings, SOURCE, type Way } from './home.ts'
 import type { Candidate, Job, State } from './state.ts'
 
 export const real = {
@@ -50,6 +50,7 @@ const blankChecks = (): State['checks'] => CHECKS.map((id) => ({ id, state: 'wai
 const fresh = (): Omit<State, 'job' | 'doing' | 'error' | 'component' | 'homes' | 'home' | 'networks'> => ({
   candidates: [],
   address: '',
+  names: {},
   github: null,
   records: [],
   connection: { checks: blankChecks().slice(1), ok: false },
@@ -68,6 +69,7 @@ const fresh = (): Omit<State, 'job' | 'doing' | 'error' | 'component' | 'homes' 
 })
 
 export type Input = Record<string, unknown>
+type Addresses = Record<'front' | 'own' | 'broker', string>
 const text = (input: Input, key: string): string => {
   const value = input[key]
   if (typeof value !== 'string') throw new Refused(`${key} is missing`, 'input')
@@ -162,19 +164,25 @@ export class Engine {
       return this.run('install', 'Installing LG Laundry', (signal) => this.install(way, folder, signal))
     },
     connection: (input) => {
-      const { front, own, broker } = this.addresses(input)
-      return this.run('connection', 'Testing the connection', () => this.connection(front, own, broker))
+      const entered = this.addresses(input)
+      return this.run('connection', 'Testing the connection', async () => {
+        // What an earlier test found says nothing about these addresses.
+        this.change({ connection: { checks: blankChecks().slice(1), ok: false } })
+        const { front, own, broker } = await this.lookUp(entered)
+        await this.connection(front, own, broker)
+      })
     },
     settings: (input) => {
       const name = text(input, 'broker').trim()
       if (name && !/^[^/:\s]+:\d{1,5}$/.test(name))
         throw new Refused('Enter the broker as name:port, such as lg-mqtt.home.arpa:8883', 'input')
-      const { front, own, broker } = this.addresses(input, !!name)
+      const entered = this.addresses(input, !!name)
       const proxy = input.proxy === true
-      // The machines find everything under one name, unless the proxy or the broker is on another computer.
-      const second = proxy && !name && front !== own ? MQTT_NAME : null
       return this.run('settings', 'Saving', async (signal) => {
         const ha = this.signedIn()
+        const { front, own, broker } = await this.lookUp(entered)
+        // The machines find everything under one name, unless the proxy or the broker is on another computer.
+        const second = proxy && !name && front !== own ? MQTT_NAME : null
         await ha.configure({
           mqtt_server: name ? `ssl://${name}` : null,
           mqtt_host: second,
@@ -301,23 +309,56 @@ export class Engine {
     },
   }
 
-  /** `front`: what has port 443, Home Assistant itself or a proxy. */
-  private addresses(
-    input: Input,
-    broker = this.state.home?.settings?.mqtt_server != null,
-  ): Record<'front' | 'own' | 'broker', string> {
+  /** What was entered, each an IP address or a name. `front`: what has port 443, Home Assistant itself or a proxy. */
+  private addresses(input: Input, broker = this.state.home?.settings?.mqtt_server != null): Addresses {
     const own = text(input, 'own').trim()
     const front = text(input, 'front').trim() || own
     const other = text(input, 'brokerAddress').trim()
-    for (const address of [own, front, ...(broker ? [other] : [])])
-      if (!isIPv4(address) || !isPrivate(address))
-        throw new Refused(address ? `${address} isn’t an address on your network.` : 'An address is missing.', 'input')
-    return { front, own, broker: other }
+    for (const address of [own, front, ...(broker ? [other] : [])]) {
+      if (!address) throw new Refused('An address is missing.', 'input')
+      if (isIPv4(address) ? !isPrivate(address) : /^[\d.]+$/.test(address))
+        throw new Refused(`${address} isn’t an address on your network.`, 'input')
+      if (!/^[\w-]+(\.[\w-]+)*\.?$/.test(address))
+        throw new Refused(`Enter ${address} as an IP address or a name only, without https:// or a port.`, 'input')
+    }
+    return { front, own, broker: broker ? other : '' }
+  }
+
+  /** The same with IP addresses, because that is what the DNS records need. */
+  private async lookUp(entered: Addresses): Promise<Addresses> {
+    const names: Record<string, string> = {}
+    for (const name of new Set(Object.values(entered))) {
+      if (!name || isIPv4(name)) continue
+      const address = await this.parts.addressOf(name).catch(() => '')
+      if (!address) throw new Refused(`This computer can’t find ${name}. Enter its IP address instead.`, 'input')
+      if (!isPrivate(address) || address.startsWith('127.'))
+        throw new Refused(
+          `${name} leads to ${address}, which isn’t an address on your network. Enter its IP address instead.`,
+          'input',
+        )
+      names[name] = address
+    }
+    this.change({ names })
+    const at = (entry: string) => names[entry] ?? entry
+    return { front: at(entered.front), own: at(entered.own), broker: at(entered.broker) }
   }
 
   private signedIn(): HomeAssistant {
     if (!this.ha) throw new Refused('Sign in to Home Assistant first.', 'signed-out')
     return this.ha
+  }
+
+  /** For the user's own proxy or broker. The page gets it only when it asks, so it is no part of the state. */
+  async certificate(): Promise<Certificate> {
+    try {
+      return await this.signedIn().certificate()
+    } catch (e) {
+      if ((e as Refused).code !== '404') throw e
+      throw new Refused(
+        'This version of LG Laundry can’t hand the files over. Update it, or copy them yourself.',
+        '404',
+      )
+    }
   }
 
   /** The address of Home Assistant's own sign-in page, to go to. */

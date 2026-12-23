@@ -42,7 +42,7 @@ node setup-tool/src/setup.ts --check
 | `nothing usable answers on ..., port 443` | Check that LG Laundry is installed and Home Assistant was restarted. In Docker, [publish the port](docker.md). If the log has a line with `https_port_taken`, another program uses the port, and you need [your proxy](server-setup.md#port-443-is-taken) to pass the requests on. |
 | `doesn't answer like lg_laundry`, or `answers 404` | Another web server or a proxy answers on port 443. [Set it up](server-setup.md#port-443-is-taken) to pass the requests on. |
 | `answers 400` | Home Assistant doesn't trust your proxy yet. The app can [change that for you](server-setup.md#4-test-it). |
-| `the certificate ... doesn't verify` | Your proxy uses a different certificate. Give it `server.crt` and `server.key` from the folder `lg_laundry_ca`. |
+| `the certificate ... doesn't verify` | Your proxy uses a different certificate. Give it `server.crt` and `server.key`, which you can download in the third step of the setup app. |
 | `the MQTT server ... can't be used` | Port 8886 can't be reached. In Docker, [publish it](docker.md). Otherwise, look for a firewall on the system that runs Home Assistant. |
 
 The check runs on your computer. If your machines are on a different network, they may still be blocked when the check passes. See

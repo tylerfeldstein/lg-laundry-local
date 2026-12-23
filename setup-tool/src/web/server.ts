@@ -124,6 +124,7 @@ export async function serve(
       const input = await body(req)
       const name = url.pathname.slice('/api/'.length)
       if (name === 'sign-in') return answer(200, { go: await engine.enter(String(input.url ?? '')) })
+      if (name === 'certificate') return answer(200, await engine.certificate())
       if (name === 'cancel') engine.cancel()
       else if (name === 'quit') {
         if (engine.busyWithAppliance)

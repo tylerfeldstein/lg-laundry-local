@@ -20,6 +20,21 @@ export async function send(name: Job | 'cancel' | 'quit', input: Record<string, 
   }
 }
 
+/** Has the browser save server.crt or server.key. Returns what went wrong. */
+export async function download(file: 'server.crt' | 'server.key'): Promise<string> {
+  try {
+    const reply = await fetch('/api/certificate', { method: 'POST', headers: { 'x-key': key }, body: '{}' })
+    const said = (await reply.json()) as { certificate: string; key: string; message?: string }
+    if (!reply.ok) return said.message ?? ''
+    const url = URL.createObjectURL(new Blob([file === 'server.crt' ? said.certificate : said.key]))
+    Object.assign(document.createElement('a'), { href: url, download: file }).click()
+    URL.revokeObjectURL(url)
+    return ''
+  } catch {
+    return 'The setup isn’t running any more.'
+  }
+}
+
 export async function log(): Promise<string> {
   const reply = await fetch('/api/log', { headers: { 'x-key': key } })
   return (await reply.json()) as string

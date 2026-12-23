@@ -42,6 +42,8 @@ export type State = {
   candidates: Candidate[]
   /** The user's answer. */
   address: string
+  /** Names that were entered for an address, and the address each leads to. */
+  names: Record<string, string>
   github: { url: string; code: string } | null
   /** The DNS records the appliances need. The first is for common.lgthinq.com: Home Assistant, or a proxy in front of it. */
   records: DnsRecord[]

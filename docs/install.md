@@ -87,6 +87,9 @@ Home Assistant then restarts, which takes a minute or two. Wait until the page s
 Here you choose what your machines connect to. If you don't have a reverse proxy or a broker for them, or don't know what those
 are, select **Home Assistant itself**.
 
+This step comes before DNS because the DNS record has to point to what you choose here. The test in this step goes straight to the
+addresses you enter, so it works without the record.
+
 <img src="images/setup/connection.webp" width="720" alt="The step Choose what your machines connect to, with Home Assistant itself and its address selected.">
 
 1. Select what your machines should connect to.
