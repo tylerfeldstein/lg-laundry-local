@@ -5,6 +5,7 @@ import { isIPv4 } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ciphers, type Security } from '../args.ts'
 import { CHECKS, checkHome, isPrivate, Problem } from '../check.ts'
+import { appliancePassword, isAppliance } from '../network/appliance.ts'
 import type { DnsRecord } from '../network/dns.ts'
 import * as dns from '../network/dns.ts'
 import * as mdns from '../network/mdns.ts'
@@ -29,6 +30,8 @@ export type Parts = typeof real
 const ARRIVAL = 4 * 60_000
 const DNS_PATIENCE = 90_000
 const SETTLE = 60_000
+/** How long this computer may take to get an address on the appliance's network. */
+const JOINING = 25_000
 
 /** The second name for MQTT, when a proxy on another computer has common.lgthinq.com. */
 const MQTT_NAME = 'lg-mqtt.home.arpa'
@@ -61,6 +64,7 @@ const fresh = (): Omit<State, 'job' | 'doing' | 'error' | 'component' | 'homes' 
   checked: false,
   stage: null,
   keepsRegistration: false,
+  kind: null,
   machines: [],
   arrivals: [],
   dashboard: null,
@@ -148,6 +152,8 @@ export class Engine {
     this.stop.abort()
     if (!this.state.job) this.change({ error: null, stage: null })
   }
+
+  knows = (job: string): job is Job => Object.hasOwn(this.jobs, job)
 
   /** Starts a job by its name. Throws if the input is wrong or another one runs. */
   start(job: Job, input: Input): void {
@@ -245,18 +251,13 @@ export class Engine {
       if (input.anyTtl === true) this.anyTtl = true
       return this.run('check', 'Checking your network', (signal) => this.check(signal, server))
     },
-    networks: (input) =>
-      this.run('networks', 'Looking for Wi-Fi networks', async (signal) => {
-        let around = await this.parts.wifi.scan()
-        // One search doesn't always see every network.
-        for (let i = 1; input.appliance === true && i < 4 && around && !signal.aborted; i++) {
-          if (around.some((n) => this.parts.wifi.isAppliance(n.ssid))) break
-          around = (await this.parts.wifi.scan()) ?? around
-        }
+    networks: () =>
+      this.run('networks', 'Looking for Wi-Fi networks', async () => {
+        const around = await this.parts.wifi.scan()
         this.change({
           networks: around && {
-            appliances: around.map((n) => n.ssid).filter(this.parts.wifi.isAppliance),
-            around: around.filter((n) => !this.parts.wifi.isAppliance(n.ssid)),
+            appliances: around.filter((n) => isAppliance(n.ssid)),
+            around: around.filter((n) => !isAppliance(n.ssid)),
           },
         })
       }),
@@ -270,12 +271,17 @@ export class Engine {
       if (!Object.hasOwn(ciphers, home.security)) throw new Refused('Unknown kind of Wi-Fi security', 'input')
       const problem = wifiProblem(home)
       if (problem) throw new Refused(`${problem.charAt(0).toUpperCase()}${problem.slice(1)}.`, 'input')
-      if (network && !this.parts.wifi.isAppliance(network))
-        throw new Refused('The appliance’s network is named LGE_… or LG_Smart_…', 'input')
+      const { appliances = [], around = [] } = this.state.networks ?? {}
+      const seen = [...appliances, ...around].find((n) => n.ssid === network)
+      if (network && !seen) throw new Refused('This computer doesn’t see that network anymore.', 'input')
+      const networkPassword = input.networkPassword
+        ? text(input, 'networkPassword')
+        : appliancePassword(network, seen?.security)
       addSecret(home.password)
       addPrivate(home.ssid)
-      return this.run('machine', '', (signal) => this.machine(home, network, signal))
+      return this.run('machine', '', (signal) => this.machine(home, network, networkPassword, signal))
     },
+    look: () => this.run('look', 'Asking Home Assistant', () => this.refresh()),
     add: (input) => {
       const [id, name, type] = [text(input, 'id'), text(input, 'name').trim(), text(input, 'type') as Kind]
       return this.run('add', 'Adding it to Home Assistant', async () => {
@@ -313,7 +319,7 @@ export class Engine {
       const [phone, type] = [text(input, 'phone'), text(input, 'type') as Kind]
       return this.run(
         'preview',
-        'Playing a cycle on your iPhone',
+        'Playing a cycle on your device',
         async () => void (await this.signedIn().preview(phone, type)),
       )
     },
@@ -574,15 +580,23 @@ export class Engine {
   private async machine(
     home: { ssid: string; password: string; security: Security },
     network: string,
+    networkPassword: string,
     signal: AbortSignal,
   ): Promise<void> {
     let back: Awaited<ReturnType<Parts['wifi']['joinAppliance']>> = null
     let result: Awaited<ReturnType<Parts['setUp']>>
     let there = false
+    let help: NodeJS.Timeout | undefined
     this.change({ stage: network ? 'joining' : 'waiting', keepsRegistration: false })
     try {
-      if (network) back = await this.parts.wifi.joinAppliance(network)
-      const sock = await this.parts.waitForAppliance(() => this.change({ stage: 'waiting' }), signal)
+      if (network) back = await this.parts.wifi.joinAppliance(network, networkPassword)
+      // After joining by itself, the computer first needs an address there. Only when that takes too long, the user has to help.
+      const byHand = () => this.change({ stage: 'waiting' })
+      const sock = await this.parts.waitForAppliance(() => {
+        if (back) help = setTimeout(byHand, JOINING)
+        else byHand()
+      }, signal)
+      clearTimeout(help)
       if (signal.aborted) {
         sock.destroy()
         signal.throwIfAborted()
@@ -591,6 +605,7 @@ export class Engine {
       this.change({ stage: 'connected' })
       result = await this.parts.setUp(sock, home, { rejoin: false, stage: (stage) => this.change({ stage }) })
     } finally {
+      clearTimeout(help)
       if (back) await back(home)
       else if (there) await this.parts.wifi.rejoin(home)
     }
@@ -603,7 +618,7 @@ export class Engine {
       )
     if (!this.ha) return this.change({ stage: 'left' })
 
-    this.change({ stage: 'arriving' })
+    this.change({ stage: 'arriving', kind: found.type })
     const end = Date.now() + ARRIVAL
     // One that was set up before may still count as connected, from its old connection.
     const settled = Date.now() + (this.state.machines.some((m) => m.id === found.id && m.connected) ? SETTLE : 0)

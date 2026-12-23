@@ -3,7 +3,7 @@ import type { Check } from '../check.ts'
 import type { DnsAnswer, DnsRecord, DnsServer } from '../network/dns.ts'
 import type { FoundHome } from '../network/mdns.ts'
 import type { Network } from '../network/wifi.ts'
-import type { Machine, NewMachine, Overview } from './home.ts'
+import type { Kind, Machine, NewMachine, Overview } from './home.ts'
 
 export type Job =
   | 'homes'
@@ -17,6 +17,7 @@ export type Job =
   | 'check'
   | 'networks'
   | 'machine'
+  | 'look'
   | 'add'
   | 'remove'
   | 'sign-out'
@@ -56,9 +57,11 @@ export type State = {
   dnsAnswers: DnsAnswer[]
   checks: { id: Check; state: 'waiting' | 'running' | 'ok' | 'failed'; text: string }[]
   checked: boolean
-  networks: { appliances: string[]; around: Network[] } | null
+  networks: { appliances: Network[]; around: Network[] } | null
   stage: Stage | null
   keepsRegistration: boolean
+  /** What kind of machine was set up just now. */
+  kind: Kind | null
   machines: Machine[]
   arrivals: NewMachine[]
   /** The page that was made, if the user wanted one. */

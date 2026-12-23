@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import type { Machine } from '../../src/web/home.ts'
+import dryerLockDark from '../../../docs/images/live-activity/dryer-drying-dark.png'
+import dryerLockLight from '../../../docs/images/live-activity/dryer-drying-light.png'
+import washerLockDark from '../../../docs/images/live-activity/washer-washing-dark.png'
+import washerLockLight from '../../../docs/images/live-activity/washer-washing-light.png'
+import type { Kind, Machine } from '../../src/web/home.ts'
 import type { Go } from '../app.tsx'
 import {
   Actions,
@@ -9,6 +13,7 @@ import {
   Link,
   More,
   Notice,
+  Picture,
   Rows,
   Screen,
   Section,
@@ -17,16 +22,35 @@ import {
 } from '../components/basics.tsx'
 import { Failure } from '../components/failure.tsx'
 import { Logo } from '../components/logo.tsx'
+import dryerDark from '../pictures/card-dryer-dark.webp'
+import dryerLight from '../pictures/card-dryer-light.webp'
+import washerDark from '../pictures/card-washer-dark.webp'
+import washerLight from '../pictures/card-washer-light.webp'
 import { send, useJob, useSetup } from '../setup.ts'
 
 const card = (m: Machine) =>
   `type: custom:laundry-machine-card\nkind: ${m.type}\nprefix: ${m.prefix}\nname: ${JSON.stringify(m.name)}`
+
+type Pictures = Record<Kind, readonly [light: string, dark: string]>
+// Taken from the card and from an iPhone, so this is what the user gets.
+const CARDS: Pictures = { washer: [washerLight, washerDark], dryer: [dryerLight, dryerDark] }
+const LOCK_SCREEN: Pictures = { washer: [washerLockLight, washerLockDark], dryer: [dryerLockLight, dryerLockDark] }
+
+/** What it looks like for the machines the user has. */
+const Look = ({ of, kinds, about }: { of: Pictures; kinds: Kind[]; about: string }) => (
+  <div className="grid gap-3 sm:grid-cols-2">
+    {kinds.map((kind) => (
+      <Picture key={kind} src={of[kind][0]} dark={of[kind][1]} alt={`A running ${kind} ${about}`} />
+    ))}
+  </div>
+)
 
 export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
   const { machines, dashboard, finished, address, home, liveActivity, error } = useSetup()
   const make = useJob('finish')
   const play = useJob('preview')
   const phones = home?.phones ?? []
+  const kinds = [...new Set(machines.map((m) => m.type))].sort().reverse()
   const [page, setPage] = useState<'page' | 'own' | null>(null)
   const [live, setLive] = useState<'on' | 'off' | null>(null)
   const [phone, setPhone] = useState<string | null>(null)
@@ -38,10 +62,13 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
     return (
       <Screen
         title="Choose where to see your machines"
-        lead="Each machine has a card that shows what it’s doing. If you have an iPhone, you can also follow a running cycle on its Lock Screen."
+        lead="Each machine has a card that shows what it’s doing. If you have an iOS device, you can also follow a running cycle on its Lock Screen."
       >
         <Choices
           label="On a dashboard"
+          picture={
+            <Look of={CARDS} kinds={kinds} about="as a card on a dashboard, with its cycle and the time that is left" />
+          }
           value={page}
           onPick={setPage}
           options={[
@@ -60,7 +87,8 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
           ]}
         />
         <Choices
-          label="On the Lock Screen of iPhones"
+          label="On the Lock Screen of iOS devices"
+          picture={<Look of={LOCK_SCREEN} kinds={kinds} about="on the Lock Screen, with its finish time and stages" />}
           value={live}
           onPick={setLive}
           options={[
@@ -70,8 +98,8 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
               name: 'Show running cycles',
               about:
                 phones.length > 0
-                  ? `On every iPhone with the Home Assistant app: ${phones.map((p) => p.name).join(', ')}.`
-                  : 'Home Assistant doesn’t know an iPhone yet. If you add one later, it works there too.',
+                  ? `On every iOS device with the Home Assistant app: ${phones.map((p) => p.name).join(', ')}.`
+                  : 'Home Assistant doesn’t know an iOS device yet. If you add one later, it works there too.',
             },
             { key: 'off', logo: <Logo name="unknown" />, name: 'Don’t show them' },
           ]}
@@ -137,13 +165,13 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
         </Section>
       )}
       {liveActivity && phones.length > 0 && (
-        <Section title="Try it on an iPhone">
+        <Section title="Try it on an iOS device">
           <SelectField
-            label="iPhone"
+            label="iOS device"
             value={phone}
             onPick={setPhone}
             options={phones.map((p) => [p.id, p.name] as const)}
-            hint="This plays a sample cycle that takes about a minute. Lock the phone to see it."
+            hint="This plays a sample cycle that takes about a minute. Lock the device to see it."
           />
           <Actions>
             <Button

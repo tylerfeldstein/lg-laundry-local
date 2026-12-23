@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Security } from '../../src/args.ts'
+import { appliancePassword, isAppliance } from '../../src/network/appliance.ts'
 import type { Kind, Machine, NewMachine } from '../../src/web/home.ts'
 import type { Stage, State } from '../../src/web/state.ts'
 import type { Go } from '../app.tsx'
@@ -15,7 +16,9 @@ import {
   type Row,
   Rows,
   Screen,
+  Section,
   SelectField,
+  Spinner,
   Steps,
   TextField,
   Values,
@@ -23,6 +26,7 @@ import {
 import { Failure } from '../components/failure.tsx'
 import { MachinePicture } from '../components/machine.tsx'
 import { Panel } from '../components/panel.tsx'
+import { LiveMachine } from '../components/washer.tsx'
 import { send, useAtOnce, useJob, useSetup } from '../setup.ts'
 
 const OTHER = ' other'
@@ -71,40 +75,66 @@ export function Machines({ go }: { go: Go }) {
 }
 
 const minutes = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`)
+const NOT_RUNNING = ['idle', 'done', 'error', 'diagnosis', 'confirm_start']
 function about(m: Machine): string {
-  if (!m.connected) return 'Not connected. It connects as soon as it has power and Wi-Fi.'
-  const status = m.state
-    ? m.state.charAt(0).toUpperCase() + m.state.slice(1).replaceAll('_', ' ')
-    : 'Connected. Turn it on to see its status.'
-  return m.remaining ? `${status}, ${minutes(m.remaining)} left` : status
+  if (!m.state) return 'Connected. Turn it on to see its status.'
+  if (m.state === 'idle') return 'Connected, no cycle is running.'
+  const status = m.state.charAt(0).toUpperCase() + m.state.slice(1).replaceAll('_', ' ')
+  return m.remaining && !NOT_RUNNING.includes(m.state) ? `${status}, ${minutes(m.remaining)} left` : status
 }
+
+/** How long a machine may take to come online before the page says what to look at. */
+const USUAL = 2 * 60_000
 
 function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: string) => void; go: Go }) {
   const { machines, arrivals, home } = useSetup()
   const remove = useJob('remove')
+  const look = useJob('look')
   const [sure, setSure] = useState<string | null>(null)
+  const [asked, setAsked] = useState(false)
+  const [late, setLate] = useState(false)
+  const offline = machines.filter((m) => !m.connected)
+  const waiting = offline.length > 0
+  const names = offline.map((m) => m.name).join(' and ')
+  useEffect(() => {
+    setLate(false)
+    if (!waiting) return setAsked(false)
+    const timer = setTimeout(() => setLate(true), USUAL)
+    return () => clearTimeout(timer)
+  }, [waiting])
   return (
     <Screen
       title={
         machines.length === 0
           ? 'A machine is ready to be added'
-          : machines.length === 1
-            ? `${machines[0]?.name} is in Home Assistant`
-            : 'Your machines are in Home Assistant'
+          : waiting
+            ? `Waiting for ${names}`
+            : machines.length === 1
+              ? `${machines[0]?.name} is connected`
+              : 'Your machines are connected'
       }
       lead={
         machines.length === 0
           ? 'It’s connected to Home Assistant. Add it to see what it’s doing.'
-          : 'This is what Home Assistant knows about them right now. If you want to see it change, turn on a machine and move the dial.'
+          : waiting
+            ? 'You don’t have to do anything. The machine joins your Wi-Fi and then shows up here by itself, usually within two minutes.'
+            : 'This is what Home Assistant knows right now. If you want to see it change, turn on the machine and move the dial.'
       }
     >
       <ul className="-my-4 divide-y divide-line">
         {machines.map((m) => (
           <li key={m.id} className="flex items-center gap-4 py-4">
-            <MachinePicture kind={m.type} className="h-24 w-auto shrink-0" />
+            <LiveMachine kind={m.type} waiting={!m.connected} state={m.state} className="h-32 w-auto shrink-0" />
             <div className="grid min-w-0 gap-1">
               <p className="font-strong">{m.name}</p>
-              <p className="text-small text-ink-soft">{about(m)}</p>
+              {m.connected ? (
+                <p className="text-small text-ink-soft">{about(m)}</p>
+              ) : (
+                <p className="flex items-center gap-2 text-small">
+                  <Spinner />
+                  Waiting for it to come online…
+                </p>
+              )}
               {!m.added_here ? (
                 <p className="text-small text-ink-soft">
                   It is in your configuration.yaml. Change its name there, or take it out there.
@@ -155,10 +185,47 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
       </ul>
       <Failure of={['remove']} problem={remove.problem} />
       {home && !home.reachable && <Notice tone="bad" title="Home Assistant doesn’t answer right now" />}
+      {waiting && late && (
+        <Notice title="This takes longer than usual">
+          <p>Look at the Wi-Fi symbol on the machine:</p>
+          <ul className="grid list-disc gap-2 pl-5">
+            <li>
+              <b className="font-strong">It is off, or it blinks:</b> the machine isn’t on your Wi-Fi. Turn the machine
+              off and on. If that doesn’t help, set it up again, and check the password of your Wi-Fi.
+            </li>
+            <li>
+              <b className="font-strong">It is lit:</b> the machine is on your Wi-Fi but doesn’t find Home Assistant. Go
+              back to the DNS step, and check that the machine gets the same DNS server as this computer.
+            </li>
+          </ul>
+        </Notice>
+      )}
+      {waiting && (
+        <Actions
+          note={
+            look.busy
+              ? 'Asking Home Assistant…'
+              : asked
+                ? `Checked just now: ${names} ${offline.length > 1 ? 'aren’t' : 'isn’t'} online yet. The page keeps checking every few seconds.`
+                : 'The page checks every few seconds. You can also check right away.'
+          }
+        >
+          <Button
+            busy={look.busy}
+            disabled={look.blocked}
+            onClick={async () => {
+              await look.start()
+              setAsked(true)
+            }}
+          >
+            Check now
+          </Button>
+        </Actions>
+      )}
       <Actions main>
         {machines.length > 0 && (
-          <Button kind="main" onClick={() => go('finish')}>
-            Continue
+          <Button kind={waiting ? 'plain' : 'main'} onClick={() => go('finish')}>
+            {waiting ? 'Continue without waiting' : 'Continue'}
           </Button>
         )}
         <Button onClick={onMore}>Set up another machine</Button>
@@ -292,95 +359,198 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
   )
 }
 
+/** How often it looks before the page says what to try. */
+const PATIENCE = 4
+
 function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onBack: (() => void) | null }) {
-  const { networks, error } = useSetup()
+  const { networks, job, error } = useSetup()
   const scan = useJob('networks')
   const start = useJob('machine')
-  const [looked, setLooked] = useState(false)
+  // The reason stays on the page until the user goes on.
+  const failed = error?.job === 'machine'
+  const [rounds, setRounds] = useState(failed ? 1 : 0)
   const [picked, setPicked] = useState<string | null>(null)
-  const found = networks?.appliances ?? []
-  const network = picked && found.includes(picked) ? picked : ''
+  const [listed, setListed] = useState(true)
+  const [password, setPassword] = useState('')
+  const [byHand, setByHand] = useState(false)
+  const [problem, setProblem] = useState('')
+  // What was seen before this page opened may be gone by now.
+  const found = rounds > 0 ? (networks?.appliances ?? []) : []
+  const others = (networks?.around ?? []).filter((n) => n.ssid !== wifi.ssid)
+  const cannot = rounds > 0 && networks === null
+  const network = (listed ? found : others).find((n) => n.ssid === picked)
+  const looking = !failed && !cannot && !byHand && listed && found.length === 0
+
+  // Keeps looking until there is one, so that nobody has to press a button at the right moment.
+  useEffect(() => {
+    if (job || (!looking && !byHand)) return
+    const next = setTimeout(
+      async () => {
+        if (byHand) {
+          setByHand(false)
+          await start.start({ ...wifi, network: '' })
+        } else {
+          await scan.start()
+          setRounds((n) => n + 1)
+        }
+      },
+      byHand || rounds === 0 ? 0 : 2000,
+    )
+    return () => clearTimeout(next)
+  })
+
   return (
     <Screen
-      title="Put the machine in Wi-Fi setup mode"
-      lead="Take this computer to the washer or dryer. The two have to be close to each other for about a minute."
-    >
-      <div className="rounded-field bg-frame p-4 sm:p-6">
-        <Panel />
-      </div>
-      <Steps>
-        <li>Turn the machine on, without starting a cycle.</li>
-        <li>
-          Hold the button with the Wi-Fi symbol for about 3 seconds, until the Wi-Fi symbol on the display blinks. The
-          symbol is often in small print below a button with another job, such as Remote Start.
-        </li>
-      </Steps>
-      {looked && !scan.busy && found.length > 0 && (
+      title="Connect your washer or dryer"
+      lead={
         <>
+          For the setup, the machine opens a Wi-Fi network of its own. This computer joins it for about a minute and
+          tells the machine to use <b className="font-strong text-ink">{wifi.ssid}</b>.{' '}
+          <button
+            type="button"
+            onClick={onWifi}
+            className="font-strong text-ink underline decoration-edge underline-offset-4 hover:decoration-ink"
+          >
+            Change the Wi-Fi
+          </button>
+        </>
+      }
+    >
+      <Section title="1. Make the Wi-Fi symbol blink">
+        <div className="rounded-field bg-frame p-4 sm:p-6">
+          <Panel />
+        </div>
+        <Steps>
+          <li>Take this computer to the machine.</li>
+          <li>Turn the machine on, without starting a cycle.</li>
+          <li>
+            Hold the button with the Wi-Fi symbol for about 3 seconds, until the Wi-Fi symbol on the display blinks. The
+            symbol is often in small print below a button with another job, such as Remote Start.
+          </li>
+        </Steps>
+      </Section>
+
+      <Section title="2. Choose your machine">
+        {looking && (
+          <Rows
+            rows={[
+              {
+                state: 'running',
+                name: 'Looking for your machine…',
+                about: 'It appears here by itself, a few seconds after the symbol starts to blink.',
+              },
+            ]}
+          />
+        )}
+        {looking && rounds >= PATIENCE && (
+          <Notice title="Nothing found yet">
+            <Steps>
+              <li>
+                Check that the symbol still blinks. Setup mode ends after a few minutes, and holding the button starts
+                it again.
+              </li>
+              <li>Move this computer closer to the machine.</li>
+              <li>
+                Open this computer’s Wi-Fi menu. If you see a network that starts with LG there, choose “My machine
+                isn’t listed” below.
+              </li>
+            </Steps>
+          </Notice>
+        )}
+        {cannot && (
+          <Notice title="This computer can’t search for Wi-Fi networks">
+            <p>You can join the machine’s network yourself. The next page shows you how.</p>
+          </Notice>
+        )}
+        {listed && found.length > 0 && (
           <Choices
             label={found.length > 1 ? 'Which machine do you want to set up?' : 'Is this your machine?'}
-            value={network}
-            onPick={setPicked}
-            options={found.map((name) => ({
-              key: name,
-              name,
+            value={network?.ssid ?? null}
+            onPick={(ssid) => {
+              setPicked(ssid)
+              setProblem('')
+            }}
+            options={found.map(({ ssid }) => ({
+              key: ssid,
+              name: ssid,
               about: 'An LG machine in setup mode. It could be a neighbor’s, so check the name.',
             }))}
           />
+        )}
+        {!listed && (
+          <Fields>
+            <SelectField
+              label="The machine’s network"
+              hint="These are all the other networks around you. Choose the one that appeared when the symbol started to blink."
+              value={picked}
+              onPick={(ssid) => {
+                setPicked(ssid)
+                setProblem('')
+              }}
+              options={others.map((n) => [n.ssid, n.ssid] as const)}
+            />
+            {network && network.security !== 'OPEN' && (
+              <TextField
+                label="Password of that network"
+                hint="LG’s machines often use the last four characters of the name, twice."
+                code
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            )}
+          </Fields>
+        )}
+        {(!looking || byHand) && !cannot && (
           <p className="max-w-text text-small text-ink-soft">
             Your computer leaves your Wi-Fi for a moment to join the machine’s, and then switches back. You can keep
             this page open.
           </p>
-        </>
-      )}
-      {looked && !scan.busy && found.length === 0 && (
-        <Notice
-          title={networks ? 'No machine in setup mode was found' : 'This computer can’t search for Wi-Fi networks'}
-        >
-          {networks ? (
-            <p>
-              Check that the symbol is still blinking. Setup mode ends after a few minutes, and holding the button
-              starts it again. Then search again, or join the machine’s network yourself.
-            </p>
-          ) : (
-            <p>You can join the machine’s network yourself, and the setup continues when you’re connected.</p>
-          )}
-        </Notice>
-      )}
-      <Actions
-        main
-        note={
-          <>
-            The machine will join <b className="font-strong text-ink">{wifi.ssid}</b>.{' '}
-            <button
-              type="button"
-              onClick={onWifi}
-              className="font-strong text-ink underline decoration-edge underline-offset-4 hover:decoration-ink"
-            >
-              Change the Wi-Fi
-            </button>
-          </>
-        }
-      >
-        {looked && !scan.busy && found.length > 0 ? (
-          <Button kind="main" disabled={!network} onClick={() => start.start({ ...wifi, network })}>
-            Set this machine up
-          </Button>
-        ) : (
+        )}
+      </Section>
+
+      <Actions main>
+        {!cannot && !looking && (found.length > 0 || !listed) && (
           <Button
             kind="main"
-            busy={scan.busy}
-            disabled={scan.blocked}
-            onClick={async () => {
-              await scan.start({ appliance: true })
-              setLooked(true)
+            disabled={byHand || scan.busy}
+            onClick={() => {
+              if (!network) return setProblem('Choose your machine first.')
+              setProblem('')
+              void start.start({ ...wifi, network: network.ssid, networkPassword: listed ? '' : password })
             }}
           >
-            {looked ? 'Search again' : 'It’s blinking, search for it'}
+            Set this machine up
           </Button>
         )}
-        {(looked || error?.job === 'machine') && !scan.busy && (
-          <Button onClick={() => start.start({ ...wifi, network: '' })}>I’ll join its network myself</Button>
+        {listed && !cannot && rounds > 0 && (
+          <Button
+            kind="quiet"
+            onClick={() => {
+              setListed(false)
+              setPicked(null)
+            }}
+          >
+            My machine isn’t listed
+          </Button>
+        )}
+        {!looking && !cannot && (
+          <Button
+            kind="quiet"
+            disabled={scan.busy}
+            onClick={() => {
+              if (failed) void send('cancel')
+              setPicked(null)
+              setListed(true)
+              setRounds(0)
+            }}
+          >
+            Search again
+          </Button>
+        )}
+        {(cannot || !listed || failed) && (
+          <Button kind={cannot ? 'main' : 'quiet'} busy={byHand} onClick={() => setByHand(true)}>
+            I’ll join its network myself
+          </Button>
         )}
         {onBack && (
           <Button kind="quiet" onClick={onBack}>
@@ -388,22 +558,23 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
           </Button>
         )}
       </Actions>
-      <Failure of={['machine', 'networks']} problem={start.problem || scan.problem} />
+      <Failure of={['machine', 'networks']} problem={problem || start.problem} />
     </Screen>
   )
 }
 
 const ORDER: Stage[] = ['joining', 'waiting', 'connected', 'sending', 'left', 'arriving', 'arrived']
 function Progress({ state }: { state: State }) {
-  const { stage, job, networks } = state
-  const [name, setName] = useState(networks?.appliances.length === 1 ? (networks.appliances[0] ?? '') : '')
+  const { stage, job, networks, kind } = state
+  const [name, setName] = useState(networks?.appliances.length === 1 ? (networks.appliances[0]?.ssid ?? '') : '')
   const at = ORDER.indexOf(stage ?? 'joining')
   const row = (from: Stage, to: Stage, text: string, more?: string): Row => {
     const now: Row['state'] =
       at > ORDER.indexOf(to) ? 'ok' : at >= ORDER.indexOf(from) ? (job ? 'running' : 'failed') : 'waiting'
     return { state: now, name: text, ...(more && now === 'running' ? { about: more } : {}) }
   }
-  const last = name.trim().slice(-4)
+  const network = networks?.appliances.find((n) => n.ssid === name.trim())
+  const password = appliancePassword(name.trim(), network?.security)
   return (
     <Screen
       title={
@@ -416,31 +587,43 @@ function Progress({ state }: { state: State }) {
       lead={
         stage === 'waiting'
           ? 'Choose it in this computer’s Wi-Fi menu. The setup continues when you’re connected.'
-          : 'Keep this page open, and leave the machine turned on.'
+          : at >= ORDER.indexOf('arriving') && job
+            ? 'You don’t have to do anything. The machine joins your Wi-Fi, and this page goes on by itself when it comes online in Home Assistant.'
+            : 'Keep this page open, and leave the machine turned on.'
       }
     >
       {stage === 'waiting' && (
         <>
-          <Values
-            rows={[
-              { name: 'Network', value: name || 'LGE_…' },
-              {
-                name: 'Password',
-                value: last.length === 4 ? last.repeat(2) : 'The last four characters of its name, twice',
-              },
-            ]}
-          />
+          <Steps>
+            <li>Open this computer’s Wi-Fi menu, as you would to change your own Wi-Fi.</li>
+            <li>
+              Choose the network that starts with <span className="font-code">LG</span>, such as{' '}
+              <span className="font-code">LG_Smart_Dryer2_open</span> or{' '}
+              <span className="font-code">LGE_Washer_1a2b</span>.
+            </li>
+            <li>If it asks for a password, enter the name below to see it.</li>
+            <li>Come back to this page. It goes on by itself when you’re connected.</li>
+          </Steps>
           <TextField
             label="Name of the machine’s network"
-            hint="Enter it to see its password. For LGE_Washer_1a2b it is 1a2b1a2b."
+            hint="Type it exactly as it’s written, including capitals."
             code
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
+          {isAppliance(name.trim()) &&
+            (password ? (
+              <Values rows={[{ name: 'Password', value: password }]} />
+            ) : (
+              <p className="max-w-text font-strong">This network has no password.</p>
+            ))}
           <p className="max-w-text">
             Your computer may warn you that this network has no internet. That’s expected, so stay connected.
           </p>
         </>
+      )}
+      {stage === 'arriving' && job && kind && (
+        <LiveMachine kind={kind} waiting state={null} className="h-40 w-auto justify-self-start" />
       )}
       <Rows
         rows={[

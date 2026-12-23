@@ -209,7 +209,10 @@ ok(
 
 // 5. The washer
 await good('networks')
-assert.deepEqual(now().networks?.appliances, ['LGE_Washer_1a2b'])
+assert.deepEqual(
+  now().networks?.appliances.map((n) => n.ssid),
+  ['LGE_Washer_1a2b'],
+)
 const wifi = { ssid: 'Home', password: 'correct horse', security: 'WPA2_PSK' }
 assert.equal((await post('machine', { ...wifi, password: 'short', network: '' })).status, 409)
 assert.equal((await post('machine', { ...wifi, network: 'LGE_Washer_1a2b' })).status, 200)

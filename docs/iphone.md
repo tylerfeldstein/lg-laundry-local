@@ -1,7 +1,7 @@
 # Lock Screen and notifications
 
-While a machine runs, your iPhone can show it on the Lock Screen and in the Dynamic Island. You see when it will be done, which
-stage it's in, and how far along it is:
+While a machine runs, your iOS devices can show it on the Lock Screen, and iPhones that have one also in the Dynamic Island. You see
+when it will be done, which stage it's in, and how far along it is:
 
 <img src="images/live-activity/washer-and-dryer-dark.png" width="390" alt="Two Live Activities. The washer is rinsing and done at 6:42 PM, and the dryer is drying and done at 6:50 PM.">
 
@@ -15,13 +15,13 @@ they do get the [notification](#get-a-notification-when-its-done).
 
 ## Turn it on
 
-1. Open the Home Assistant app once on each iPhone, so that Home Assistant knows it can show the cards.
+1. Open the Home Assistant app once on each device, so that Home Assistant knows it can show the cards.
 2. In the last step of the [setup app](install.md#step-6-choose-where-to-see-it), select **Show running cycles**, and then **Finish**.
-3. Choose your iPhone under **Try it on an iPhone**, select **Play a sample cycle**, and lock the phone. The first time, iOS or the
+3. Choose your device under **Try it on an iOS device**, select **Play a sample cycle**, and lock it. The first time, iOS or the
    app asks whether to allow Live Activities.
 
-Every iPhone that's signed in to the app gets the cards. To turn them off on one of them, go to **Settings** > **Apps** > **Home
-Assistant** > **Live Activities** on that phone.
+Every iOS device that's signed in to the app gets the cards. To turn them off on one of them, go to **Settings** > **Apps** > **Home
+Assistant** > **Live Activities** on that device.
 
 <details>
 <summary>Turn it on in <code>configuration.yaml</code></summary>

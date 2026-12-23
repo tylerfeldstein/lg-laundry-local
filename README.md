@@ -11,7 +11,7 @@ they change.
 <p align="center"><img src="docs/images/card.png" width="620" alt="Two cards in Home Assistant. The washer is washing and has 56 minutes left, and the dryer is drying and has 34 minutes left."></p>
 
 - **A card for your dashboard** shows the machine in 3D and moves the way the real one does.
-- **Your iPhone's Lock Screen** can show a running cycle with its finish time and stages.
+- **The Lock Screen of your iOS devices** can show a running cycle with its finish time and stages.
 - **Entities for everything on the display** let you build your own automations and dashboards.
 - **You don't need any other software.** If you already have a reverse proxy or your own Mosquitto, you can use those.
 
@@ -50,7 +50,7 @@ with everything on one system or spread over several. [Find the setup that fits 
 | LG 27-inch dryer | `UDV_TI4441_US` | On the machine, with every setting |
 | 28 more washers, washer-dryers, and dryers | [See the list](docs/other-models.md#models-with-a-file) | With recordings from another project, but not on a machine |
 
-Other machines use the same setup if they open a Wi-Fi network that starts with `LGE_`. Their values may not be known yet, but there's
+Other machines use the same setup if they open a Wi-Fi network that starts with `LG`. Their values may not be known yet, but there's
 a tool that [works them out with you](docs/other-models.md), and you don't have to write any code.
 
 ## Guides

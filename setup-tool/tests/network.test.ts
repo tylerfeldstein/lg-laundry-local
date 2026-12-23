@@ -2,9 +2,10 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
+import { appliancePassword, isAppliance } from '../src/network/appliance.ts'
 import { addRecord, kindOfPage } from '../src/network/dns.ts'
 import { announcement, homeFrom, question } from '../src/network/mdns.ts'
-import { appliancePassword, fromNetsh, fromNmcli, isAppliance, merge, windowsProfile } from '../src/network/wifi.ts'
+import { fromNetsh, fromNmcli, merge, windowsProfile } from '../src/network/wifi.ts'
 
 const NAME = 'common.lgthinq.com'
 const HOME = '192.168.1.20'
@@ -137,16 +138,35 @@ describe('Home Assistant’s announcement', () => {
 })
 
 describe('Wi-Fi', () => {
-  it('knows an appliance and its password', () => {
-    expect(isAppliance('LGE_Washer_1a2b')).toBe(true)
-    expect(isAppliance('Home')).toBe(false)
-    expect(appliancePassword('LGE_Washer_1a2b')).toBe('1a2b1a2b')
-    for (const open of ['LG_Smart_Dryer2_open', 'LG_Smart_Laundry2_open']) {
-      expect(isAppliance(open)).toBe(true)
-      expect(appliancePassword(open)).toBe('')
-      expect(windowsProfile(open, '')).toContain('<authentication>open</authentication><encryption>none</encryption>')
-      expect(windowsProfile(open, '')).not.toContain('sharedKey')
+  it('knows the networks of LG’s appliances and their passwords', () => {
+    const passwords = {
+      LGE_Washer_1a2b: '1a2b1a2b',
+      LG_Dishwasher_58a9: '58a958a9',
+      LG_Smart_Laundry_1234: '12341234',
+      LGEwhisen_9C49: '9C499C49',
+      'LGE_AC-58-45-48': 'lge12345',
+      'LG_Smart_1a-2b-3c': 'lge12345',
+      LGEwhisen_1a_2b_3c: 'lge12345',
+      '[LG_Dishwasher]2584': '1111122222',
+      LG_Smart_Dryer2_open: '',
+      LG_Smart_Laundry2_open: '',
+      LG_Smart_: '',
     }
+    for (const [ssid, password] of Object.entries(passwords)) {
+      expect(isAppliance(ssid), ssid).toBe(true)
+      expect(appliancePassword(ssid), ssid).toBe(password)
+    }
+    // Four letters that aren't a password: the network itself says that it has none.
+    expect(appliancePassword('LG_Smart_Oven', 'OPEN')).toBe('')
+    for (const other of ['Home', 'LG G8 ThinQ_1234', 'DIRECT-ab-[LG] webOS TV'])
+      expect(isAppliance(other), other).toBe(false)
+  })
+  it('joins one without a password on Windows', () => {
+    expect(windowsProfile('LG_Smart_Dryer2_open', '')).toContain(
+      '<authentication>open</authentication><encryption>none<',
+    )
+    expect(windowsProfile('LG_Smart_Dryer2_open', '')).not.toContain('sharedKey')
+    expect(windowsProfile('LGE_Washer_1a2b', '1a2b1a2b')).toContain('<keyMaterial>1a2b1a2b<')
   })
   it('reads nmcli, with a colon in a name', () => {
     expect(fromNmcli('My\\: Wi-Fi:2412 MHz:WPA2\nFast:5180 MHz:WPA3\n:2412 MHz:\nCafe:2437 MHz:')).toEqual([

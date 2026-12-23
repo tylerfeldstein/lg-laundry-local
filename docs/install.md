@@ -15,7 +15,7 @@ It takes about 15 minutes, plus a few more for each extra machine.
 
 You need:
 
-- A ThinQ washer or dryer that opens its own Wi-Fi network for setup, with a name that starts with `LGE_`. Check
+- A ThinQ washer or dryer that opens its own Wi-Fi network for the setup, with a name that starts with `LG`. Check
   [the list of known models](other-models.md#models-with-a-file) to see if yours is on it. An unlisted model connects too, but
   you may have to help Home Assistant understand its values.
 - Home Assistant 2026.7 or later, and the login of an administrator.
@@ -131,21 +131,22 @@ First choose the Wi-Fi that the machine should join, and enter its password.
 
 Now take your computer to the machine:
 
-<img src="images/setup/setup-mode.webp" width="720" alt="The step Put the machine in Wi-Fi setup mode. A drawing shows the button to hold for 3 seconds and the Wi-Fi symbol that starts to blink.">
+<img src="images/setup/setup-mode.webp" width="720" alt="The step Connect your washer or dryer. A drawing shows the button to hold for 3 seconds and the Wi-Fi symbol that starts to blink.">
 
 1. Turn the machine on, but don't start a cycle.
 2. Hold the button with the Wi-Fi symbol for about three seconds, until the symbol on the display blinks. The symbol can be hard
    to spot. It's often printed small below a button that does something else, such as **Remote Start**.
-3. Select **It's blinking, search for it**.
+3. Wait a few seconds. The page keeps looking, and your machine appears on it by itself.
 4. Select your machine, and then **Set this machine up**.
 
-<img src="images/setup/found.webp" width="720" alt="The network LGE_Washer_1a2b was found and is selected.">
+<img src="images/setup/found.webp" width="720" alt="Choose your machine. The network LGE_Washer_1a2b was found and is selected.">
 
 Your computer switches to the machine's Wi-Fi for a moment and then back to yours. If it can't do that by itself, the page shows
 you which network to join and what the password is.
 
-The machine then joins your Wi-Fi and looks for Home Assistant. This takes a minute or two. The symbol on its display stops
-blinking and stays lit.
+The machine then joins your Wi-Fi and looks for Home Assistant. This takes a minute or two, and you don't have to do anything. The
+drum on the page turns while it waits, and the page goes on by itself when the machine is there. The symbol on the machine's display
+stops blinking and stays lit.
 
 <img src="images/setup/waiting.webp" width="720" alt="Waiting for the machine. The first three steps are done, and the page waits for it in Home Assistant.">
 
@@ -153,14 +154,15 @@ When the machine has connected, give it a name:
 
 <img src="images/setup/name.webp" width="720" alt="The step Name your machine, with the name Washer.">
 
-The page now shows what the machine is doing. If you have another one, select **Set up another machine**.
+The page now shows what the machine is doing. If it says **Waiting for**, the machine isn't online yet. It appears by itself, or you
+can select **Check now**. If you have another one, select **Set up another machine**.
 
 ## Step 6: Choose where to see it
 
 <img src="images/setup/finish.webp" width="720" alt="The step Choose where to see your machines, with a dashboard page and the Lock Screen selected.">
 
 1. Choose whether you want a new dashboard page called **Laundry**, or would rather add the cards to a dashboard you already have.
-2. Choose whether running cycles should appear on the Lock Screen of your iPhones.
+2. Choose whether running cycles should appear on the Lock Screen of your iOS devices.
 3. Select **Finish**.
 
 <img src="images/setup/complete.webp" width="720" alt="Setup is complete. The washer is connected, and there is a link to its dashboard page.">

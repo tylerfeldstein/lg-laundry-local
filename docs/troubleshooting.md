@@ -52,9 +52,24 @@ The check runs on your computer. If your machines are on a different network, th
 
 | What happens | Try this |
 |---|---|
-| There's no `LGE_` network | The Wi-Fi symbol on the display has to blink. Setup mode ends after a few minutes, so you may have to hold the button again. |
-| The password isn't accepted | It's the last four characters of the network's name, twice. For `LGE_Washer_1a2b`, that's `1a2b1a2b`. Upper and lower case matter. |
+| The page doesn't find the machine | The Wi-Fi symbol on the display has to blink. Setup mode ends after a few minutes, so you may have to hold the button again. |
+| You see the machine's network on your computer, but not on the page | Select **My machine isn't listed**, and choose the network yourself. |
+| The password isn't accepted | [It depends on the network's name](#the-networks-of-lgs-machines). Upper and lower case matter. |
 | You joined the network, but the setup keeps waiting | Your computer probably went back to your own Wi-Fi, because the machine's has no internet. Join it again. Unplug any network cable and turn off your VPN. |
+
+### The networks of LG's machines
+
+The setup app knows these names and enters the password for you. You only need them if you join the network yourself:
+
+| Name of the network | Password |
+|---|---|
+| `LG_Smart_Dryer2_open`, `LG_Smart_Laundry2_open`, or another name without a number at the end | None |
+| `LGE_Washer_1a2b`, `LG_Dishwasher_1a2b`, `LG_Smart_1a2b` | The last four characters, twice: `1a2b1a2b` |
+| `LGE_AC-1a-2b-3c`, `LG_Smart_1a-2b-3c` | `lge12345` |
+| `[LG_Dishwasher]1234`, with square brackets | `1111122222` |
+
+The list is from [LG's own guide](https://www.lg.com/us/support/getting-started-with-lg-thinq), and the first row is also from real
+machines.
 
 ## The machine never connects
 

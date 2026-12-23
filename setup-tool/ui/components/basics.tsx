@@ -205,10 +205,13 @@ export function Choices<T extends string>({
   value,
   options,
   tiles,
+  picture,
   onPick,
 }: {
   label: string
   hint?: ReactNode
+  /** What the choice is about, above the options. */
+  picture?: ReactNode
   value: T | null
   options: readonly Option<T>[]
   tiles?: boolean
@@ -223,6 +226,7 @@ export function Choices<T extends string>({
           {hint}
         </p>
       )}
+      {picture && <div className="pb-4">{picture}</div>}
       <div
         className={cx(
           'grid',

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Security } from '../args.ts'
 import { config } from '../config.ts'
+import { isAppliance } from './appliance.ts'
 
 const exec = promisify(execFile)
 const run = async (command: string, ...args: string[]) =>
@@ -16,11 +17,6 @@ const run = async (command: string, ...args: string[]) =>
 
 /** `on24`: whether it is there on 2.4 GHz, the only band the appliances have. null: not known. */
 export type Network = { ssid: string; on24: boolean | null; security: Security | null }
-
-/** LGE_Washer_1a2b, which has a password, or LG_Smart_Dryer2_open, which has none. */
-export const isAppliance = (ssid: string) => /^(LGE_.+_?[0-9a-z]{4}|LG_Smart_.+)$/i.test(ssid)
-/** The last four characters of the network's name, twice. Empty for one that is open. */
-export const appliancePassword = (ssid: string) => (/^LGE_/i.test(ssid) ? ssid.slice(-4).repeat(2) : '')
 
 /** The device of the Mac's Wi-Fi port in `networksetup -listallhardwareports`: en0 on most, en1 on many iMacs and minis. */
 export function wifiDevice(ports: string): string | undefined {
@@ -110,11 +106,13 @@ export const windowsProfile = (ssid: string, password: string) => `<?xml version
 <MSM><security><authEncryption><authentication>${password ? 'WPA2PSK' : 'open'}</authentication><encryption>${password ? 'AES' : 'none'}</encryption><useOneX>false</useOneX></authEncryption>
 ${password ? `<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>${xml(password)}</keyMaterial></sharedKey>` : ''}</security></MSM></WLANProfile>`
 
-/** Joins the appliance's network. Gives what takes the computer back and forgets that network, or null if it didn't work. */
+/** Joins the appliance's network. Gives what takes the computer back, or null if it didn't work. That also forgets the network,
+ *  unless its name isn't one of LG's: the user picked it, and the computer may have known it before. */
 export async function joinAppliance(
   ssid: string,
+  password: string,
 ): Promise<((home: { ssid: string; password: string }) => Promise<boolean>) | null> {
-  const password = appliancePassword(ssid)
+  const forget = isAppliance(ssid)
   try {
     if (process.platform === 'darwin') {
       const device = await macDevice()
@@ -124,7 +122,7 @@ export async function joinAppliance(
       ).trim()
       if (said) throw new Error(said)
       return async (home) => {
-        await run('networksetup', '-removepreferredwirelessnetwork', device, ssid).catch(() => {})
+        if (forget) await run('networksetup', '-removepreferredwirelessnetwork', device, ssid).catch(() => {})
         return rejoin(home)
       }
     }
@@ -141,7 +139,7 @@ export async function joinAppliance(
       }
       await run('netsh', 'wlan', 'connect', `name=${ssid}`)
       return async () => {
-        await run('netsh', 'wlan', 'delete', 'profile', `name=${ssid}`).catch(() => {})
+        if (forget) await run('netsh', 'wlan', 'delete', 'profile', `name=${ssid}`).catch(() => {})
         return before
           ? run('netsh', 'wlan', 'connect', `name=${before}`).then(
               () => true,
@@ -157,7 +155,7 @@ export async function joinAppliance(
       ?.split(':')[0]
     await run('nmcli', 'device', 'wifi', 'connect', ssid, ...(password ? ['password', password] : []))
     return async () => {
-      await run('nmcli', 'connection', 'delete', 'id', ssid).catch(() => {})
+      if (forget) await run('nmcli', 'connection', 'delete', 'id', ssid).catch(() => {})
       return before
         ? run('nmcli', 'connection', 'up', 'uuid', before).then(
             () => true,

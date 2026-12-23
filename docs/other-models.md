@@ -62,7 +62,7 @@ If the tool didn't work or you don't want to use it, open the same issue with th
 **Devices & services** > **LG Laundry**, under **Download diagnostics** in the three-dot menu. It has the machine's messages and
 [the log](logs.md), without ids, addresses, or the name of your Wi-Fi.
 
-Some machines can't be added this way. That's the case if yours doesn't open a Wi-Fi network called `LGE_` for the setup, or if its
+Some machines can't be added this way. That's the case if yours doesn't open a Wi-Fi network of its own for the setup, or if its
 messages have an entirely different form.
 
 ## Models with a file

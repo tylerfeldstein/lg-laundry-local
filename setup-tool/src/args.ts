@@ -2,7 +2,7 @@ export const usage = `Usage: node src/setup.ts [options]
 
 Puts an LG ThinQ2 appliance (washer, dryer) on the home Wi-Fi, where it enrolls by itself with Home Assistant's
 lg_laundry. Start it on the home network: it first checks that everything the appliance will need answers, then says
-when to join the appliance's own network (LGE_XXX_yyyy).
+when to join the appliance's own network (LGE_XXX_yyyy or LG_Smart_XXX_open).
 
   --check       only check the home network's side (DNS, certificates, HTTPS, MQTT); changes nothing
   --info-only   only read the appliance's model and uuid, on its own network; changes nothing

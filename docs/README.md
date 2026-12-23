@@ -20,7 +20,7 @@ picture of every step, and you don't need to know anything about DNS or MQTT bef
 | If you want to... | Read |
 |---|---|
 | put the washer and dryer on a dashboard | [The laundry card](card.md) |
-| follow a cycle on your iPhone, or get a notification when it's done | [Lock Screen and notifications](iphone.md) |
+| follow a cycle on your iOS device, or get a notification when it's done | [Lock Screen and notifications](iphone.md) |
 | write automations | [Options, entities, and states](reference.md) |
 | update, change your Wi-Fi, add a machine, or go back to LG | [Look after your setup](maintenance.md) |
 

@@ -1,4 +1,5 @@
-// Makes the still pictures from the card's own drawing: frontend/washer.png and dryer.png (for notifications) and the icon.
+// Makes the still pictures from the card's own drawing: frontend/washer.png and dryer.png (for notifications), the icon, and
+// the whole cards that the setup app shows (setup-tool/ui/pictures/card-*.webp).
 //
 //     node dev/pictures.mjs           needs Node 22 or newer and Google Chrome (CHROME=/path/to/chrome for another place)
 //
@@ -16,6 +17,8 @@ const PICTURES = [ // file, size, kind, state
   [`${ours}/brand/icon.png`, 256, "washer", "washing"],
   [`${ours}/brand/icon@2x.png`, 512, "washer", "washing"],
 ];
+
+const CARDS = [["washer", "washing"], ["dryer", "drying"]].flatMap(([kind, state]) => ["light", "dark"].map((theme) => ({ kind, state, theme })));
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
 const server = createServer((request, reply) => {
@@ -54,6 +57,18 @@ try {
       return to.toDataURL("image/png").split(",")[1]; })()` });
     if (!result?.value) throw new Error(`${file}: ${exceptionDetails?.exception?.description || "nothing drawn"}`);
     writeFileSync(join(root, file), Buffer.from(result.value, "base64"));
+    console.log(file);
+  }
+  for (const { kind, state, theme } of CARDS) {
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/dev/states.html?width=390&kind=${kind}&state=${state}&theme=${theme}&finish=${theme === "dark" ? "white" : ""}` });
+    const { result } = await send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `(async () => {
+      while (!((window.cards?.[0]?.shadowRoot?.querySelector(".art canvas")?.width ?? 0) > 100)) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 700));
+      document.querySelectorAll("figcaption, #heights").forEach((e) => { e.style.visibility = "hidden"; });
+      const { x, y, width, height } = window.cards[0].getBoundingClientRect(); return { x: x - 10, y: y - 10, width: width + 20, height: height + 20, scale: 1 }; })()` });
+    const { data } = await send("Page.captureScreenshot", { format: "webp", quality: 88, clip: result.value });
+    const file = `setup-tool/ui/pictures/card-${kind}-${theme}.webp`;
+    writeFileSync(join(root, file), Buffer.from(data, "base64"));
     console.log(file);
   }
 } finally {

@@ -103,8 +103,9 @@ Take the computer to the machine, because it has to join the machine's own Wi-Fi
 2. When the tool asks for it, turn the machine on without starting a cycle. Hold the button with the Wi-Fi symbol for about three
    seconds, until the symbol on the display blinks. It's often printed small below a button that does something else, such as
    **Remote Start**.
-3. On the computer, join the Wi-Fi network that starts with `LGE_`. The password is the last four characters of its name, twice.
-   For `LGE_Washer_1a2b`, that's `1a2b1a2b`. You can ignore a warning that this network has no internet.
+3. On the computer, join the machine's Wi-Fi network. Its name starts with `LG`, and
+   [its password depends on the name](troubleshooting.md#the-networks-of-lgs-machines). You can ignore a warning that this network
+   has no internet.
 4. Wait until the tool is done. It prints a few lines for `configuration.yaml`, which you need in the next step.
 5. Connect the computer to your own Wi-Fi again. On a Mac, the tool usually does this for you.
 
@@ -146,6 +147,6 @@ If the status stays **Unknown** or most entities are missing, see
 ## What's next
 
 - [Add the cards to a dashboard](card.md#add-it-to-a-dashboard).
-- [Show running cycles on your iPhone](iphone.md), and get a notification when a load is done.
+- [Show running cycles on your iOS device](iphone.md), and get a notification when a load is done.
 - [Look after your setup](maintenance.md) covers updates and what to do when something changes.
 - [Options, entities, and states](reference.md) lists everything you can set or use in an automation.

@@ -9,26 +9,8 @@ import { extname, join, normalize } from 'node:path'
 import { config } from '../config.ts'
 import { logText, startTranscript } from '../transcript.ts'
 import { Engine, type Input, type Parts, real } from './engine.ts'
-import type { Job } from './state.ts'
 
 const BUILT = join(import.meta.dirname, '../../dist')
-const JOBS: Job[] = [
-  'homes',
-  'install',
-  'connection',
-  'settings',
-  'trust',
-  'dns-servers',
-  'record',
-  'check',
-  'networks',
-  'machine',
-  'add',
-  'remove',
-  'sign-out',
-  'finish',
-  'preview',
-]
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -131,7 +113,7 @@ export async function serve(
           return answer(409, { message: 'The appliance is being set up. This takes a few seconds.' })
         answer(200, {})
         return void engine.close().finally(() => process.exit(0))
-      } else if (JOBS.includes(name as Job)) engine.start(name as Job, input)
+      } else if (engine.knows(name)) engine.start(name, input)
       else return answer(404)
       answer(200, {})
     } catch (e) {

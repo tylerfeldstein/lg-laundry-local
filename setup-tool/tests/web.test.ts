@@ -96,6 +96,12 @@ describe('only this page gets in', () => {
     expect((await fetch(`${base}/api/log?key=${KEY}`)).status).toBe(200)
   })
 
+  it('runs the jobs it knows, and nothing else', async () => {
+    const { post, job } = await start()
+    expect(await job('look')).toBeNull()
+    expect((await post('constructor')).status).toBe(404)
+  })
+
   it('answers only to its address, not to a name that leads here', async () => {
     const { port } = await start()
     expect(await raw(port, `/api/log?key=${KEY}`, { host: `evil.example:${port}` })).toBe(403)

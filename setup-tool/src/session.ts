@@ -126,7 +126,7 @@ export function connect(timeoutMs = 10_000): Promise<tls.TLSSocket> {
       reject(
         new Error(
           `no answer from ${config.deviceIp}:${config.devicePort} within ${timeoutMs / 1000}s: ` +
-            "is this computer on the appliance's LGE_ network, and is the appliance still in setup mode?",
+            "is this computer on the appliance's own network, and is the appliance still in setup mode?",
         ),
       )
       sock.destroy()

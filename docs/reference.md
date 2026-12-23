@@ -16,7 +16,7 @@ used.
 | `mqtt_port` | The port for the appliances' MQTT connections, default 8886 |
 | `mqtt_host` | The name the appliances connect to for MQTT, default `common.lgthinq.com`. Another name needs its own DNS record |
 | `mqtt_server` | `ssl://<name>:<port>` of your own broker, instead of the built-in server ([server-setup.md](server-setup.md)). Not together with `mqtt_host` and `mqtt_port` |
-| `live_activity` | Shows running cycles on iPhones ([iphone.md](iphone.md)). Optional under it: `open`, the page a tap opens, such as `/lovelace/laundry` |
+| `live_activity` | Shows running cycles on iOS devices ([iphone.md](iphone.md)). Optional under it: `open`, the page a tap opens, such as `/lovelace/laundry` |
 | `api_server` | Default `https://common.lgthinq.com`. The appliances ask that name whatever you set |
 
 A machine remembers the MQTT server it was given during setup. If you change `mqtt_host`, `mqtt_port`, or `mqtt_server`, set up
@@ -76,7 +76,7 @@ triggers:
 
 ## Actions
 
-`lg_laundry.preview_live_activity` plays a sample cycle on one iPhone. It's available if you use `live_activity`. `device_id` is the
-phone, and `appliance` is `washer` or `dryer`.
+`lg_laundry.preview_live_activity` plays a sample cycle on one iOS device. It's available if you use `live_activity`. `device_id` is the
+device, and `appliance` is `washer` or `dryer`.
 
 There are no actions to start or stop a machine.

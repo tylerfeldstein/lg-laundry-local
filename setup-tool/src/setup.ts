@@ -55,7 +55,7 @@ async function main(args: Args) {
     : await waitForAppliance(() =>
         console.log(
           '\nNow put the appliance in Wi-Fi setup mode (docs/by-hand.md, step 4) and join this computer to its ' +
-            'network, LGE_<model>_<xxxx>. The password is the last four characters, twice. Waiting for it...',
+            'network, whose name starts with LG (docs/troubleshooting.md has the passwords). Waiting for it...',
         ),
       )
   const { found, rejoined } = await setUp(

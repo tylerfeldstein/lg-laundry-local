@@ -6,7 +6,7 @@ import { join } from 'node:path'
 export const ROOT = join(import.meta.dirname, '..')
 
 export const config = {
-  // The appliance's own setup endpoint on its SoftAP (LGE_XXX_yyyy).
+  // The appliance's own setup endpoint on its SoftAP (LGE_XXX_yyyy or LG_Smart_XXX_open).
   deviceIp: process.env.THINQ_DEVICE_IP ?? '192.168.120.254',
   devicePort: Number(process.env.THINQ_DEVICE_PORT ?? 5500),
   // Sent in getDeviceInfo. The firmware ignores both and always asks https://common.lgthinq.com/route

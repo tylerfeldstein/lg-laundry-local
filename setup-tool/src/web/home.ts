@@ -246,6 +246,7 @@ export class HomeAssistant {
           name: string | null
           name_by_user: string | null
           manufacturer: string | null
+          model: string | null
           identifiers: [string, string][]
         }[]
       >('config/device_registry/list'),
@@ -253,7 +254,9 @@ export class HomeAssistant {
     const ways: Way[] = [...(['marketplace', 'hacs'] as const).filter((w) => config.components.includes(w)), 'folder']
     const phones = devices
       .filter((d) => d.manufacturer === 'Apple' && d.identifiers.some(([domain]) => domain === 'mobile_app'))
-      .map((d) => ({ id: d.id, name: d.name_by_user ?? d.name ?? 'iPhone' }))
+      // The app for the Mac is one of these too, and has no Lock Screen cards.
+      .filter((d) => !/mac/i.test(d.model ?? ''))
+      .map((d) => ({ id: d.id, name: d.name_by_user ?? d.name ?? 'iOS device' }))
     const adapters = user.is_admin
       ? await this.ask<{ adapters: { enabled: boolean; ipv4: { address: string }[] }[] }>('network').then(
           (n) => n.adapters,

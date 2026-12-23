@@ -95,11 +95,11 @@ try {
       await shot("window"); await shot("dns", `rows(${TASK}.querySelector("h1"), by("main button", "Check the record"))`); await shot("dns-add", `rows(by("main h2", "In AdGuard Home"), by("main button", "Add the record"))`);
       await run(`await press("Add the record"); await title("DNS record works");`); await shot("dns-works", TASK);
       await run(`await press("Continue"); await until(() => by("main label", "Network"), "networks"); await fill("Network", "Home Wi-Fi"); await fill("Password", "not-a-password");`); await shot("wifi", TASK);
-      await run(`await press("Use this Wi-Fi"); await title("setup mode");`); await shot("setup-mode", TASK);
-      await run(`await press("blinking"); await pick("LGE_");`); await shot("found", `rows(by("main legend", "Is this your machine"), by("main button", "Set this machine up"))`);
+      await run(`await press("Use this Wi-Fi"); await title("Connect your");`); await shot("setup-mode", `rows(${TASK}.querySelector("h1"), by("main li", "Hold the button"))`);
+      await run(`await pick("LGE_");`); await shot("found", `rows(by("main h2", "2. Choose"), by("main button", "Set this machine up"))`);
       await run(`await press("Set this machine up"); await until(() => document.querySelector("main h1").textContent.includes("Waiting for the machine"), "waiting");`); await shot("waiting", TASK);
       await run(`await title("Name your machine"); await fill("Name", "Washer");`); await shot("name", TASK);
-      await run(`await press("Add it to Home Assistant"); await title("is in Home Assistant");`); await shot("machines", TASK);
+      await run(`await press("Add it to Home Assistant"); await title("is connected");`); await shot("machines", TASK);
       await run(`await press("Continue"); await pick("Make a page"); await pick("Show running cycles");`); await shot("finish", TASK);
       await run(`await press("Finish"); await title("complete");`); await shot("complete", TASK);
     }),

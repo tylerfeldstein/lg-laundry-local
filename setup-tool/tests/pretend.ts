@@ -58,7 +58,7 @@ const home = (address: string, client: string) =>
     certificate: async () => ({ certificate: 'the certificate\n', key: 'the key\n' }),
     configure: async (change: Partial<Settings>) => void Object.assign(settings, change),
     appliances: async () => ({
-      appliances: machines,
+      appliances: structuredClone(machines),
       new: arrived && !machines.length ? [{ id: ID, type: 'washer', model: 'T1889EFHUW' }] : [],
     }),
     add: async (id: string, name: string, type: 'washer' | 'dryer') => {
@@ -73,11 +73,13 @@ const home = (address: string, client: string) =>
           type,
           model: 'T1889EFHUW',
           prefix: name.toLowerCase(),
-          connected: true,
+          connected: !has('slow'),
           state: 'washing',
           remaining: 42,
           total: 68,
         })
+      const added = machines.find((m) => m.id === id)
+      if (added && has('slow')) setTimeout(() => Object.assign(added, { connected: true, state: 'idle' }), 12_000)
     },
     remove: async (id: string) => {
       machines.splice(
@@ -149,7 +151,8 @@ const parts: Parts = {
       return [
         { ssid: 'Home Wi-Fi', on24: true, security: 'WPA2_PSK' },
         { ssid: 'Home Wi-Fi 5G', on24: false, security: 'WPA2_PSK' },
-        { ssid: 'LGE_Washer_1a2b', on24: true, security: 'WPA2_PSK' },
+        ...(has('no-machine') ? [] : [{ ssid: 'LGE_Washer_1a2b', on24: true, security: 'WPA2_PSK' as const }]),
+        ...(has('open') ? [{ ssid: 'LG_Smart_Dryer2_open', on24: true, security: 'OPEN' as const }] : []),
         ...(has('two') ? [{ ssid: 'LGE_Dryer_3c4d', on24: true, security: 'WPA2_PSK' as const }] : []),
       ]
     },

@@ -14,8 +14,8 @@ code".
 
 ## Setup and connection
 
-- **Wi-Fi setup** happens over the appliance's own access point, `LGE_<model>_<xxxx>`, with password `xxxxxxxx`: the
-  last four characters, twice. The setup endpoint is `192.168.120.254:5500`, sending JSON over TLS 1.2 with legacy
+- **Wi-Fi setup** happens over the appliance's own access point. [Its name and password](../troubleshooting.md#the-networks-of-lgs-machines)
+  depend on the appliance: `LGE_<model>_<xxxx>` has the last four characters twice, and `LG_Smart_Dryer2_open` none. The setup endpoint is `192.168.120.254:5500`, sending JSON over TLS 1.2 with legacy
   ECDHE-RSA suites and a self-signed certificate. The setup tool's README lists the requests.
 - **The servers sent at setup (`apiServer` / `mqttServer` in `getDeviceInfo`) are ignored.** After joining Wi-Fi the
   module always asks `https://common.lgthinq.com/route` (headers `x-service-code: SVC202`, `x-country-code`). It then

@@ -8,7 +8,7 @@ export async function chrome() {
   const profile = mkdtempSync(join(tmpdir(), "laundry-screenshots-"));
   const app = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  const closed = new Promise((done) => app.on("close", done));
+  const closed = new Promise((done) => app.on("exit", done));
   const address = await new Promise((found, failed) => {
     let said = ""; app.on("error", failed); closed.then(() => failed(new Error("Chrome ended")));
     app.stderr.on("data", (text) => { const m = (said += text).match(/ws:\/\/\S+/); if (m) found(m[0]); });
@@ -20,5 +20,5 @@ export async function chrome() {
     waiting.set(++id, (m) => (m.error ? failed(new Error(`${method}: ${m.error.message}`)) : done(m.result)));
     socket.send(JSON.stringify({ id, method, params, sessionId }));
   });
-  return { send, close: async () => { app.kill(); await closed; rmSync(profile, { recursive: true, force: true }); } };
+  return { send, close: async () => { app.kill(); await closed; rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } };
 }

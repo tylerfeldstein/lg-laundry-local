@@ -99,7 +99,7 @@ const WHAT: Record<Step, [you: string, setup: string]> = {
   ],
   finish: [
     'Choose whether you want a page with the machines, and cycles on the Lock Screen.',
-    'Creates the page, and can play a sample cycle on your iPhone.',
+    'Creates the page, and can play a sample cycle on your iOS device.',
   ],
 }
 
@@ -319,9 +319,9 @@ export function Guide({ go }: { go: Go }) {
               <Picture
                 src={phoneLight}
                 dark={phoneDark}
-                alt="A washer and a dryer on an iPhone’s Lock Screen, each with the time that is left"
+                alt="A washer and a dryer on a Lock Screen, each with the time that is left"
               >
-                On an iPhone, you can follow a running cycle on the Lock Screen.
+                On an iOS device, you can follow a running cycle on the Lock Screen.
               </Picture>
             </div>
           </Part>
@@ -421,11 +421,11 @@ export function Guide({ go }: { go: Go }) {
               <li>Turn the machine on, without starting a cycle.</li>
               <li>
                 Hold the button with the Wi-Fi symbol for about 3 seconds, until the symbol on the display blinks. The
-                machine now has a Wi-Fi of its own, named LGE_ and more.
+                machine now has a Wi-Fi of its own, with a name that starts with LG.
               </li>
               <li>
                 The setup joins it, and gives the machine your Wi-Fi. On a computer that can’t switch by itself, you
-                join it. Its password is the last four characters of its name, twice.
+                join it. The page shows you its password.
               </li>
               <li>The symbol stops blinking and stays lit. A minute or two later the machine is in Home Assistant.</li>
             </Steps>

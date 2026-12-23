@@ -32,7 +32,7 @@ what each byte means, and LG Laundry turns it into entities.
 
 <img src="images/setup/diagram-machine.webp" width="820" alt="This computer sends your Wi-Fi's name and password to the washer and dryer.">
 
-In setup mode, the machine opens a Wi-Fi network called `LGE_` followed by its model and a few characters. Your computer joins it,
+In setup mode, the machine opens a Wi-Fi network of its own, with a name such as `LG_Smart_Dryer2_open` or `LGE_Washer_1a2b`. Your computer joins it,
 clears the registration with LG, and sends the name and password of your Wi-Fi. This is the same thing the LG ThinQ app does.
 Nothing is installed on the machine, so you can go back to the app at any time.
 
