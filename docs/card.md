@@ -1,6 +1,10 @@
 # The laundry machine card
 
-<img src="images/card.png" width="620" alt="A washer that is washing, with 56 minutes left, and a dryer that is drying, with 34 minutes left.">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="images/card.png">
+  <source media="(prefers-color-scheme: dark)" srcset="images/cards-moving-dark.webp">
+  <img src="images/cards-moving.webp" width="820" alt="The cards of a washer and a dryer, going through a cycle. The washer washes, rinses, and spins, the dryer dries and cools, and then both are done.">
+</picture>
 
 The card shows your washer or dryer in 3D, and it moves the way the machine does:
 

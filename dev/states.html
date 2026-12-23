@@ -5,7 +5,7 @@
      ?finish=white   ?flat=1  without WebGL   ?course=towels   ?temperature=hot   ?spin=low   ?steam=1   ?turbowash=1   ?progress=70   ?picture=1  the drawing only
      ?busy=1  every option on, with the longest settings
      It says at the top whether all cards have the same height: they have to, whatever the machine does.
-     dev/pictures.mjs makes the still pictures with it. -->
+     dev/pictures.mjs makes the still pictures with it, and dev/moving.mjs the moving one in the README. -->
 <meta charset="utf-8"><title>Every state</title>
 <style>
   body { margin: 16px; font: 14px/1.4 Roboto, system-ui, sans-serif; background: var(--page); color: var(--primary-text-color);
@@ -31,7 +31,7 @@
   const DONE = { detecting: 2, filling: 6, detergent: 9, pre_wash: 14, washing: 35, rinsing: 62, rinse_hold: 80, spinning: 90, drying: 45, cooling: 92, paused: 40, door_open_pause: 40 };
   const title = (s) => String(s).replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
 
-  export function hassFor(kind, state) {
+  window.hassFor = function hassFor(kind, state) {
     const p = kind, on = RUNNING.includes(state), washer = kind === "washer", progress = Number(get("progress", DONE[state] ?? 0)), total = washer ? 58 : 41;
     const states = {}, sensor = (n, state, attributes = {}) => { states[`sensor.${p}_${n}`] = { state: String(state), attributes, last_changed: "2026-01-15T10:30:00" }; };
     const flag = (n, v, attributes = {}) => { states[`binary_sensor.${p}_${n}`] = { state: v ? "on" : "off", attributes }; };
@@ -52,7 +52,7 @@
     if (!washer && !get("still")) flag("drum_turning", ["drying", "cooling", "wrinkle_care"].includes(state));
     return { states, themes: { darkMode: dark }, locale: { language: "en" },
       formatEntityState: (s) => Object.values(names).map((n) => n.state?.[s.state]).find(Boolean) || title(s.state) };
-  }
+  };
 
   const only = get("state")?.split(","), kinds = get("kind") ? [get("kind")] : ["washer", "dryer"];
   window.cards = [];

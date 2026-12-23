@@ -103,6 +103,7 @@ try {
       await run(`await press("Add it to Home Assistant"); await title("is connected");`); await shot("machines", TASK);
       await run(`await press("Check its codes"); await title("What Washer reports"); await until(() => document.querySelector("main").innerText.includes("0x7B"), "the course");`);
       await shot("codes", `rows(${TASK}.querySelector("h1"), by("main li", "AI DD"))`);
+      await shot("codes-unknown", `rows(by("h2", "Codes without a name"), by("main li", "0x7B"))`);
       await run(`await press("Find a missing"); await until(() => by("main label", "Name of the setting"), "the question"); await press("There’s none"); await fill("Name of the button", "TurboWash"); await press("Continue"); await until(() => by("main p", "Make sure that"), "the step");`);
       await shot("decoding", TASK);
       await run(`await press("Stop"); await title("What Washer reports"); await press("Back to my"); await title("is connected");`);

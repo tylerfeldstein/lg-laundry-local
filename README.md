@@ -8,12 +8,13 @@ See what your LG ThinQ washer and dryer are doing in Home Assistant, without LG'
 straight to your Home Assistant, so you get the status, the time that's left, the course, and every setting on the display as soon as
 they change.
 
-<p align="center"><img src="docs/images/card.png" width="620" alt="Two cards in Home Assistant. The washer is washing and has 56 minutes left, and the dryer is drying and has 34 minutes left."></p>
-
-- **A card for your dashboard** shows the machine in 3D and moves the way the real one does.
-- **The Lock Screen of your iOS devices** can show a running cycle with its finish time and stages.
-- **Entities for everything on the display** let you build your own automations and dashboards.
-- **You don't need any other software.** If you already have a reverse proxy or your own Mosquitto, you can use those.
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/card.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/cards-moving-dark.webp">
+    <img src="docs/images/cards-moving.webp" width="820" alt="The cards of a washer and a dryer in Home Assistant, going through a cycle. The washer washes, rinses, and spins, the dryer dries and cools, and then both are done.">
+  </picture>
+</p>
 
 You can only watch the machines. Starting or stopping a cycle isn't supported.
 
@@ -21,13 +22,58 @@ You can only watch the machines. Starting or stopping a cycle isn't supported.
 > A machine can only report to one place, so it stops working with the LG ThinQ app once you set it up here. You can
 > [go back to the app](docs/maintenance.md#go-back-to-the-lg-app) at any time.
 
-## Set it up
+## What you get
 
-A small web app on your computer takes you through the whole setup in about 15 minutes. It finds your Home Assistant, installs the
-integration, helps you with the DNS record, connects your machines to your Wi-Fi, and makes a dashboard. After each step, it tests the
-result the way a machine would use it.
+### Cards for your dashboard
+
+The cards show your machines in 3D, and they move the way the real ones do. The clothes tumble with the drum, the water rises and
+drains, and the light around the window fills as the cycle goes on. You also see the course, its settings, and the time that's left.
+[The laundry card](docs/card.md) tells you how to add one and change how it looks.
+
+### Your laundry on the Lock Screen
+
+If you turn it on in the setup, a running cycle appears on the Lock Screen of your iPhone or iPad, and in the Dynamic Island. Each stage
+is a checkpoint, so you can see how far the load is without opening an app. The card turns green when it's done.
+
+<table>
+  <tr>
+    <td><img src="docs/images/live-activity/washer-rinsing.png" width="390" alt="Washer done at 6:42 PM. Wash is finished, Rinse is the current stage, and Spin is still to come."></td>
+    <td><img src="docs/images/live-activity/dryer-drying.png" width="390" alt="Dryer done at 7:35 PM. Dry is the current stage, and Cool is still to come."></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/live-activity/washer-paused.png" width="390" alt="The washer is paused at Rinse."></td>
+    <td><img src="docs/images/live-activity/washer-done.png" width="390" alt="Washer done, 6:42 PM. The card is green."></td>
+  </tr>
+</table>
+
+This needs the free Home Assistant app. If you'd like a notification with a picture when a load is done, there's an automation you can
+copy, and it works on Android too. Both are in [Lock Screen and notifications](docs/iphone.md).
+
+### Everything on the display, for your automations
+
+Each setting on the machine's display is an entity in Home Assistant: the status, the finish time, the course, the temperature, the
+spin speed, the options that are on, error codes, and more. You could turn on a light when the dryer is done, or get a reminder to
+run Tub Clean. [Options, entities, and states](docs/reference.md) has the whole list.
+
+### An app that does the setup with you
+
+You don't have to edit configuration files. A small web app finds your Home Assistant, installs the integration, connects your
+machines, and tests every step.
 
 <img src="docs/images/setup/window.webp" width="820" alt="The setup app. The washer and the six steps are on the left, and the current step, adding the DNS record, is on the right.">
+
+### A way to add a model it doesn't know
+
+If your washer reports something that LG Laundry doesn't know yet, the setup app shows you the code. You type in what the machine's
+display says, and Home Assistant uses that name from then on. It can also work out a whole new model with you, one button at a time.
+[Add your model](docs/other-models.md) shows how.
+
+<img src="docs/images/setup/codes-unknown.webp" width="620" alt="Codes without a name: a spin speed and a course that the washer reports, each with a button Name it.">
+
+## Set it up
+
+The setup app runs on your computer and takes about 15 minutes. It also helps you with the DNS record, puts your machines on your Wi-Fi,
+and can make a dashboard page for them. After each step, it tests the result the way a machine would use it.
 
 **[Set up your washer and dryer](docs/install.md)** shows every step with pictures. You need Home Assistant 2026.7 or later, a
 computer with Wi-Fi and [Node.js](https://nodejs.org) 22.18 or later, and access to your router or DNS server. If you've done this
@@ -40,7 +86,8 @@ npx pnpm start
 ```
 
 It works in many kinds of homes: with Home Assistant OS or Docker, with AdGuard Home, Pi-hole, or the DNS server in your router, and
-with everything on one system or spread over several. [Find the setup that fits your home](docs/homes.md) helps if you aren't sure.
+with everything on one system or spread over several. You don't need any other software, but if you already have a reverse proxy or your
+own Mosquitto, you can use those. [Find the setup that fits your home](docs/homes.md) helps if you aren't sure.
 
 ## Does it work with my machine?
 
@@ -88,7 +135,7 @@ Home Assistant instead of LG:
 | `docs/` | The guides above; `docs/developers/` has the protocol and the model files |
 | `examples/` | `home-assistant/`: configuration, a dashboard, the "finished" notification. `own-servers/`: nginx, Caddy, Traefik and Mosquitto |
 | `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |
-| `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte; `states.html` shows the card in every state, `pictures.mjs` makes the still pictures from it, and `screenshots.mjs` takes the pictures of the setup app for the guides |
+| `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte; `states.html` shows the card in every state, `pictures.mjs` makes the still pictures from it, `moving.mjs` the moving one above, and `screenshots.mjs` takes the pictures of the setup app for the guides |
 
 ## Donate
 
