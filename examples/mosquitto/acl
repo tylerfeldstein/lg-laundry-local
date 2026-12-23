@@ -1,4 +1,4 @@
-# Add to Mosquitto's acl_file (docs/server-setup.md, step 6).
+# Add to Mosquitto's acl_file (docs/server-setup.md).
 
 # Home Assistant's MQTT user ("#" doesn't match topics starting with "$", hence the $aws line).
 user homeassistant

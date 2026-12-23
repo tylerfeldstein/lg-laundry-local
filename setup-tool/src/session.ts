@@ -99,6 +99,12 @@ export class Session {
     if (!expectReply) return undefined
     const reply = await this.next(15_000)
     if (reply.cmd !== cmd) console.warn(`(reply was for "${reply.cmd}", expected "${cmd}")`)
+    const result = reply.data?.result
+    if (result !== undefined && result !== '000') {
+      throw new Error(
+        `the appliance refused ${cmd}: result ${result}, ${reply.data?.subErrorCode ?? 'no reason given'}`,
+      )
+    }
     return reply
   }
 }
@@ -120,7 +126,7 @@ export function connect(timeoutMs = 10_000): Promise<tls.TLSSocket> {
       reject(
         new Error(
           `no answer from ${config.deviceIp}:${config.devicePort} within ${timeoutMs / 1000}s: ` +
-            "is the Mac joined to the appliance's LGE_ network, and is the appliance still in setup mode?",
+            "is this computer on the appliance's LGE_ network, and is the appliance still in setup mode?",
         ),
       )
       sock.destroy()

@@ -1,0 +1,291 @@
+"""lg_laundry in a real Home Assistant (Docker), with simulated appliances (appliance.py). Needs Docker and
+`pip install cryptography`:
+
+    python3 tests/e2e.py                          the built-in server
+    python3 tests/e2e.py broker 2.0               your own Mosquitto (that version) and nginx, as in docs/server-setup.md
+
+HA_IMAGE picks another Home Assistant.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from appliance import Appliance  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+IMAGE = os.environ.get("HA_IMAGE", "ghcr.io/home-assistant/home-assistant:stable")
+WASHER, DRYER, SMALL, NEW, ODD = (f"00000000-0000-4000-8000-00000000000{n}" for n in range(1, 6))
+WM4000_WASHING = (
+    "aa6020ec002b00040d0f0f2e000000000000000038003800000000032469000000023b0400000000200000100040010000002b00040d0f0f2e00000000"
+    "00000000280028000000000b0369030000023b040000000020000010004001000001bb"
+)
+RC90_DRYING = "AA3C30EC0019020224030007000401020000000000050000AD0100000071000019020224030007000401030000000000050000AE010000007100A5BB"
+NODE = os.environ.get("NODE_IMAGE", "node:26-trixie-slim")
+ALIAS = {"common": "common.lgthinq.com", "mqtt": "lg-mqtt.home.arpa"}
+APPLIANCES = f"""
+  appliances:
+    - {{id: {WASHER}, name: Washer, type: washer}}
+    - {{id: {DRYER}, name: Dryer, type: dryer}}
+    - {{id: {SMALL}, name: Small dryer, type: dryer}}
+    - {{id: {ODD}, name: Odd dryer, type: dryer}}
+"""
+
+
+def aabb(body: str) -> str:
+    raw = bytes.fromhex(body)
+    head = bytes([0xAA, len(raw) + 4]) + raw
+    return (head + bytes([(sum(head) & 0xFF) ^ 0x55, 0xBB])).hex()
+
+
+def fixture(name: str) -> str:
+    for line in (ROOT / "tests/fixtures" / name).read_text().splitlines():
+        if len(data := json.loads(line).get("data", "")) > 60 and (name.startswith("dryer") or "200A0042" in data.upper()):
+            return data
+    raise LookupError(name)
+
+
+def docker(*args: str, check: bool = True) -> str:
+    result = subprocess.run(["docker", *args], capture_output=True, text=True)
+    if check and result.returncode:
+        raise RuntimeError(f"docker {args[0]}: {result.stderr[-1500:]}")
+    return result.stdout + (result.stderr if args[0] == "logs" else "")
+
+
+class Home:
+    """One Home Assistant and whatever stands next to it, on a network of their own."""
+
+    def __init__(self, config: str):
+        self.id = f"lg-e2e-{os.getpid()}-{int(time.time()) % 10000}"
+        self.dir = Path(tempfile.mkdtemp(prefix="lg-e2e-"))
+        self.containers: list[str] = []
+        self.ports: dict[int, int] = {}
+        self.token = None
+        docker("network", "create", self.id)
+        (self.dir / "ha/custom_components").mkdir(parents=True)
+        shutil.copytree(ROOT / "custom_components/lg_laundry", self.dir / "ha/custom_components/lg_laundry")
+        (self.dir / "ha/configuration.yaml").write_text(
+            f"http:\napi:\nconfig:\ndiagnostics:\nlogger:\n  default: warning\n  logs:\n    custom_components.lg_laundry: debug\n{config}"
+        )
+
+    def setup_tool_check(self) -> None:
+        """The setup tool's --check on Linux, on the same network, where Docker's DNS gives out the names below."""
+        said = subprocess.run(
+            ["docker", "run", "--rm", "--network", self.id, "-v", f"{ROOT}/setup-tool:/tool:ro", "-e", "THINQ_CAPTURES_DIR=/tmp/c"]
+            + ["-e", "THINQ_PKI_DIR=/tmp/p", NODE, "node", "/tool/src/setup.ts", "--check"],
+            capture_output=True, text=True, timeout=60,
+        )
+        assert said.returncode == 0, said.stdout + said.stderr
+        print("ok  the setup tool's check on Linux:\n" + "\n".join("      " + x for x in said.stdout.splitlines() if x.startswith("ok")))
+
+    def run(self, name: str, image: str, *args: str) -> str:
+        container = f"{self.id}-{name}"
+        self.containers.append(container)
+        docker("run", "-d", "--name", container, "--network", self.id, "--network-alias", name, *args, image)
+        return container
+
+    def publish(self, *ports: int) -> list[str]:
+        """Docker options for `ports`. The port on this machine is chosen here, so that it stays after a restart."""
+        for port in ports:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                self.ports[port] = probe.getsockname()[1]
+        return [a for p in ports for a in ("-p", f"127.0.0.1:{self.ports[p]}:{p}")]
+
+    def start(self, *ports: int, args: tuple[str, ...] = ()) -> None:
+        self.run("ha", IMAGE, *args, "-v", f"{self.dir}/ha:/config", *self.publish(8123, *ports))
+        self.url = f"http://127.0.0.1:{self.ports[8123]}"
+        self.wait_for_ha()
+
+    def restart(self) -> None:
+        docker("restart", "-t", "20", f"{self.id}-ha")
+        self.wait_for_ha()
+
+    def wait_for_ha(self) -> None:
+        until(lambda: self.api("GET", "/api/onboarding") is not None, 150, "Home Assistant to start")
+        if self.token is None:
+            user = {"name": "t", "username": "t", "password": "e2e-only", "language": "en", "client_id": self.url}
+            code = self.api("POST", "/api/onboarding/users", user)["auth_code"]
+            form = f"grant_type=authorization_code&code={code}&client_id={self.url}".encode()
+            with urllib.request.urlopen(f"{self.url}/auth/token", form, timeout=10) as reply:
+                self.token = json.load(reply)["access_token"]
+        until(lambda: (self.api("GET", "/api/config") or {}).get("state") == "RUNNING", 60, "Home Assistant to run")
+
+    def api(self, method: str, path: str, body=None):
+        request = urllib.request.Request(self.url + path, method=method, data=json.dumps(body).encode() if body is not None else None)
+        request.add_header("Content-Type", "application/json")
+        if self.token:
+            request.add_header("Authorization", f"Bearer {self.token}")
+        try:
+            with urllib.request.urlopen(request, timeout=10) as reply:
+                return json.load(reply)
+        except urllib.error.HTTPError as err:
+            return None if err.code in (401, 404, 502) else (_ for _ in ()).throw(RuntimeError(f"{path}: {err} {err.read()[:300]}"))
+        except (OSError, ValueError):
+            return None
+
+    def state(self, entity: str) -> str | None:
+        return (self.api("GET", f"/api/states/{entity}") or {}).get("state")
+
+    def logs(self) -> str:
+        return docker("logs", f"{self.id}-ha", check=False)
+
+    def close(self) -> None:
+        for container in self.containers:
+            docker("rm", "-f", "-v", container, check=False)
+        docker("network", "rm", self.id, check=False)
+        docker("run", "--rm", "-v", f"{self.dir}:/d", "--entrypoint", "sh", IMAGE, "-c", "rm -rf /d/*", check=False)
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def until(condition, seconds: float, what: str) -> None:
+    end = time.monotonic() + seconds
+    while not condition():
+        if time.monotonic() > end:
+            raise AssertionError(f"gave up waiting for {what}")
+        time.sleep(0.5)
+
+
+def expect(home: Home, entity: str, value: str, seconds: float = 30) -> None:
+    until(lambda: home.state(entity) == value, seconds, f"{entity} to be {value} (it is {home.state(entity)})")
+    print(f"ok  {entity} = {value}")
+
+
+def appliances() -> list[Appliance]:
+    return [
+        Appliance("washer", WASHER, "F3P2CYUBE__", [WM4000_WASHING]),
+        Appliance("dryer", DRYER, frames=[fixture("dryer-normal.jsonl")], needs_reconnect=True),
+        Appliance("dryer", SMALL, "RC90V9_WW", [RC90_DRYING]),
+        Appliance("dryer", ODD, "ODD_MODEL", [aabb("30eb0030" + "01" * 48)]),
+        Appliance("dryer", NEW, "RV13_NEW", []),
+    ]
+
+
+async def check(home: Home, https: int, mqtt: int) -> None:
+    """The same for both ways: every appliance sets itself up and the right things appear in Home Assistant."""
+    machines = appliances()
+    before = len(home.logs())
+
+    async def live(machine: Appliance) -> None:
+        # The MQTT port inside the container is another one on this machine.
+        server = await machine.enroll(("127.0.0.1", https))
+        machine.server = server
+        while True:
+            try:
+                await _mqtt(machine, server, mqtt)
+            except OSError:
+                pass  # Home Assistant is restarting
+            await asyncio.sleep(1)
+
+    tasks = [asyncio.create_task(live(m)) for m in machines]
+    run = asyncio.to_thread
+    try:
+        await run(expect, home, "sensor.washer_status", "washing")
+        await run(expect, home, "sensor.washer_course", "normal")
+        await run(expect, home, "sensor.dryer_status", "drying")
+        await run(expect, home, "sensor.small_dryer_status", "drying")
+        await run(expect, home, "sensor.small_dryer_time_remaining", "156")
+        await run(expect, home, "sensor.odd_dryer_status", "unknown")
+        await run(until, lambda: "layout this version can't read" in home.logs(), 40, "the warning about the unknown layout")
+        await run(until, lambda: f"- id: {NEW}" in home.logs(), 40, "the lines to add for the new appliance")
+        print("ok  warnings for the unknown layout and the appliance that isn't configured")
+        entry = next(e for e in home.api("GET", "/api/config/config_entries/entry") if e["domain"] == "lg_laundry")
+        report = json.dumps(home.api("GET", f"/api/diagnostics/config_entry/{entry['entry_id']}")["data"])
+        assert "ODD_MODEL" in report and "30eb0030" in report and "RV13_NEW" in report, report[:500]
+        assert "secret-ssid" not in report and "00000000-0000" not in report, report[:2000]
+        print("ok  diagnostics have the frames, without uuids or the Wi-Fi's name")
+        for machine in machines:
+            machine.deployed.clear()
+        await run(home.restart)
+        await asyncio.wait_for(asyncio.gather(*(m.deployed.wait() for m in machines[:4])), 40)
+        await run(expect, home, "sensor.dryer_status", "drying")
+        print("ok  all appliances are back after a restart of Home Assistant, with the CA they were set up with")
+        assert not [t for t in tasks if t.done()], [t.exception() for t in tasks if t.done()]
+        errors = [x for x in home.logs()[before:].splitlines() if " ERROR " in x or "Traceback" in x]
+        assert not errors, "\n".join(errors)
+    finally:
+        for task in tasks:
+            task.cancel()
+
+
+async def _mqtt(machine: Appliance, server: str, port: int) -> None:
+    host = server.removeprefix("ssl://").rpartition(":")[0]
+    await machine.run_mqtt(f"ssl://{host}:{port}", "127.0.0.1")
+
+
+def built_in() -> None:
+    home = Home(f"lg_laundry:{APPLIANCES}")
+    try:
+        home.start(443, 8886, args=("--network-alias", ALIAS["common"]))
+        home.setup_tool_check()
+        assert "Made a new CA" in home.logs()
+        asyncio.run(check(home, home.ports[443], home.ports[8886]))
+        print("PASSED: built-in server")
+    except BaseException:
+        print(home.logs()[-6000:])
+        raise
+    finally:
+        home.close()
+
+
+MOSQUITTO = {
+    # docs/server-setup.md, with a password file for Home Assistant on 1883.
+    "2.0": "per_listener_settings true\nlistener 1883\nallow_anonymous false\npassword_file /m/passwords\nacl_file /m/acl\n"
+    "listener 8883\nallow_anonymous true\nacl_file /m/acl\n",
+    "2": "password_file /m/passwords\nacl_file /m/acl\nlistener 1883\nlistener_allow_anonymous false\n"
+    "listener 8883\nlistener_allow_anonymous true\n",
+}
+
+
+def own_broker(version: str) -> None:
+    home = Home(f"lg_laundry:\n  mqtt_server: ssl://lg-mqtt.home.arpa:8883{APPLIANCES}")
+    try:
+        home.start()
+        # lg_laundry has made the certificate for both servers at its first start.
+        servers = home.dir / "servers"
+        servers.mkdir()
+        (servers / "acl").write_text((ROOT / "examples/mosquitto/acl").read_text())
+        (servers / "mosquitto.conf").write_text(MOSQUITTO[version] + "certfile /m/server.crt\nkeyfile /m/server.key\n")
+        site = (ROOT / "examples/nginx/common-lgthinq.conf").read_text().replace("homeassistant.local:8123", "ha:8123")
+        (servers / "site.conf").write_text(site.replace("/ssl/lgthinq/", "/m/"))
+        broker = f"eclipse-mosquitto:{version}"
+        copy = "cp /ha/lg_laundry_ca/server.* /m/ && mosquitto_passwd -b -c /m/passwords homeassistant e2e && chmod 644 /m/*"
+        docker("run", "--rm", "-v", f"{home.dir}/ha:/ha", "-v", f"{servers}:/m", "--entrypoint", "sh", broker, "-c", copy)
+        home.run("mosquitto", broker, "--network-alias", ALIAS["mqtt"], "-v", f"{servers}/mosquitto.conf:/mosquitto/config/mosquitto.conf",
+                 "-v", f"{servers}:/m", *home.publish(8883))
+        home.run("nginx", "nginx:alpine", "--network-alias", ALIAS["common"], "-v", f"{servers}:/m", "-v", f"{servers}/site.conf:/etc/nginx/conf.d/default.conf",
+                 *home.publish(443))
+        flow = home.api("POST", "/api/config/config_entries/flow", {"handler": "mqtt"})
+        login = {"broker": "mosquitto", "port": 1883, "username": "homeassistant", "password": "e2e", "other_settings": {"set_client_cert": False, "set_ca_cert": "off"}}
+        done = home.api("POST", f"/api/config/config_entries/flow/{flow['flow_id']}", login)
+        assert done and done["type"] == "create_entry", done
+        home.restart()
+        home.setup_tool_check()
+        asyncio.run(check(home, home.ports[443], home.ports[8883]))
+        print(f"PASSED: own Mosquitto {version} and nginx")
+    except BaseException:
+        print(home.logs()[-6000:])
+        for name in ("mosquitto", "nginx"):
+            print(docker("logs", f"{home.id}-{name}", check=False)[-2500:])
+        raise
+    finally:
+        home.close()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["broker"]:
+        own_broker(sys.argv[2])
+    else:
+        built_in()

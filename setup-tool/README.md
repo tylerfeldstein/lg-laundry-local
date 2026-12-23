@@ -1,13 +1,12 @@
 # lg-thinq-setup
 
-The Wi-Fi setup tool for LG ThinQ2 appliances (tested on an LG WM8900HBA washer and a UDV_TI4441_US dryer). It
-joins the appliance's own setup network, tells it your home Wi-Fi, and lets it go. The appliance then enrolls by
-itself with your local stand-in for LG's cloud: Home Assistant's `lg_laundry`, reached as `https://common.lgthinq.com`
-through your reverse proxy, and your Mosquitto broker. Do the [server setup](../docs/server-setup.md) and
-[install](../docs/install.md) steps 1-2 first.
+Puts LG ThinQ2 appliances (washers, dryers) on your home Wi-Fi, where they enroll by themselves with Home Assistant's
+`lg_laundry`. [Install the integration](../docs/install.md) first.
 
-It's a CLI for a Mac, run by hand, because the computer has to be on the appliance's own Wi-Fi. TypeScript, run with
-Bun; packages with pnpm.
+It runs on a computer with Wi-Fi, because the computer has to join the appliance's own network for a minute. It needs
+[Node.js](https://nodejs.org) 22.18 or later (or [Bun](https://bun.sh)) and nothing else: no packages to install. Two
+appliances were set up with it, from a Mac with Bun. With Node.js on a Mac it is tested against a simulated appliance;
+on Linux only the network check is, and Windows is untested.
 
 ## When to run it
 
@@ -23,46 +22,36 @@ Don't run it against an appliance that already reports to Home Assistant: setup 
 
 ## Setting an appliance up
 
-You need a Mac with Wi-Fi, [Bun](https://bun.sh), pnpm, and Homebrew's `openssl@3` (optional: only for the
-`encrypt_val` self-check). The home Wi-Fi's password must be in the Mac's keychain if you want the tool to switch back
-to it at the end.
+Start on your home network:
 
 ```bash
-cd setup-tool
-pnpm install
+node src/setup.ts
 ```
 
-1. **Put the appliance in Wi-Fi setup mode.** Turn it on (the washer or dryer must be idle, not running a cycle),
-   then press and hold the button marked with the Wi-Fi symbol for about 3 seconds, until the Wi-Fi icon on the
-   display blinks. On these models the Wi-Fi symbol shares a button with another option; the small label under the
-   button shows it (the owner's manual, "Smart functions", has the exact key if in doubt). The appliance now broadcasts
-   its own network `LGE_<model>_<xxxx>`; its password is the last four characters twice (`xxxxxxxx`). It stays in
-   setup mode for a few minutes.
-2. **Join that network from the Mac** (Wi-Fi menu). The Mac gets an address in `192.168.120.0/24`; the appliance is
-   `192.168.120.254`.
-3. **Run the tool:**
-
-   ```bash
-   bun run setup
-   ```
-
-   It asks for the home Wi-Fi name (the 2.4 GHz network the appliance should join) and password; the password is not
-   shown while you type. It then reads the appliance (model, uuid), clears an earlier registration if there is one,
-   sends the Wi-Fi settings and releases the appliance, and switches the Mac back to the home Wi-Fi.
-4. **Wait a minute.** The appliance joins the home Wi-Fi, asks `common.lgthinq.com/route`, downloads the CA, has its
-   client certificate signed and connects to Mosquitto. Its Wi-Fi icon stops blinking and stays lit.
-
-Flags:
+1. **It checks your network**, and stops with the reason if an appliance couldn't enroll.
+2. **It asks for your Wi-Fi**: the name of the 2.4 GHz network the appliance should join, and the password, which isn't
+   shown.
+3. **Put the appliance in Wi-Fi setup mode** when it says so. Turn it on (not running a cycle), then press and hold the
+   button with the Wi-Fi symbol for about 3 seconds, until the Wi-Fi icon on the display blinks. On these models it shares
+   a button with another option; the small label under the button shows it (the owner's manual, "Smart functions", has the
+   exact key). It stays in setup mode for a few minutes.
+4. **Join its network from the computer**: `LGE_<model>_<xxxx>`, password the last four characters twice (`xxxxxxxx`).
+   Ignore a warning that it has no internet. The tool notices by itself and does the rest.
+5. **Go back to your home Wi-Fi.** On a Mac the tool does it, if the password is in the keychain.
+6. **Add the lines it prints** to `configuration.yaml`, if the appliance is new.
 
 | Flag | Does |
 |---|---|
-| `--info-only` | Only reads `getDeviceInfo` (model, uuid, firmware, `isReg`); changes nothing and needs no Wi-Fi details |
-| `--init` | Sends `setDeviceInit` even if the appliance reports no earlier registration (it is sent anyway when `isReg=Y`) |
-| `--no-rejoin` | Leaves the Mac on the appliance's network at the end |
+| `--check` | Only the network check |
+| `--info-only` | Only reads the appliance (model, uuid, firmware, `isReg`) on its own network; changes nothing |
+| `--skip-check` | Doesn't check first, for when the computer is already on the appliance's network |
+| `--init` | Clears an earlier registration even if the appliance reports none (it is cleared anyway when `isReg=Y`) |
+| `--no-rejoin` | Leaves the computer on the appliance's network at the end |
+| `--security X` | `WPA2_PSK` (default), `WPA3_SAE`, `WPA_PSK` or `OPEN`. Only the default was tried |
 | `--help` | Usage |
 
 Environment instead of the prompts: `THINQ_WIFI_SSID`, `THINQ_WIFI_PASSWORD` (put it in with `read -rs`, never on a
-command line). Others, rarely needed: `THINQ_DEVICE_IP` (default `192.168.120.254`), `THINQ_WIFI_INTERFACE` (`en0`),
+command line). Others, rarely needed: `THINQ_DEVICE_IP` (default `192.168.120.254`), `THINQ_WIFI_INTERFACE` (Mac; found by itself),
 `THINQ_API_SERVER` and `THINQ_MQTT_SERVER` (see "What it sends").
 
 ## Check the result
@@ -72,11 +61,11 @@ In Home Assistant, **Developer tools > States**:
 - washer: `sensor.washer_status`, dryer: `sensor.dryer_status`. Within a minute of setup it reads `idle` or `off`
   instead of unavailable/unknown, and turning the appliance on or off changes it.
 - A new appliance shows up only after its uuid (printed by the tool as `Appliance: ... uuid=...`) is added under
-  `lg_laundry:` `appliances:` in `configuration.yaml`, with its type (`washer` or `dryer`) ([install.md](../docs/install.md), step 4).
+  `lg_laundry:` `appliances:` in `configuration.yaml`, with its type (`washer` or `dryer`) ([install.md](../docs/install.md), step 5).
 
 If it stays unavailable, Home Assistant's log (`lg_laundry`) shows whether the appliance asked `/route`, had its
 certificate signed and registered over MQTT ([install.md](../docs/install.md), "Troubleshooting"). [protocol.md](../docs/protocol.md),
-"Setup and connection", explains the one reconnect the component forces.
+"The order of requests", shows what comes when.
 
 ## What it sends
 
@@ -85,10 +74,10 @@ the appliance's certificate is self-signed and not checked):
 
 | Request | Data |
 |---|---|
-| `getDeviceInfo` | `publicKey` (the setup key, below), `apiServer: https://common.lgthinq.com`, `mqttServer` (`THINQ_MQTT_SERVER`, default `ssl://lg-mqtt.home.arpa:8883`). The firmware ignores both servers and always asks `common.lgthinq.com/route`, so a different name here does no harm: only `mqtt_server` in `lg_laundry` counts |
+| `getDeviceInfo` | `publicKey` (the setup key, below), `apiServer: https://common.lgthinq.com`, `mqttServer` (`THINQ_MQTT_SERVER`, default `ssl://common.lgthinq.com:8886`). The firmware ignores both servers and always asks `common.lgthinq.com/route`, so a different name here does no harm: only what `lg_laundry` answers counts |
 | `setDeviceInit` | Only when `isReg=Y` or with `--init`: drops a stored key, certificate and registration |
 | `setCertInfo` | A random one-time `otp`, service code `SVC202`, phase `OP` |
-| `setApInfo` | SSID and password, base64, WPA2-PSK/AES. Never printed |
+| `setApInfo` | SSID and password in base64, and the kind of security (`--security`). Never printed |
 | `releaseDev` | The appliance leaves setup mode |
 
 The **setup key** is an RSA-2048 pair the tool makes on its first run in `pki/`. The module answers `getDeviceInfo`
@@ -116,7 +105,9 @@ pnpm test
 
 | File | Holds |
 |---|---|
-| `src/setup.ts` | The CLI: prompts, the setup sequence, rejoining the home Wi-Fi |
+| `src/setup.ts` | The CLI: prompts and the setup sequence |
+| `src/check.ts` | The network check |
+| `src/wifi.ts` | Rejoining the home Wi-Fi on a Mac |
 | `src/session.ts` | TLS connection to the appliance and the JSON request/response session |
 | `src/args.ts` | Flags and usage |
 | `src/config.ts` | Defaults and env overrides, the TLS profile, the OpenSSL path |
@@ -126,5 +117,5 @@ pnpm test
 CI (`.github/workflows/ci.yml`) runs typecheck, lint and the tests with pnpm, then `node src/setup.ts --help` as a
 smoke test.
 
-Without an appliance, `bun run setup --info-only` gives up after 10 seconds with
+Without an appliance, `node src/setup.ts --info-only` gives up after 10 seconds with
 `no answer from 192.168.120.254:5500`: that is the expected result off the appliance's network.

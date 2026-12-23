@@ -21,6 +21,8 @@ WASHER = "washer"
 DRYER = "dryer"
 # ThinQ DeviceType, sent in preDeploy/deploy (data.appInfo.DeviceType)
 DEVICE_TYPES = {"201": WASHER, "202": DRYER}
+# Washers that push their status when on and send no status record at all when off (hub.STATUS_TIMEOUT).
+SILENT_WHEN_OFF = {"FATIU21019"}
 
 
 def command_topic(did: str) -> str:
@@ -64,6 +66,16 @@ def parse(payload: bytes | str) -> dict | None:
     return msg if isinstance(msg, dict) else None
 
 
+def identity(msg: dict) -> tuple[str | None, str | None, dict]:
+    """What a preDeploy/deploy says about the appliance: its ThinQ model, its device type (DEVICE_TYPES), and appInfo."""
+    data = msg.get("data")
+    info = data.get("appInfo") if isinstance(data, dict) else None
+    info = info if isinstance(info, dict) else {}
+    kind = msg.get("kind") or info.get("modelName")
+    device_type = info.get("DeviceType")
+    return str(kind) if kind else None, str(device_type) if device_type else None, info
+
+
 def complete_provisioning(did: str, provisioning_type: str, mid: int) -> str:
     """The reply to preDeploy/deploy that lets the appliance start reporting."""
     return json.dumps(
@@ -101,14 +113,21 @@ def time_sync(did: str, now: datetime, mid: int) -> str:
     )
 
 
+def new_provisioning(did: str) -> str:
+    """What LG's cloud sends a few seconds after it has answered a first registration (preDeploy): the appliance then
+    registers again with `deploy`. Modules other than the Beken one never get past preDeploy without it, and after some
+    minutes leave the Wi-Fi (https://github.com/anszom/rethink/issues/317)."""
+    return json.dumps({"did": did, "mid": 0, "cmd": "newProvisioning", "type": 0, "data": None}, separators=(",", ":"))
+
+
 def packet(did: str, body: bytes, mid: int) -> str:
     """A command frame for the appliance."""
     return json.dumps({"did": did, "mid": mid, "cmd": "packet", "type": 1, "data": aabb(body)}, separators=(",", ":"))
 
 
 # The dryer reports only when asked (the washer pushes changes unprompted). It answers with 30 EB and, while running,
-# then pushes 30 EC about every second.
-DRYER_STATUS_REQUEST = bytes.fromhex("F0ED1121010000001800")
+# then pushes 30 EC about every second. Washers that use the 20 EB/EC frames answer it too.
+STATUS_REQUEST = bytes.fromhex("F0ED1121010000001800")
 
 # The washer's state byte (rec[22]), as LG's modelJson numbers it (anszom/rethink cloud/devices/F3P2CYUBE__.ts, the
 # WM4000HWA, which shares this record; checked on a WM8900HBA: rec[23], the previous state, reads 0x03 while
@@ -150,7 +169,12 @@ DRYER_STATES = {
     0x33: "cooling",
     0x04: "done",
     0x38: "wrinkle_care",
+    0x64: "delayed",  # 24-inch models
 }
+# The length byte of a dryer's status record tells its layout. State and times are at the same place in both.
+DRYER_27_INCH = 0x1B  # UDV_TI4441_US and the RV13 models: decoded in full
+DRYER_24_INCH = 0x19  # the RC90 models (anszom/rethink cloud/devices/RC90U2_WW.ts): state and times
+DRYER_RECORDS = (DRYER_27_INCH, DRYER_24_INCH)
 STATES = sorted(set(WASHER_STATES.values()) | set(DRYER_STATES.values()))
 # The cycle is under way (paused included: it isn't over). Not: delayed (armed, not started), refreshing and
 # wrinkle_care (after done), confirm_start, error.
@@ -407,17 +431,41 @@ def _frame(data: str) -> bytes | None:
     return raw[2:-2]
 
 
+def _washer_record(body: bytes) -> bytes | None:
+    """The current status record in a washer's frame. Two envelopes carry the same layout: 20 0A 00 42 with a record led
+    by 0x30 (WM8900HBA), and 20 EB (one record) or 20 EC (previous + current) with 44-byte records led by 0x2B (WM4000HWA,
+    WM3850HVA: anszom/rethink cloud/devices/F3P2CYUBE__.ts)."""
+    if body[0:4] == b"\x20\x0a\x00\x42" and len(body) >= 54 and body[12] == 0x30:
+        return body[12:]
+    if (body[0:2] == b"\x20\xeb" and len(body) == 47) or (body[0:2] == b"\x20\xec" and len(body) == 92):
+        rec = body[-44:]
+        if rec[0] != 0x2B:
+            return None
+        return rec
+    return None
+
+
+def _dryer_record(body: bytes) -> bytes | None:
+    """The current status record in a dryer's frame. 30 EB = one record (the answer to STATUS_REQUEST), 30 EC = previous +
+    current. A record is 00, its length, and that many bytes; the lengths seen are in DRYER_RECORDS."""
+    if len(body) < 4 or body[0] != 0x30 or body[1] not in (0xEB, 0xEC) or body[2] != 0:
+        return None
+    size = body[3] + 2
+    if body[3] not in DRYER_RECORDS or len(body) != 2 + size * (body[1] - 0xEA):
+        return None
+    rec = body[-size:]
+    return rec if rec[0:2] == bytes([0, body[3]]) else None
+
+
 def decode(kind: str, data: str) -> Status | None:
-    """The appliance's status from a device_packet's `data`, or None if the frame carries no status."""
+    """The appliance's status from a device_packet's `data`, or None if the frame carries no status we can read."""
     body = _frame(data)
     if body is None:
         return None
     if kind == WASHER:
-        # Status is the 66-byte 20 0A frame (bytes 2-3 = 00 42). Other 20 0A lengths are other reports.
-        if len(body) < 54 or body[0:4] != b"\x20\x0a\x00\x42":
-            return None
-        rec = body[12:]
-        if rec[0] != 0x30:
+        rec = _washer_record(body)
+        # Right after power-on some washers send one blank record (only rec[4] and rec[23] set) before the real one.
+        if rec is None or (rec[4] == 0x0E and rec[23] == 0x10 and not any(rec[1:4] + rec[5:23] + rec[24:41])):
             return None
         code = rec[22]
         # Times are 16-bit minutes (a Sanitary run of 140 min is 00 8C), not hours and minutes.
@@ -425,15 +473,27 @@ def decode(kind: str, data: str) -> Status | None:
             WASHER_STATES.get(code), code, rec[14] << 8 | rec[15], rec[16] << 8 | rec[17], washer=WasherSettings.from_record(rec)
         )
     if kind == DRYER:
-        # 30 EB = one record (the answer to DRYER_STATUS_REQUEST), 30 EC = previous + current record. A record is
-        # 00 1B and 27 bytes; the current one is last.
-        if len(body) < 31 or body[0] != 0x30 or body[1] not in (0xEB, 0xEC):
-            return None
-        rec = body[-29:]
-        if rec[0:2] != b"\x00\x1b":
+        rec = _dryer_record(body)
+        if rec is None:
             return None
         code = rec[2]
-        return Status(
-            DRYER_STATES.get(code), code, rec[3] * 60 + rec[4], rec[5] * 60 + rec[6], dryer=DryerSettings.from_record(rec)
-        )
+        state = DRYER_STATES.get(code)
+        times = rec[3] * 60 + rec[4], rec[5] * 60 + rec[6]
+        if rec[1] == DRYER_24_INCH:
+            # Only the state and the times are read: the courses and settings have other codes than DRYER_COURSES. These
+            # dryers stay in "drying" while they cool; rec[11] is the part of the cycle, 5 = cooling.
+            return Status("cooling" if state == "drying" and rec[11] == 5 else state, code, *times)
+        return Status(state, code, *times, dryer=DryerSettings.from_record(rec))
     return None
+
+
+def unsupported(kind: str, data: str) -> bool:
+    """Whether a frame that decode() can't read looks like a status record of a model with another layout."""
+    body = _frame(data)
+    if body is None or len(body) < 20:
+        return False
+    if kind == WASHER:
+        if body[0:4] == b"\x20\x0a\x00\x42" or body[0:2] in (b"\x20\xeb", b"\x20\xec"):
+            return _washer_record(body) is None
+        return False
+    return body[0] == 0x30 and body[1] in (0xEB, 0xEC) and _dryer_record(body) is None

@@ -1,14 +1,13 @@
-"""The appliances' MQTT side, through Home Assistant's MQTT integration (user homeassistant on Mosquitto)."""
+"""The appliances: answers their registration, asks them to report, and keeps their latest status."""
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
-import threading
 import time
 
-from homeassistant.components import mqtt
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
@@ -16,22 +15,29 @@ from homeassistant.util import dt as dt_util
 
 from . import protocol
 from .const import signal
+from .transport import BuiltIn, Broker
 
 _LOGGER = logging.getLogger(__name__)
 
-DRYER_POLL = timedelta(seconds=30)
-KICK_DELAY = 1.0  # seconds after a first registration's ack; see Hub._on_message
-# A kicked appliance comes back and registers within about 30 s. If no registration arrives in this time (one was seen
-# going unanswered while Home Assistant was starting), kick it again, up to KICK_TRIES times.
+POLL = timedelta(seconds=30)
+# After the first registration (preDeploy) an appliance has to register a second time, as deploy. LG's cloud asks for it
+# about 4 s after the appliance acknowledged the first. Some modules don't react but do it when they reconnect, so an
+# appliance that hasn't answered by DEPLOY_TIMEOUT gets its connection ended, up to DEPLOY_TRIES times in a row.
+NEW_PROVISIONING_DELAY = 4.0
+DEPLOY_TIMEOUT = 10.0
+DEPLOY_TRIES = 5
+# With your own broker: a disconnected appliance comes back and registers within about 30 s. If no registration arrives in
+# this time (one was seen going unanswered while Home Assistant was starting), disconnect it again, up to KICK_TRIES times.
 REGISTER_TIMEOUT = 120.0
 KICK_TRIES = 5
-# A washer that is on sends its status record right after it registers; one that is off sends only other reports. With
+# A WM8900HBA that is on sends its status record right after it registers; one that is off sends only other reports. With
 # no record this long after a registration, it is off (otherwise a cycle that ended while nobody listened stays
-# "running" until the next one).
+# "running" until the next one). Other washers are asked for their status instead.
 STATUS_TIMEOUT = 60.0
+ISSUES = "https://github.com/tylerfeldstein/lg-laundry-local/issues"
 
 
-@dataclass
+@dataclass(eq=False)
 class Appliance:
     did: str
     name: str
@@ -41,78 +47,168 @@ class Appliance:
     registration: str | None = None  # preDeploy or deploy, from the latest registration; None after a kick until then
     registered_at: float = 0.0  # time.monotonic() of that registration
     status_at: float = 0.0  # time.monotonic() of the latest status record
+    deploy_tries: int = 0  # reconnects forced since the last deploy
+    thinq_model: str | None = None  # what it says it is
+    info: dict = field(default_factory=dict)  # appInfo of the latest registration, for diagnostics
+    frames: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=200))  # the latest different ones
+    warned: set[str] = field(default_factory=set)
+
+    @property
+    def silent_when_off(self) -> bool:
+        return self.type == protocol.WASHER and self.thinq_model in protocol.SILENT_WHEN_OFF
+
+    def warn_once(self, key: str, message: str, *args) -> None:
+        if key not in self.warned:
+            self.warned.add(key)
+            _LOGGER.warning(message, *args)
 
 
-@dataclass
+@dataclass(eq=False)
 class Hub:
     hass: HomeAssistant
     appliances: dict[str, Appliance]
-    unsubscribe: list = field(default_factory=list)
+    transport: BuiltIn | Broker
+    strangers: dict[str, str | None] = field(default_factory=dict)  # appliances that aren't configured: uuid, model
+    timers: set = field(default_factory=set)
+    stop_poll: object = None
 
     async def async_start(self) -> None:
-        if not await mqtt.async_wait_for_mqtt_client(self.hass):
-            _LOGGER.error("MQTT is not available; LG appliances can't be reached")
-            return
-        for topic in [*protocol.PROVISIONING_TOPICS, protocol.MESSAGE_TOPIC]:
-            self.unsubscribe.append(await mqtt.async_subscribe(self.hass, topic, self._on_message, qos=1, encoding=None))
-        self.unsubscribe.append(async_track_time_interval(self.hass, self._poll_dryers, DRYER_POLL))
-        # An appliance registers only when it connects, and reports only after that registration is answered. If it
-        # reconnected while Home Assistant was down, nobody answered: make every appliance reconnect now.
-        for did in self.appliances:
-            self.hass.async_create_task(self._kick(did, KICK_TRIES))
+        """Raises OSError if the transport can't start."""
+        await self.transport.async_start(self.async_message)
+        self.stop_poll = async_track_time_interval(self.hass, self._poll, POLL)
+        if self.transport.reconnect_at_start:
+            # An appliance registers only when it connects, and reports only after that registration is answered.
+            for did in self.appliances:
+                self.hass.async_create_task(self._kick(did, KICK_TRIES))
+
+    async def async_stop(self) -> None:
+        if self.stop_poll is not None:
+            self.stop_poll()
+            self.stop_poll = None
+        while self.timers:
+            self.timers.pop().cancel()
+        await self.transport.async_stop()
 
     @callback
-    def async_stop(self, *_) -> None:
-        while self.unsubscribe:
-            self.unsubscribe.pop()()
+    def _later(self, delay: float, action, *args) -> None:
+        def run() -> None:
+            self.timers.discard(handle)
+            action(*args)
+
+        handle = self.hass.loop.call_later(delay, run)
+        self.timers.add(handle)
 
     @callback
-    def _on_message(self, message) -> None:
-        msg = protocol.parse(message.payload)
-        # The appliance is the one the topic names, never the payload's "did": Mosquitto lets each appliance publish
-        # only to its own topics (acl, pattern %c), so another appliance can't speak for it.
-        appliance = self.appliances.get(protocol.did_from_topic(message.topic) or "")
-        if msg is None or appliance is None:
-            _LOGGER.debug("Ignored %s: %s", message.topic, message.payload[:200])
+    def async_message(self, did: str, payload: bytes) -> None:
+        msg = protocol.parse(payload)
+        if msg is None:
+            _LOGGER.debug("Ignored a message from %s: %s", did, payload[:200])
             return
         cmd = msg.get("cmd")
+        appliance = self.appliances.get(did)
+        if appliance is None:
+            if cmd in ("preDeploy", "deploy"):
+                self._stranger(did, msg)
+            return
         if cmd in ("preDeploy", "deploy"):
-            appliance.registration, appliance.registered_at = cmd, time.monotonic()
-            if appliance.type == protocol.WASHER:
-                self.hass.loop.call_later(STATUS_TIMEOUT, self._check_washer_off, appliance, appliance.registered_at)
-            _LOGGER.info("%s registered (%s, ThinQ model %s)", appliance.name, cmd, msg.get("kind"))
-            self._publish(appliance.did, protocol.complete_provisioning(appliance.did, cmd, _mid()))
+            self._registered(appliance, cmd, msg)
         elif cmd == "completeProvisioning_ack":
-            # After a first registration (preDeploy) the appliance stays connected but silent, Wi-Fi light blinking,
-            # until it reconnects and registers as deploy. Make it reconnect.
             if appliance.registration == "preDeploy":
-                self.hass.loop.call_later(KICK_DELAY, lambda: self.hass.async_create_task(self._kick(appliance.did)))
-            elif appliance.type == protocol.DRYER:
+                self._later(NEW_PROVISIONING_DELAY, self._ask_deploy, appliance, appliance.registered_at)
+            if appliance.registration != "preDeploy" or appliance.deploy_tries >= DEPLOY_TRIES:
                 self._request_status(appliance)
         elif cmd == "req_timesync":
-            self._publish(appliance.did, protocol.time_sync(appliance.did, dt_util.utcnow(), _mid()))
+            self.transport.publish(did, protocol.time_sync(did, dt_util.utcnow(), _mid()))
         elif cmd == "device_packet":
-            status = protocol.decode(appliance.type, str(msg.get("data", "")))
-            if status is None:
-                return
-            appliance.status_at = time.monotonic()
-            if status.state is None:
-                _LOGGER.warning("%s reported an unknown state 0x%02X", appliance.name, status.code)
-            if status != appliance.status:
-                appliance.status = status
-                async_dispatcher_send(self.hass, signal(appliance.did))
+            self._frame(appliance, str(msg.get("data", "")))
 
-    def _publish(self, did: str, payload: str) -> None:
-        self.hass.async_create_task(mqtt.async_publish(self.hass, protocol.command_topic(did), payload, qos=1))
+    def _registered(self, appliance: Appliance, cmd: str, msg: dict) -> None:
+        kind, device_type, appliance.info = protocol.identity(msg)
+        appliance.thinq_model = kind or appliance.thinq_model
+        appliance.registration, appliance.registered_at = cmd, time.monotonic()
+        if cmd == "deploy":
+            appliance.deploy_tries = 0
+        _LOGGER.info("%s registered (%s, ThinQ model %s)", appliance.name, cmd, appliance.thinq_model)
+        actual = protocol.DEVICE_TYPES.get(device_type or "")
+        if device_type and actual != appliance.type:
+            appliance.warn_once(
+                "type", "%s is configured as a %s, but says it is a %s (type %s, model %s). Its status can't be read like this",
+                appliance.name, appliance.type, actual or "different kind of appliance", device_type, appliance.thinq_model,
+            )
+        if appliance.silent_when_off:
+            self._later(STATUS_TIMEOUT, self._check_washer_off, appliance, appliance.registered_at)
+        self.transport.publish(appliance.did, protocol.complete_provisioning(appliance.did, cmd, _mid()))
+
+    def _stranger(self, did: str, msg: dict) -> None:
+        if did in self.strangers:
+            return
+        model, device_type, _info = protocol.identity(msg)
+        self.strangers[did] = model
+        kind = protocol.DEVICE_TYPES.get(device_type or "")
+        if device_type and kind is None:
+            _LOGGER.warning("An appliance that isn't a washer or dryer connected: %s (type %s, model %s)", did, device_type, model)
+            return
+        kind = kind or "washer or dryer"
+        _LOGGER.warning(
+            "A new %s (model %s) connected. To use it, add this under lg_laundry: appliances: in configuration.yaml and "
+            "restart Home Assistant:\n    - id: %s\n      name: %s\n      type: %s", kind, model, did, kind.capitalize(), kind,
+        )
+
+    def _frame(self, appliance: Appliance, data: str) -> None:
+        if not appliance.frames or appliance.frames[-1][1] != data:
+            appliance.frames.append((dt_util.utcnow(), data))
+            _LOGGER.debug("%s sent %s", appliance.name, data)
+        status = protocol.decode(appliance.type, data)
+        if status is None:
+            if protocol.unsupported(appliance.type, data):
+                appliance.warn_once(
+                    "layout", "%s (model %s) sends its status in a layout this version can't read, so its entities stay "
+                    "unknown. Please open an issue at %s with the diagnostics file of the integration (Settings > Devices & "
+                    "services > LG Laundry > Download diagnostics). One frame: %s",
+                    appliance.name, appliance.thinq_model, ISSUES, data,
+                )
+            return
+        appliance.status_at = time.monotonic()
+        if status.state is None:
+            appliance.warn_once(
+                f"state {status.code}", "%s (model %s) reported an unknown state 0x%02X. Please report it at %s",
+                appliance.name, appliance.thinq_model, status.code, ISSUES,
+            )
+        if status != appliance.status:
+            appliance.status = status
+            async_dispatcher_send(self.hass, signal(appliance.did))
 
     def _request_status(self, appliance: Appliance) -> None:
-        self._publish(appliance.did, protocol.packet(appliance.did, protocol.DRYER_STATUS_REQUEST, _mid()))
+        if appliance.silent_when_off:
+            return  # it reports by itself
+        self.transport.publish(appliance.did, protocol.packet(appliance.did, protocol.STATUS_REQUEST, _mid()))
 
     @callback
-    def _poll_dryers(self, _now) -> None:
+    def _poll(self, _now) -> None:
         for appliance in self.appliances.values():
-            if appliance.type == protocol.DRYER:
+            # Washers push every change; they are asked only once, when they register.
+            if appliance.type == protocol.DRYER or (appliance.registration and appliance.status_at < appliance.registered_at):
                 self._request_status(appliance)
+
+    @callback
+    def _ask_deploy(self, appliance: Appliance, registered_at: float) -> None:
+        if appliance.registered_at != registered_at:
+            return  # registered again since
+        self.transport.publish(appliance.did, protocol.new_provisioning(appliance.did))
+        self._later(DEPLOY_TIMEOUT, self._check_deployed, appliance, registered_at)
+
+    @callback
+    def _check_deployed(self, appliance: Appliance, registered_at: float) -> None:
+        if appliance.registered_at != registered_at:
+            return
+        if appliance.deploy_tries >= DEPLOY_TRIES:
+            appliance.warn_once(
+                "deploy", "%s (model %s) doesn't finish its registration. If its status stays unknown, please open an issue at %s",
+                appliance.name, appliance.thinq_model, ISSUES,
+            )
+            return
+        appliance.deploy_tries += 1
+        self.hass.async_create_task(self._kick(appliance.did))
 
     @callback
     def _check_washer_off(self, appliance: Appliance, registered_at: float) -> None:
@@ -131,38 +227,11 @@ class Hub:
             self.hass.async_create_task(self._kick(did, tries))
 
     async def _kick(self, did: str, tries: int = 1) -> None:
-        """Make the appliance reconnect: Mosquitto ends a session when another client connects with its client id."""
+        """Make the appliance reconnect."""
         self.appliances[did].registration = None
         if tries > 1:
-            self.hass.loop.call_later(REGISTER_TIMEOUT, self._check_registered, did, tries - 1)
-        entries = self.hass.config_entries.async_entries("mqtt")
-        if not entries:
-            return
-        data = entries[0].data
-        try:
-            await self.hass.async_add_executor_job(
-                _take_over, data["broker"], data.get("port", 1883), data.get("username"), data.get("password"), did
-            )
-        except Exception as err:  # noqa: BLE001 - a failed kick only delays the appliance's next report
-            _LOGGER.warning("Couldn't reconnect %s: %s", did, err)
-
-
-def _take_over(host: str, port: int, username: str | None, password: str | None, did: str) -> None:
-    import paho.mqtt.client as paho  # Home Assistant's MQTT integration ships paho-mqtt
-
-    connected = threading.Event()
-    client = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id=did, protocol=paho.MQTTv311)
-    if username:
-        client.username_pw_set(username, password)
-    client.on_connect = lambda *_: connected.set()
-    client.connect(host, port, keepalive=10)
-    client.loop_start()
-    try:
-        if not connected.wait(5):
-            raise TimeoutError("no CONNACK")
-    finally:
-        client.disconnect()
-        client.loop_stop()
+            self._later(REGISTER_TIMEOUT, self._check_registered, did, tries - 1)
+        await self.transport.async_disconnect(did)
 
 
 def _mid() -> int:

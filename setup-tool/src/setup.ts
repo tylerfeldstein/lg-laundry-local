@@ -1,16 +1,20 @@
 // SoftAP setup client: puts a ThinQ2 appliance in Wi-Fi setup mode on the home Wi-Fi. The appliance then asks
 // https://common.lgthinq.com/route and enrolls with Home Assistant's lg_laundry.
 // README.md has the steps; ../docs/protocol.md the protocol findings.
-import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { type Args, parseArgs, usage } from './args.ts'
+import { type Args, ciphers, parseArgs, usage } from './args.ts'
+import { checkHome, Problem } from './check.ts'
 import { config } from './config.ts'
 import { checkEncryptVal, ensureSetupKey } from './pki.ts'
 import { connect, Session } from './session.ts'
 import { addSecret, startTranscript } from './transcript.ts'
+import { rejoin } from './wifi.ts'
+
+const JOIN_TIMEOUT = 15 * 60_000
+const TYPES: Record<string, string> = { '201': 'washer', '202': 'dryer' }
 
 async function prompt(question: string, hidden = false): Promise<string> {
   process.stdout.write(question)
@@ -42,25 +46,69 @@ async function prompt(question: string, hidden = false): Promise<string> {
   })
 }
 
+// The appliance's setup connection. When it isn't there yet, wait for this computer to join its network.
+async function connectAppliance(wait: boolean) {
+  if (!wait) return connect()
+  try {
+    return await connect(3000)
+  } catch {}
+  console.log(
+    '\nNow put the appliance in Wi-Fi setup mode (README.md, "Setting an appliance up") and join this computer to its ' +
+      'network, LGE_<model>_<xxxx>. The password is the last four characters, twice. Waiting for it...',
+  )
+  const end = Date.now() + JOIN_TIMEOUT
+  for (;;) {
+    try {
+      return await connect(4000)
+    } catch (e) {
+      if (Date.now() > end) throw e
+      await sleep(1500)
+    }
+  }
+}
+
 async function main(args: Args) {
   const transcript = startTranscript(config.capturesDir)
-  console.log('setup', { ...args, ...config, transcript })
+  console.log('setup', {
+    ...args,
+    transcript,
+    platform: process.platform,
+    runtime: process.versions.bun ? 'bun' : process.version,
+  })
+
+  if (args.check || !(args.skipCheck || args.infoOnly)) {
+    console.log('Checking what the appliance will need on the home network (this computer has to be on it now)...')
+    try {
+      await checkHome()
+    } catch (e) {
+      if (!(e instanceof Problem)) throw e
+      throw new Problem(
+        `${e.message}\n\nThe appliance would fail at the same point. Fix this first and run it again` +
+          `${args.check ? '' : ", or pass --skip-check if this computer is already on the appliance's network"}.`,
+      )
+    }
+    if (args.check) {
+      console.log(
+        '\nEverything an appliance needs answers. It was checked from this computer: the appliance needs to reach the same DNS server and ports.',
+      )
+      return
+    }
+  }
 
   let ssid = process.env.THINQ_WIFI_SSID ?? ''
   let password = process.env.THINQ_WIFI_PASSWORD ?? ''
   addSecret(password)
   if (!args.infoOnly) {
     if (!ssid) ssid = await prompt('Home Wi-Fi name (2.4 GHz) the appliance should join: ')
-    if (!password) password = await prompt('Home Wi-Fi password (not shown): ', true)
+    if (!password && args.security !== 'OPEN') password = await prompt('Home Wi-Fi password (not shown): ', true)
     addSecret(password)
-    if (!ssid || !password) throw new Error('the Wi-Fi name and password are both needed')
+    if (!ssid) throw new Error('the Wi-Fi name is needed')
+    if (args.security !== 'OPEN' && password.length < 8) throw new Error('a Wi-Fi password has at least 8 characters')
   }
 
   const key = ensureSetupKey(config.pkiDir)
-  console.log(
-    `Connecting to the appliance at ${config.deviceIp}:${config.devicePort} (the Mac must be on its LGE_ network)...`,
-  )
-  const s = new Session(await connect())
+  console.log(`Connecting to the appliance at ${config.deviceIp}:${config.devicePort}...`)
+  const s = new Session(await connectAppliance(!args.infoOnly))
 
   const getInfo = () =>
     s.request('getDeviceInfo', {
@@ -78,12 +126,21 @@ async function main(args: Args) {
     await s.request('setDeviceInit', { set: 'true', constantConnect: 'Y' })
     info = await getInfo()
     d = info?.data ?? {}
+    if (d.isReg === 'Y') {
+      console.warn(
+        '!! The appliance still reports an earlier registration (isReg=Y). Setup goes on, but if it never connects to ' +
+          'MQTT, delete it in the LG ThinQ app, then run this again.',
+      )
+    }
   }
   writeFileSync(join(config.capturesDir, `setup-${d.uuid ?? 'unknown'}.json`), JSON.stringify(info, null, 2))
   console.log(
     `\nAppliance: model=${d.modelName} deviceType=${d.deviceType} uuid=${d.uuid} modem=${d.modemVer}/${d.demandType} ` +
       `protocol=${d.protocolVer} isReg=${d.isReg} lastError=${d.errorCode}/${d.subErrorCode}`,
   )
+  const type = TYPES[d.deviceType ?? '']
+  if (!type)
+    console.warn(`!! Type ${d.deviceType} is neither a washer (201) nor a dryer (202). lg_laundry can't read it.`)
   checkEncryptVal(d.encrypt_val, d.uuid, key.keyFile)
   if (args.infoOnly) return
 
@@ -94,8 +151,8 @@ async function main(args: Args) {
     {
       format: 'B64',
       ssid: Buffer.from(ssid).toString('base64'),
-      security: 'WPA2_PSK',
-      cipher: 'AES',
+      security: args.security,
+      cipher: ciphers[args.security],
       password: Buffer.from(password).toString('base64'),
       constantConnect: 'Y',
     },
@@ -105,17 +162,17 @@ async function main(args: Args) {
   await sleep(1000)
   console.log('\nreleaseDev sent: the appliance is leaving setup mode and joining the home Wi-Fi.')
 
-  if (!args.noRejoin) {
-    console.log(`Rejoining "${ssid}" on ${config.wifiInterface} (password from the keychain)...`)
-    try {
-      execFileSync('networksetup', ['-setairportnetwork', config.wifiInterface, ssid], { stdio: 'inherit' })
-    } catch {
-      console.warn('Could not rejoin automatically: switch the Mac back to the home Wi-Fi now.')
-    }
+  if (args.noRejoin || !rejoin(ssid)) console.log('Switch this computer back to the home Wi-Fi now.')
+  if (type) {
+    const name = type === 'washer' ? 'Washer' : 'Dryer'
+    console.log(
+      '\nAdd it to configuration.yaml if it is new, and restart Home Assistant:\n\nlg_laundry:\n  appliances:\n' +
+        `    - id: ${d.uuid?.toLowerCase()}\n      name: ${name}\n      type: ${type}`,
+    )
   }
   console.log(
-    'Next: the appliance asks common.lgthinq.com/route, gets its certificate and connects to your MQTT broker. ' +
-      'Check sensor.washer_status / sensor.dryer_status in Home Assistant (setup-tool/README.md, "Check the result").',
+    "\nWithin a minute its Wi-Fi icon should stay lit, and Home Assistant's log should say that it registered " +
+      '(README.md, "Check the result").',
   )
 }
 
@@ -133,7 +190,7 @@ if (args.help) {
 main(args).then(
   () => process.exit(0),
   (e) => {
-    console.error('setup failed:', (e as Error).message ?? e)
+    console.error('\nNot done:', (e as Error).message ?? e)
     process.exit(1)
   },
 )

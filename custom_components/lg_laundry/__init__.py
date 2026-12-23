@@ -2,78 +2,152 @@
 
 The appliances' Wi-Fi modules talk ThinQ2: at setup they ask https://common.lgthinq.com/route for their servers, get
 a client certificate signed, then connect over MQTTS and stream status. Here:
-- common.lgthinq.com resolves in the house (local DNS override) to a reverse proxy that serves HTTPS for that name
-  and routes /route and /device/ to this component's HTTP views (views.py); certificates come from your own private
-  "LG ThinQ" CA (docs/server-setup.md).
-- The appliances then connect to Mosquitto's TLS listener (8883 by default), where each may use only its own
-  topics. hub.py answers their registration and reads their status through Home Assistant's MQTT integration;
-  each appliance is a device with sensors.
+- common.lgthinq.com resolves in the house (local DNS override) to this machine, where server.py answers both, with
+  certificates it makes itself (certs.py).
+- hub.py answers the appliances' registration and reads their status; each appliance is a device with sensors.
+- With `mqtt_server` set, the appliances use your own MQTT broker instead, reached through Home Assistant's MQTT
+  integration, and your own reverse proxy passes the HTTPS requests to views.py (docs/server-setup.md).
 
 Configured in configuration.yaml (`lg_laundry:`), imported into one config entry at each start. See docs/install.md.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import logging
 from pathlib import Path
+import re
+from urllib.parse import urlparse
 
 import voluptuous as vol
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE, Platform
+from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from . import protocol
-from .const import CONF_API_SERVER, CONF_APPLIANCES, CONF_CA_DIR, CONF_MODEL, CONF_MQTT_SERVER, DOMAIN
+from .certs import COMMON_HOST, SETUP_HOSTS, CAError, open_authority
+from .const import (
+    CONF_API_SERVER,
+    CONF_APPLIANCES,
+    CONF_CA_DIR,
+    CONF_HTTPS_PORT,
+    CONF_MODEL,
+    CONF_MQTT_HOST,
+    CONF_MQTT_PORT,
+    CONF_MQTT_SERVER,
+    DEFAULT_HTTPS_PORT,
+    DEFAULT_MQTT_PORT,
+    DOMAIN,
+)
 from .hub import Appliance, Hub
+from .server import Enrollment
+from .transport import Broker, BuiltIn
 from .views import register_views
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+OLD_CA_DIR = "/etc/lg-laundry-ca"  # the default until 1.1
+
+
+def _uuid(value) -> str:
+    text = cv.string(value).strip().lower()
+    if protocol.did_from_topic(text) != text:
+        raise vol.Invalid("not an appliance's uuid, which looks like 01234567-89ab-cdef-0123-456789abcdef")
+    return text
+
+
+def _mqtt_server(value) -> str:
+    text = cv.string(value).strip()
+    if not re.fullmatch(r"ssl://[^/:\s]+:\d{1,5}", text):
+        raise vol.Invalid("must look like ssl://<name>:<port>, for example ssl://lg-mqtt.home.arpa:8883")
+    return text
+
+
+def _one_way(conf: dict) -> dict:
+    if CONF_MQTT_SERVER in conf and (extra := {CONF_MQTT_HOST, CONF_MQTT_PORT, CONF_HTTPS_PORT} & conf.keys()):
+        raise vol.Invalid(
+            f"mqtt_server means that the appliances use your own broker; {', '.join(sorted(extra))} belong to the built-in "
+            "server. Use one or the other"
+        )
+    return conf
+
 
 CONFIG_SCHEMA = vol.Schema(
     {
-        DOMAIN: vol.Schema(
-            {
-                vol.Required(CONF_API_SERVER): cv.url,
-                vol.Required(CONF_MQTT_SERVER): cv.string,
-                vol.Optional(CONF_CA_DIR, default="/etc/lg-laundry-ca"): cv.string,
-                vol.Required(CONF_APPLIANCES): vol.All(
-                    cv.ensure_list,
-                    [
-                        vol.Schema(
-                            {
-                                vol.Required(CONF_ID): vol.All(cv.string, vol.Lower),
-                                vol.Required(CONF_NAME): cv.string,
-                                vol.Required(CONF_TYPE): vol.In([protocol.WASHER, protocol.DRYER]),
-                                vol.Optional(CONF_MODEL): cv.string,
-                            }
-                        )
-                    ],
-                ),
-            }
+        DOMAIN: vol.All(
+            lambda value: value or {},  # `lg_laundry:` alone is a complete configuration
+            vol.Schema(
+                {
+                    vol.Optional(CONF_API_SERVER, default=f"https://{COMMON_HOST}"): cv.url,
+                    vol.Optional(CONF_MQTT_SERVER): _mqtt_server,
+                    vol.Optional(CONF_MQTT_HOST): cv.string,
+                    vol.Optional(CONF_MQTT_PORT): cv.port,
+                    vol.Optional(CONF_HTTPS_PORT): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
+                    vol.Optional(CONF_CA_DIR): cv.string,
+                    vol.Optional(CONF_APPLIANCES, default=[]): vol.All(
+                        lambda value: value or [],
+                        cv.ensure_list,
+                        [
+                            vol.Schema(
+                                {
+                                    vol.Required(CONF_ID): _uuid,
+                                    vol.Required(CONF_NAME): cv.string,
+                                    vol.Required(CONF_TYPE): vol.In([protocol.WASHER, protocol.DRYER]),
+                                    vol.Optional(CONF_MODEL): cv.string,
+                                }
+                            )
+                        ],
+                    ),
+                }
+            ),
+            _one_way,
         )
     },
     extra=vol.ALLOW_EXTRA,
 )
 
 
+@dataclass
+class _Settings:
+    """From configuration.yaml, for the config entry."""
+
+    conf: ConfigType
+    enrollment: Enrollment | None  # None: the CA can't be used
+    problem: str = ""
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     if DOMAIN not in config:
         return True
     conf = config[DOMAIN]
-    ca_dir = Path(conf[CONF_CA_DIR])
+    mqtt_server = conf.get(CONF_MQTT_SERVER) or (
+        f"ssl://{conf.get(CONF_MQTT_HOST, COMMON_HOST)}:{conf.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT)}"
+    )
+    hosts = [*SETUP_HOSTS, urlparse(conf[CONF_API_SERVER]).hostname, urlparse(mqtt_server).hostname]
+    default_dir = Path(hass.config.path("lg_laundry_ca"))
+
+    def open_ca():
+        folder = Path(conf[CONF_CA_DIR]) if CONF_CA_DIR in conf else default_dir
+        if CONF_CA_DIR not in conf and (Path(OLD_CA_DIR) / "tls.crt").exists():
+            folder = Path(OLD_CA_DIR)
+        return open_authority(folder, list(dict.fromkeys(h for h in hosts if h)))
+
     try:
-        ca_cert, ca_key = await hass.async_add_executor_job(
-            lambda: ((ca_dir / "tls.crt").read_bytes(), (ca_dir / "tls.key").read_bytes())
-        )
-    except OSError as err:
-        _LOGGER.error("LG ThinQ CA not readable in %s (%s): appliance setup won't work", ca_dir, err)
+        authority = await hass.async_add_executor_job(open_ca)
+    except CAError as err:
+        _LOGGER.error("Appliances can't be set up: %s", err)
+        hass.data[DOMAIN] = _Settings(conf, None, str(err))
     else:
-        register_views(hass, conf[CONF_API_SERVER], conf[CONF_MQTT_SERVER], ca_cert, ca_key)
+        for note in authority.notes:
+            _LOGGER.warning(note)
+        enrollment = Enrollment(conf[CONF_API_SERVER], mqtt_server, authority)
+        hass.data[DOMAIN] = _Settings(conf, enrollment)
+        register_views(hass, enrollment)
     hass.async_create_task(
         hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data={CONF_APPLIANCES: conf[CONF_APPLIANCES]})
     )
@@ -81,6 +155,22 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    settings: _Settings | None = hass.data.get(DOMAIN)
+    if settings is None:
+        raise ConfigEntryError("There is no lg_laundry: in configuration.yaml. Add it, or remove this entry")
+    conf = settings.conf
+    if CONF_MQTT_SERVER in conf:
+        transport = Broker(hass)
+    elif settings.enrollment is None:
+        raise ConfigEntryError(settings.problem)
+    else:
+        transport = BuiltIn(
+            hass,
+            settings.enrollment.authority,
+            settings.enrollment,
+            conf.get(CONF_HTTPS_PORT, DEFAULT_HTTPS_PORT),
+            conf.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT),
+        )
     appliances = {
         a[CONF_ID]: Appliance(a[CONF_ID], a[CONF_NAME], a[CONF_TYPE], a.get(CONF_MODEL)) for a in entry.data[CONF_APPLIANCES]
     }
@@ -90,10 +180,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for old in er.async_entries_for_config_entry(registry, entry.entry_id):
         if old.domain == "switch" or (old.domain == "sensor" and old.unique_id.endswith("_cycles")):
             registry.async_remove(old.entity_id)
-    hub = entry.runtime_data = Hub(hass, appliances)
+    hub = entry.runtime_data = Hub(hass, appliances, transport)
+
+    async def stop(*_) -> None:
+        await hub.async_stop()
+
+    async def start_broker() -> None:
+        try:
+            await hub.async_start()
+        except OSError as err:
+            _LOGGER.error("LG appliances can't be reached: %s", err)
+
+    if isinstance(transport, BuiltIn):
+        try:
+            await hub.async_start()
+        except OSError as err:
+            await hub.async_stop()
+            raise ConfigEntryNotReady(
+                f"Can't open port {transport.mqtt_port} for the appliances ({err}). Set mqtt_port to a free port"
+            ) from err
+    entry.async_on_unload(stop)
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_create_background_task(hass, hub.async_start(), f"{DOMAIN} start")
-    entry.async_on_unload(hub.async_stop)
+    if isinstance(transport, Broker):  # may wait minutes for the broker
+        entry.async_create_background_task(hass, start_broker(), f"{DOMAIN} start")
     return True
 
 

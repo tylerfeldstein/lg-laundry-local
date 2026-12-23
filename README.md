@@ -10,7 +10,9 @@ change. An animated card draws what each machine is doing.
 
 <p align="center"><img src="www/laundry/washer.png" width="200" alt="Washer"> <img src="www/laundry/dryer.png" width="200" alt="Dryer"></p>
 
-- **Local push:** the appliances connect to your Mosquitto broker over TLS; nothing leaves the house.
+- **Local push:** the appliances connect to Home Assistant over TLS; nothing leaves the house.
+- **Nothing else to run:** the integration makes the certificates and serves the appliances itself. Or use your own
+  Mosquitto and reverse proxy.
 - **Everything the panel shows:**
   - status and phase (detecting, filling, washing, rinsing, spinning, drying, cooling, done…)
   - time remaining, finish time and progress
@@ -20,44 +22,39 @@ change. An animated card draws what each machine is doing.
   "finished" alert.
 - **Monitoring only.** Starting or stopping a cycle isn't supported.
 
-## Tested appliances
+## Appliances
 
 | Appliance | ThinQ model | Status |
 |---|---|---|
-| LG WM8900HBA front-load washer | `FATIU21019` (type 201) | Every setting decoded; Normal, Towels, Spin Only cycles checked |
-| LG dryer | `UDV_TI4441_US` (type 202) | Every setting decoded |
+| LG WM8900HBA front-load washer | `FATIU21019` (type 201) | Tested on the machine: every setting |
+| LG dryer | `UDV_TI4441_US` (type 202) | Tested on the machine: every setting |
+| LG WM4000HWA, WM3850HVA washers | `F3P2CYUBE__`, `F3P2CYUBW__` | Decoded from another project's captures; not tried on a machine |
+| LG 24-inch dryers | `RC90U2_WW`, `RC90V9_WW` | Status and times, from another project's captures; not tried on a machine |
 
-Other ThinQ2 washers and dryers (the ones that set up through an `LGE_…` Wi-Fi network) use the same setup and MQTT
-protocol, but may lay out their status record differently. If yours shows `unknown`, see
-[Mapping a new model or code](docs/protocol.md#mapping-a-new-model-or-code). Recordings from other models are welcome.
+Other ThinQ2 washers and dryers (the ones that set up through an `LGE_...` Wi-Fi network) use the same setup and MQTT
+protocol, but may lay out their status record differently. If the integration can't read yours, it says so in the log,
+and its diagnostics file has what is needed to add it. Please open an issue with that file.
 
 ## How it works
 
-After Wi-Fi setup, a ThinQ2 appliance always asks `https://common.lgthinq.com/route` where its servers are. A DNS
-record on your network sends that name to your own reverse proxy and on to this integration. The integration:
-- answers with your MQTT broker;
-- hands out your own CA;
-- signs the appliance's client certificate.
-
-The appliance then connects to Mosquitto, registers, and streams status frames, which the integration decodes
-([docs/protocol.md](docs/protocol.md)).
+After Wi-Fi setup, a ThinQ2 appliance always asks `https://common.lgthinq.com/route` where its servers are. A DNS record
+on your network sends that name to Home Assistant, where the integration:
+- answers with itself as the MQTT server;
+- hands out its own CA and signs the appliance's client certificate;
+- takes the appliance's MQTT connection, answers its registration, and decodes the status it streams
+  ([docs/protocol.md](docs/protocol.md)).
 
 **The appliance stops working with the LG ThinQ app.** To go back, reset its Wi-Fi and add it in the app again.
 
 ## Setting it up
 
-You need:
-- Home Assistant 2026.7+ with the MQTT integration;
-- a Mosquitto broker you can configure;
-- a DNS server you control (router, Pi-hole, AdGuard Home);
-- a way to serve HTTPS on port 443 (for example the NGINX SSL proxy add-on);
-- a Mac with Wi-Fi for the one-time appliance setup.
+You need Home Assistant 2026.7 or later, a DNS server you control (router, Pi-hole, AdGuard Home), and a computer with
+Wi-Fi: Mac, Linux or Windows.
 
-1. **[Server setup](docs/server-setup.md):** make a CA and two certificates, then add the DNS records, the reverse
-   proxy and Mosquitto's TLS listener.
-2. **[Install and configure](docs/install.md)** the integration.
-3. **[Put each appliance on your Wi-Fi](setup-tool/README.md)** with the setup tool, and add its uuid to the config.
-4. **[Add the card](docs/card.md)**, and optionally the Live Activity and "finished" alert.
+1. **[Install the integration](docs/install.md)** and add the DNS record.
+2. **Run the setup tool.** It checks your network first, then puts each appliance on your Wi-Fi
+   ([setup-tool/README.md](setup-tool/README.md)).
+3. **[Add the card](docs/card.md)**, and optionally the Live Activity and "finished" alert.
 
 ## Repository
 
@@ -65,11 +62,11 @@ You need:
 |---|---|
 | `custom_components/lg_laundry/` | The integration. `protocol.py` is the decoder, with no Home Assistant imports. |
 | `www/laundry/` | The card (`laundry-machine-card.js`) and the machine drawings (SVG, and PNG for notifications) |
-| `setup-tool/` | The Wi-Fi setup CLI (TypeScript, Bun, macOS) |
-| `docs/` | Server setup, install, card, protocol notes |
+| `setup-tool/` | The network check and Wi-Fi setup (TypeScript, Node.js; Mac, Linux, Windows) |
+| `docs/` | Install, your own proxy or broker, card, protocol notes |
 | `examples/` | `configuration.yaml`, a dashboard view, the Live Activity automation, nginx and Mosquitto snippets |
 | `tools/` | `record.py` (record an appliance's frames from MQTT) and `show.py` (decode a recording, byte by byte) |
-| `tests/` | Decoder tests against recorded cycles (`pip install pytest && pytest`) |
+| `tests/` | `pytest` for the decoder, certificates and server (`pip install pytest cryptography aiohttp`); `e2e.py` runs a real Home Assistant in Docker with simulated appliances |
 
 ## Donate
 

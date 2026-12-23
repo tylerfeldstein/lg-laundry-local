@@ -1,71 +1,110 @@
 # Install and set up
 
-Before you start, do the [server setup](server-setup.md): your CA, the DNS records, the reverse proxy and Mosquitto's
-TLS listener.
+The integration does everything LG's cloud does for these appliances: it answers their setup requests over HTTPS, makes
+the certificates they need, and takes their MQTT connections. You add one DNS record, then put each appliance on your
+Wi-Fi with the setup tool.
+
+You need:
+
+- Home Assistant 2026.7 or later;
+- a DNS server for your network where you can add a record: your router, Pi-hole or AdGuard Home;
+- port 443 free on the machine that runs Home Assistant. If it isn't, see
+  [server-setup.md](server-setup.md#port-443-is-taken);
+- a computer with Wi-Fi and [Node.js](https://nodejs.org) 22.18 or later, for a few minutes per appliance.
+
+To use your own Mosquitto and reverse proxy instead of the built-in server, see [server-setup.md](server-setup.md).
 
 ## 1. Install the integration
 
-**HACS:** HACS → ⋮ → Custom repositories → add this repository's URL as an *Integration* → install **LG Laundry
-(local)** → restart Home Assistant.
+**HACS:** HACS > menu > Custom repositories > add this repository's URL as an *Integration* > install **LG Laundry
+(local)**.
 
-**By hand:** copy `custom_components/lg_laundry/` into your Home Assistant `config/custom_components/`, then
-restart.
+**By hand:** copy `custom_components/lg_laundry/` into your Home Assistant `config/custom_components/`.
 
-The MQTT integration has to be set up first. `lg_laundry` uses its connection.
-
-## 2. Configure it
-
-You can't set `lg_laundry` up in the UI. Add it to `configuration.yaml`; it is imported into the integration's one
-config entry each time Home Assistant starts. Start with no appliances, because you get each one's uuid in step 3:
+Add this line to `configuration.yaml` and restart Home Assistant:
 
 ```yaml
 lg_laundry:
-  api_server: https://common.lgthinq.com
-  mqtt_server: ssl://lg-mqtt.home.arpa:8883   # ssl://<MQTT_NAME>:8883 from the server setup
-  ca_dir: /config/lg_laundry_ca                # holds tls.crt and tls.key, your CA
-  appliances: []
 ```
 
-| Key | Meaning |
+At its first start it makes a private CA and a server certificate in `/config/lg_laundry_ca/`, and logs that it did.
+**Keep that folder.** Every appliance remembers the CA it was set up with, so if the folder is lost, each one has to be
+set up again. `tls.key` in it is a private key: leave the folder out of anything you share.
+
+**Home Assistant in Docker** without host networking also needs its ports published: `443:443` and `8886:8886`.
+Home Assistant OS needs nothing.
+
+## 2. DNS
+
+Add one record to your DNS server:
+
+| Name | Address |
 |---|---|
-| `api_server` | Always `https://common.lgthinq.com`. The appliances ask that name whatever you set; `lg_laundry` answers only requests for this host. |
-| `mqtt_server` | What `/route` tells the appliances to connect to: `ssl://<name>:<port>`. |
-| `ca_dir` | The folder with your CA's `tls.crt` and `tls.key`. If they can't be read, the log says so and appliance setup won't work; appliances already set up keep reporting. |
-| `appliances` | `id` (the uuid), `name` (the entity prefix, e.g. `Washer` gives `sensor.washer_status`), `type` (`washer` or `dryer`), optional `model`. |
+| `common.lgthinq.com` | the machine that runs Home Assistant |
 
-Restart Home Assistant, then check the proxy ([server-setup.md](server-setup.md), step 5): `/route` should now
-answer.
+Give it a TTL above 0, such as 300. Some LG modules ignore an answer with a TTL of 0, which is what dnsmasq (used in many
+routers) gives for local records unless you set `local-ttl=300`.
 
-## 3. Put each appliance on your Wi-Fi
+This is LG's real server name. With this record, every device in the house that asks for it gets Home Assistant instead:
+other LG appliances, and the ThinQ app while your phone is on the home Wi-Fi. To keep those on LG's cloud, use your DNS
+server's per-client rules (AdGuard Home and Pi-hole have them) to give this answer only to the washer and dryer.
 
-This uses the setup tool in [`setup-tool/`](../setup-tool/), which runs on a Mac. It joins the appliance's own setup
-network, tells it your Wi-Fi, and prints its uuid. It doesn't touch LG's cloud. Its
-[README](../setup-tool/README.md) has the steps.
+## 3. Check it
 
-**After this the LG ThinQ app no longer works with the appliance.** To go back, reset the appliance's Wi-Fi and add it
-in the ThinQ app again (and remove the DNS record for `common.lgthinq.com`).
+On a computer on your home network, get this repository and run the setup tool's check:
 
-Within a minute of setup, the appliance asks `/route`, downloads your CA, has its certificate signed and connects to
-Mosquitto. Its Wi-Fi icon stops blinking.
+```bash
+node setup-tool/src/setup.ts --check
+```
 
-## 4. Add it to Home Assistant
+It does what an appliance will do: looks the name up, fetches the CA, verifies the certificates and connects to MQTT. It
+says what is wrong and how to fix it. Don't go on until every line says `ok`.
 
-Add the uuid the tool printed (`Appliance: … uuid=…`) under `appliances:`, then restart:
+## 4. Put each appliance on your Wi-Fi
+
+```bash
+node setup-tool/src/setup.ts
+```
+
+It asks for your Wi-Fi, tells you when to join the appliance's own network, and does the rest. The tool's
+[README](../setup-tool/README.md) shows how to put the appliance in setup mode.
+
+**After this the LG ThinQ app no longer works with the appliance.** To go back, remove the DNS record, reset the
+appliance's Wi-Fi and add it in the app again.
+
+## 5. Add it to Home Assistant
+
+The tool prints the lines to add. If you missed them, they are also in Home Assistant's log, where a new appliance
+announces itself. Restart Home Assistant afterwards:
 
 ```yaml
+lg_laundry:
   appliances:
     - id: 01234567-89ab-cdef-0123-456789abcdef
       name: Washer
       type: washer
-      model: WM8900HBA
     - id: fedcba98-7654-3210-fedc-ba9876543210
       name: Dryer
       type: dryer
 ```
 
 Each appliance becomes a device. Within a minute, `sensor.washer_status` (or `sensor.dryer_status`) reads `off` or
-`idle`, and it changes when you turn the machine on. The washer reports only when something changes. The dryer
-reports only when asked, so `lg_laundry` asks it every 30 seconds.
+`idle`, and it changes when you turn the machine on.
+
+## All options
+
+| Key | Meaning |
+|---|---|
+| `appliances` | `id` (the uuid), `name` (the start of the entity names: `Washer` gives `sensor.washer_status`), `type` (`washer` or `dryer`), optional `model` (shown on the device page) |
+| `ca_dir` | Where the CA and certificates are. Default: `lg_laundry_ca` in the config folder |
+| `https_port` | The port for `common.lgthinq.com`, default 443. The appliances always use 443, so change it only when something passes that port on; `0` turns it off |
+| `mqtt_port` | The port for the appliances' MQTT connections, default 8886 |
+| `mqtt_host` | The name the appliances connect to for MQTT, default `common.lgthinq.com`. Another name needs its own DNS record |
+| `mqtt_server` | `ssl://<name>:<port>` of your own broker, instead of the built-in server ([server-setup.md](server-setup.md)). Not together with the three above |
+| `api_server` | Default `https://common.lgthinq.com`. The appliances ask that name whatever you set |
+
+An appliance keeps the MQTT server it was told at setup. After a change of `mqtt_host`, `mqtt_port` or `mqtt_server`,
+set each one up again.
 
 ## Entities
 
@@ -110,10 +149,12 @@ Every appliance has these:
 The enum sensors keep the raw byte in their `code` attribute. A code not seen yet makes the sensor `unknown` and logs a
 warning with the byte. Please report those (see [protocol.md](protocol.md), "Mapping a new model or code").
 
+24-inch dryers (the `RC90...` models) have status, times and progress only; their settings stay unknown.
+
 States:
 - **Washer:** `off`, `idle`, `delayed`, `detecting`, `filling`, `detergent`, `pre_wash`, `washing`, `rinsing`,
   `rinse_hold`, `spinning`, `paused`, `door_open_pause`, `done`, `refreshing`, `error`, `confirm_start`, `diagnosis`.
-- **Dryer:** `off`, `idle`, `drying`, `paused`, `cooling`, `done`, `wrinkle_care`, `error`, `diagnosis`.
+- **Dryer:** `off`, `idle`, `delayed`, `drying`, `paused`, `cooling`, `done`, `wrinkle_care`, `error`, `diagnosis`.
 
 `running` is on from `detecting`/`drying` until `done`, through a pause.
 
@@ -125,7 +166,7 @@ See [card.md](card.md).
 
 ## Troubleshooting
 
-Turn on debug logging:
+Run the check from step 3 first. It finds most problems. Then turn on debug logging:
 
 ```yaml
 logger:
@@ -133,13 +174,16 @@ logger:
     custom_components.lg_laundry: debug
 ```
 
+A setup that works logs, within a minute: `asked for its servers`, `asked for the list of CAs`, `asked for the CA`,
+`connected from`, `registered`.
+
 | Symptom | Look at |
 |---|---|
-| No `Setup: … asked for its servers` in the log after Wi-Fi setup | DNS for `common.lgthinq.com` and the proxy: the `curl` check in [server-setup.md](server-setup.md) step 5. A 404 means the Host header didn't reach Home Assistant as `common.lgthinq.com`; a 400 is usually `X-Forwarded-For`. |
-| `your CA (tls.crt) …` as an error at start | Your CA can't work for the reason given. Usually it was made with OpenSSL 1.1.1 and this guide's old command: see [server-setup.md](server-setup.md), "If you made your CA before 2026-12-23". |
-| Never asks `/route`, though DNS is right | The TTL of the DNS answers: it must be above 0 ([server-setup.md](server-setup.md), step 4). |
-| Downloads `common-server` over and over, and never `aws-iot` | The appliance doesn't accept your CA, or the proxy's certificate doesn't verify against it. Run the two checks in [server-setup.md](server-setup.md): the count in step 1 and `openssl verify` in step 2. Failed TLS connections aren't in nginx's access log. [protocol.md](protocol.md), "The order of requests", shows what should come next. |
-| Asked for its servers, but never connects to MQTT | `MQTT_NAME` in DNS, Mosquitto's 8883 listener and its certificate (`openssl s_client` check), and whether the CA is the one the appliance downloaded |
-| Connects but no status | Mosquitto's ACL: the `pattern` lines, and the Home Assistant user's `$aws/rules/#` read. The appliance only reports after it registers, so `lg_laundry` makes it reconnect at every start. |
-| `LG ThinQ CA not readable` | `ca_dir`, and the file names `tls.crt` / `tls.key` |
-| A sensor is `unknown` with a warning about a code | A setting or state not mapped yet; see [protocol.md](protocol.md) |
+| The appliance never asks for its servers | The Wi-Fi password, and that the network is 2.4 GHz. Then DNS: does the appliance use the DNS server that has the record, and is the TTL above 0? On a separate IoT network, it needs to reach ports 443 and 8886 (or your own) on Home Assistant |
+| Asks for the CA over and over, and never connects | It doesn't accept the CA or the certificate. If you use your own proxy, does it serve `server.crt` from `ca_dir`? If you made the CA yourself, see [server-setup.md](server-setup.md#if-you-made-your-ca-before-2026-12-23) |
+| Asked for its servers, but never connects to MQTT | The MQTT port, from the appliance's network. If the setup tool said that the appliance keeps its earlier registration, delete it in the LG ThinQ app and set it up again |
+| `doesn't finish its registration` | The module wants something this version doesn't know. Open an issue |
+| `sends its status in a layout this version can't read` | Your model needs its own decoder. Open an issue with the diagnostics file (Settings > Devices & services > LG Laundry > Download diagnostics); it holds the frames, and no uuid, name or address |
+| A sensor is `unknown` with a warning about a code | A setting or state that isn't mapped yet; see [protocol.md](protocol.md#mapping-a-new-model-or-code) |
+| `Can't open port` | Something else uses the port. For 443, see [server-setup.md](server-setup.md#port-443-is-taken); for MQTT, set `mqtt_port` |
+| `The CA in ... Using a corrected copy` | Nothing to do: a CA made with this guide's old command had a fault, and what the appliances get is now right. Set up again only an appliance that never finished |

@@ -1,7 +1,7 @@
 // The setup key pair: an RSA-2048 key whose public half goes into getDeviceInfo.publicKey. The module answers with
 // encrypt_val = RSA(publicKey, 8 hex chars + sha256(uuid)); decrypting it proves the module took our key.
 // Nothing else uses this key (the CA and client certificates come from Home Assistant's lg_laundry), so a lost key
-// is simply made again. It stays in pki/ (gitignored) and never leaves the Mac.
+// is simply made again. It stays in pki/ (gitignored) and never leaves this computer.
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -57,5 +57,5 @@ export function checkEncryptVal(encryptVal: string | undefined, uuid: string | u
       return
     } catch {}
   }
-  console.warn(`!! encrypt_val did not decrypt with our setup key (openssl: ${OPENSSL})`)
+  console.log(`encrypt_val could not be checked with ${OPENSSL}. Setup doesn't need this check.`)
 }

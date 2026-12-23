@@ -29,12 +29,16 @@ code".
 - **MQTT 3.1 (`MQIsdp`) over TLS, with the 36-character uuid as the client id.** Brokers that enforce 3.1's 23-character
   limit reject it. Payloads are JSON C strings: strip the trailing NUL before parsing.
 - **Registration:** the appliance publishes `preDeploy` (first time) or `deploy` (every reconnect), and waits for
-  `completeProvisioning` on `lime/devices/<uuid>`. After a *first* registration it stays connected but silent, with
-  its Wi-Fi light blinking, until it reconnects. So `lg_laundry` connects to the broker once with the appliance's
-  client id, which ends the appliance's session, and the appliance comes back with `deploy`. It does this for every
-  appliance at each start, and again (up to 5 times, 2 minutes apart) for one that doesn't register. A washer that is
-  off sends only short `20 0A 00 18` reports, not its status record, so one that sends no record within a minute of
-  registering is reported `off`.
+  `completeProvisioning` on `lime/devices/<uuid>`. After a *first* registration it stays connected but silent, with its
+  Wi-Fi light blinking, until it registers again as `deploy`. LG's cloud asks for that with `newProvisioning`, about 4 s
+  after the appliance acknowledged; some modules never finish without it
+  ([rethink #317](https://github.com/anszom/rethink/issues/317)). The two machines here also do it when they reconnect.
+  So `lg_laundry` sends `newProvisioning`, and ends the connection if no `deploy` follows within 10 s, up to 5 times.
+- **With your own broker,** `lg_laundry` ends a connection by connecting once with the appliance's client id. It does
+  this for every appliance at each start, because a registration that arrived while Home Assistant was down got no answer,
+  and again (up to 5 times, 2 minutes apart) for one that doesn't register.
+- A WM8900HBA that is off sends only short `20 0A 00 18` reports, not its status record, so one that sends no record
+  within a minute of registering is reported `off`. Other washers are asked for their status instead.
 - After `deploy` the washer asks for the time (`req_timesync`) every 10 s until answered. `lg_laundry` answers with
   UTC, as LG's cloud does.
 
@@ -107,6 +111,9 @@ every 3 s while running. The record starts at body byte 12 (`rec = body[12:]`, m
 | `[41]` | `0x01` AI DD |
 | `[49]` | changes every frame (a check byte) |
 
+The WM4000HWA and WM3850HVA send the same record in other frames: `20 EB` (one record) and `20 EC` (the previous and the
+current one), 44 bytes each, marker `0x2B`. These are tested with rethink's captures, not on a machine here.
+
 Checked on the WM8900HBA on Normal, Spin Only and Towels with Extra Rinse +1. The door lock isn't in the frame. Other
 frame types (`20 31` product codes, `20 72`, `20 E2` settings dump, and other `20 0A` lengths) aren't decoded.
 
@@ -143,15 +150,20 @@ the load item, the Downloaded codes and the states `0x02`, `0x05` and `0x08` com
 same record). Remote Start isn't in this dryer's record: the DLEX4000W has it at our `[17]` `0x01`, which on this
 dryer is the drum.
 
+**24-inch dryers** (`RC90U2_WW`, `RC90V9_WW`) send `00 19` + 25 bytes. State, remaining time and cycle time are at the
+same place, `[11]` is the part of the cycle (5 = cooling), and the settings use other codes, so only state and times are
+read. From rethink (`cloud/devices/RC90U2_WW.ts`), tested with its captures.
+
 ## Mapping a new model or code
 
-1. Record a cycle while `lg_laundry` runs:
-   `python3 tools/record.py --broker <broker> --uuid <uuid> --out run.jsonl`.
+1. Get the frames while `lg_laundry` runs. **Settings > Devices & services > LG Laundry > Download diagnostics** has the
+   latest 200 different ones per appliance, with the time of each. With debug logging they are all in the log. With your
+   own broker, `python3 tools/record.py --broker <broker> --uuid <uuid> --out run.jsonl` records a whole cycle.
    For settings, change one thing at a time on the panel, a few seconds apart, and note the time of each change.
 2. Read it: `python3 tools/show.py washer run.jsonl --bytes`. Each line shows the decoded status and the record bytes
    that changed, as `rec[i]:old>new`.
 3. Add the code or offset to `protocol.py`, and the recording to `tests/fixtures/` with a test in
    `tests/test_protocol.py`. Recordings hold only frames, but check one before you share it.
 
-If your model's records don't start with the marker described above, `decode` returns nothing, and the status stays
-`unknown`. Open an issue with a recording: it may need its own layout, as rethink has per model.
+If your model's records don't start with a marker described above, its entities stay `unknown` and the log says so once,
+with a frame. Open an issue with the diagnostics file: the model may need its own layout, as rethink has per model.
