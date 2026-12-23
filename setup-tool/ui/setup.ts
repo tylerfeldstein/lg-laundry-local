@@ -1,0 +1,82 @@
+// The page's connection to the server on this computer: its state, and the jobs it can start.
+import { createContext, useContext, useEffect, useState } from 'react'
+import type { Job, State } from '../src/web/state.ts'
+
+const key = location.hash.slice(1)
+
+export type Answer = { ok: boolean; message: string; go?: string }
+
+export async function send(name: Job | 'cancel' | 'quit', input: Record<string, unknown> = {}): Promise<Answer> {
+  try {
+    const reply = await fetch(`/api/${name}`, {
+      method: 'POST',
+      headers: { 'x-key': key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    const said = (await reply.json().catch(() => ({}))) as { message?: string; go?: string }
+    return { ok: reply.ok, message: said.message ?? '', ...(said.go ? { go: said.go } : {}) }
+  } catch {
+    return { ok: false, message: 'The setup isn’t running any more.' }
+  }
+}
+
+export async function log(): Promise<string> {
+  const reply = await fetch('/api/log', { headers: { 'x-key': key } })
+  return (await reply.json()) as string
+}
+
+/** null until the first answer; `lost` when the server is gone. */
+export function useServer(): { state: State | null; lost: boolean } {
+  const [state, setState] = useState<State | null>(null)
+  const [lost, setLost] = useState(false)
+  useEffect(() => {
+    const events = new EventSource(`/api/state?key=${encodeURIComponent(key)}`)
+    events.onmessage = ({ data }) => {
+      setLost(false)
+      setState(JSON.parse(data) as State)
+    }
+    events.onerror = () => setLost(true)
+    return () => events.close()
+  }, [])
+  return { state, lost }
+}
+
+export const SetupContext = createContext<State | null>(null)
+export function useSetup(): State {
+  const state = useContext(SetupContext)
+  if (!state) throw new Error('outside of SetupContext')
+  return state
+}
+
+/** Starts a job, and keeps what the server says about wrong input. */
+export function useJob(name: Job): {
+  busy: boolean
+  blocked: boolean
+  problem: string
+  start: (input?: Record<string, unknown>) => Promise<Answer>
+} {
+  const { job } = useSetup()
+  const [problem, setProblem] = useState('')
+  return {
+    busy: job === name,
+    blocked: job !== null && job !== name,
+    problem,
+    start: async (input = {}) => {
+      setProblem('')
+      const answer = await send(name, input)
+      if (!answer.ok) setProblem(answer.message)
+      return answer
+    },
+  }
+}
+
+/** Starts a job when the screen opens, if it is needed. */
+export function useAtOnce(name: Job, needed: boolean, input: Record<string, unknown> = {}): void {
+  const { job } = useSetup()
+  const [tried, setTried] = useState(false)
+  useEffect(() => {
+    if (tried || !needed || job) return
+    setTried(true)
+    void send(name, input)
+  })
+}

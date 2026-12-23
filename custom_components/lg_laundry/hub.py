@@ -181,14 +181,14 @@ class Hub:
         appliance = self.strangers[did] = Appliance(did, f"The new {kind or 'appliance'}", kind or "", None)
         know(did, kind or "appliance")
         log.warning(
-            "new_appliance", "A new appliance connected. The lines to add to configuration.yaml are in Home Assistant's "
-            "notifications (the bell in the sidebar)", did, type=device_type, model=model,
+            "new_appliance", "A new appliance connected. Add it with the setup tool, or with the lines in Home "
+            "Assistant's notifications (the bell in the sidebar)", did, type=device_type, model=model,
         )
         # Not in the log, which people post in public: this has the appliance's whole id.
         kind = kind or "washer or dryer"
         persistent_notification.async_create(
-            self.hass, f"A new {kind} (model {model}) connected. To use it, add this under `lg_laundry:` `appliances:` in "
-            f"configuration.yaml and restart Home Assistant:\n\n```yaml\n    - id: {did}\n      name: {kind.capitalize()}\n"
+            self.hass, f"A new {kind} (model {model}) connected. The setup tool adds it. Or add this under `lg_laundry:` "
+            f"`appliances:` in configuration.yaml and restart Home Assistant:\n\n```yaml\n    - id: {did}\n      name: {kind.capitalize()}\n"
             f"      type: {kind}\n```", "LG Laundry", f"{DOMAIN}_{did}",
         )
         return appliance

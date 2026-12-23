@@ -1,0 +1,66 @@
+// What the page shows. It gets all of it at every change, so the page has no logic about how the setup is going.
+import type { Check } from '../check.ts'
+import type { DnsAnswer, DnsRecord, DnsServer } from '../network/dns.ts'
+import type { FoundHome } from '../network/mdns.ts'
+import type { Network } from '../network/wifi.ts'
+import type { Machine, NewMachine, Overview } from './home.ts'
+
+export type Job =
+  | 'homes'
+  | 'sign-in'
+  | 'install'
+  | 'connection'
+  | 'settings'
+  | 'trust'
+  | 'dns-servers'
+  | 'record'
+  | 'check'
+  | 'networks'
+  | 'machine'
+  | 'add'
+  | 'remove'
+  | 'sign-out'
+  | 'finish'
+  | 'preview'
+/** Where the appliance is in its setup. */
+export type Stage = 'joining' | 'waiting' | 'connected' | 'sending' | 'left' | 'arriving' | 'arrived'
+
+/** An address the machines may have to use, and why it is one. `known`: Home Assistant itself was seen there. */
+export type Candidate = { address: string; why: 'announced' | 'opened' | 'opened-by-name' | 'reported'; name: string }
+
+export type State = {
+  job: Job | null
+  /** What the job is doing now. */
+  doing: string
+  /** What went wrong in the latest job. `help` names an explanation in ui/help.ts. */
+  error: { job: Job; text: string; help: string } | null
+  /** Where the integration is on this computer, to copy it by hand. */
+  component: string
+  homes: FoundHome[] | null
+  home: ({ url: string; reachable: boolean } & Overview) | null
+  /** Where Home Assistant may be in the network. The user says which it is. */
+  candidates: Candidate[]
+  /** The user's answer. */
+  address: string
+  github: { url: string; code: string } | null
+  /** The DNS records the appliances need. The first is for common.lgthinq.com: Home Assistant, or a proxy in front of it. */
+  records: DnsRecord[]
+  /** The same checks as below, at the records' addresses themselves, before the DNS record exists. */
+  connection: { checks: State['checks']; ok: boolean }
+  /** The proxy that Home Assistant refuses; `here`: the setup can change that. */
+  untrusted: { address: string; here: boolean } | null
+  dnsServers: DnsServer[] | null
+  /** What each DNS server says when it is asked itself; filled when the check of the record fails. */
+  dnsAnswers: DnsAnswer[]
+  checks: { id: Check; state: 'waiting' | 'running' | 'ok' | 'failed'; text: string }[]
+  checked: boolean
+  networks: { appliances: string[]; around: Network[] } | null
+  stage: Stage | null
+  keepsRegistration: boolean
+  machines: Machine[]
+  arrivals: NewMachine[]
+  /** The page that was made, if the user wanted one. */
+  dashboard: string | null
+  finished: boolean
+  liveActivity: boolean
+}

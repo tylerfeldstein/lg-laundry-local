@@ -14,6 +14,11 @@ You need Home Assistant 2026.7 or later, and the Home Assistant app on iOS 17.2 
 
 ## Turn it on
 
+In [the setup](install.md), the last step asks whether you want it, and plays a made-up cycle on the phone you choose. Open the Home
+Assistant app once on each iPhone first, so that it tells Home Assistant that it can show the cards.
+
+By hand:
+
 1. In `configuration.yaml`, add `live_activity:` under `lg_laundry:`, level with `appliances:`
 
    ```yaml
@@ -78,7 +83,7 @@ sends one notification with a picture of the machine to every phone with the app
 
 ## Coming from the automation of version 1.0
 
-Remove the automation *Laundry Live Activity*: two would compete. Add `live_activity:` and the new automation instead. Then
+Remove the automation *Laundry Live Activity*: two would compete. Turn it on as above, and use the new automation. Then
 delete the old entry under Settings > Devices & services > Entities, where it is left as unavailable.
 
 ## How it is made

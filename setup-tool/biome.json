@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["src/**", "tests/**", "*.ts", "*.json"]
+    "includes": ["src/**", "ui/**", "!ui/logos", "tests/**", "*.ts", "*.json"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -17,6 +17,11 @@
   "linter": {
     "rules": {
       "preset": "recommended"
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   }
 }

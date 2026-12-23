@@ -1,6 +1,5 @@
 # https://common.lgthinq.com for LG ThinQ2 appliances, passed to Home Assistant's lg_laundry (docs/server-setup.md).
-# For Traefik's file provider. Traefik adds X-Forwarded-For, so its address has to be in Home Assistant's
-# http: trusted_proxies, with use_x_forwarded_for: true.
+# For Traefik's file provider. Traefik adds X-Forwarded-For, so Home Assistant has to trust its address (docs/server-setup.md).
 http:
   routers:
     lg-laundry:

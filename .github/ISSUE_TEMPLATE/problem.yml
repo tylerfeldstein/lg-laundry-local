@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please run `node setup-tool/src/setup.ts --check` first; it finds most problems and says how to fix them. [Troubleshooting](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/troubleshooting.md) has the rest.
+        Please open the setup first (`npx pnpm start` in `setup-tool`) and go to the step that doesn't work; it finds most problems and says how to fix them. [Troubleshooting](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/troubleshooting.md) has the rest.
   - type: textarea
     id: what
     attributes:
@@ -27,7 +27,7 @@ body:
     id: log
     attributes:
       label: Log
-      description: "Settings > Devices & services > LG Laundry > Download diagnostics, and drag the file here. For a problem with the setup tool: `setup-<time>.log` from `setup-tool/captures/`. [Neither has ids, addresses or your Wi-Fi's name.](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/logs.md)"
+      description: "Settings > Devices & services > LG Laundry > Download diagnostics, and drag the file here. For a problem with the setup: **Copy the log** at the top of its page, and paste it here. [Neither has ids, addresses or your Wi-Fi's name.](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/logs.md)"
     validations:
       required: true
   - type: input

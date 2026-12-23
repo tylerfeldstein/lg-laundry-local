@@ -22,17 +22,18 @@ For example, in Home Assistant's log:
 
 ## Posting it
 
-You can paste these lines in an issue or give them to an AI assistant. They don't have your Wi-Fi's name or password, access
+You can paste these lines in an issue. They don't have your Wi-Fi's name or password, access
 tokens, full appliance ids, or the server names from your configuration. Of an address only the last number is left.
 Lines of other integrations in Home Assistant's log may well have such things, so take only those with `lg_laundry`.
 
 The easiest way is Settings > Devices & services > LG Laundry > **Download diagnostics**. The file has the last 300 lines
 under `log`, together with the messages and the status of each appliance, with the same things left out.
 
-The tools write their log in `setup-tool/captures/`, `setup-<time>.log` and `decode-<time>.log`.
+The setup has **Copy the log** at the top of its page. In the terminal, the tools write theirs in `setup-tool/captures/`,
+`setup-<time>.log` and `decode-<time>.log`.
 
-To an assistant, say what you expected and what happened, and add the file. This page and
-[troubleshooting.md](troubleshooting.md) help it to read the lines.
+Say what you expected and what happened, and add the file. This page and [troubleshooting.md](troubleshooting.md) help to
+read the lines.
 
 ## Logging more
 
@@ -61,7 +62,7 @@ appliances is there, and in the diagnostics file too.
 | `state` | info | Its state changed |
 | `off` | info | It answers nothing after registering, which means that it is off |
 | `layout` | info | The model file it is read with |
-| `new_appliance` | warning | It isn't in `configuration.yaml`; the lines to add are in the notifications |
+| `new_appliance` | warning | It isn't added yet: the setup's step *Machines* does that. The lines for `configuration.yaml` are in the notifications |
 | `wrong_type`, `not_laundry` | warning | It is another kind of appliance than configured, or neither a washer nor a dryer |
 | `unknown_layout`, `unlisted_model` | warning | Its model has no file: [other-models.md](other-models.md) |
 | `unknown_state`, `unknown_value` | warning | A code its model file doesn't list |

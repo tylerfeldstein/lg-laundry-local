@@ -20,6 +20,7 @@ const DATA = {
   held: false,        // paused
   door: false,        // the door is open
   progress: 0,        // 0..1
+  fill: undefined,    // 0..1: how full of water, instead of what fits the state (the setup app shows with it how far it is)
   display: "",        // up to 5 characters
   temp: "warm",       // cold, warm, hot: the water
   soil: 0.2,          // 0..0.4: how cloudy the water gets
@@ -1376,6 +1377,7 @@ class View {
     if (d.turbo && (wash || d.phase === "rinsing")) s.jets = 1;
     if (d.phase === "spinning" && !d.spin) s.fling = 0;
     if (d.load === "none") s.foam *= 0.5;
+    if (d.fill !== undefined && s.wet) s.water = mix(-0.7, 0.62, clamp(d.fill));
     if (d.held) { Object.assign(s, { inlet: 0, shower: 0, jets: 0, fling: 0, scan: 0, steam: s.steam * 0.3, chop: 0.006, bubbles: 0.15, foam: s.foam * 0.7, heat: s.heat * 0.45, cool: s.cool * 0.3, lamp: 0.6 }); }
     if (d.door) Object.assign(s, { water: -0.86, foam: 0, bubbles: 0, lamp: 1.15, steam: 0, fog: s.fog * 0.6, heat: 0, cool: 0 });
     if (d.error) Object.assign(s, { inlet: 0, shower: 0, jets: 0, fling: 0, scan: 0, sparkle: 0, steam: 0, chop: 0.005, lamp: 0.3, heat: 0 });

@@ -1,7 +1,7 @@
-"""What the decoding tool (setup-tool/src/decode.ts) reads and writes, on Home Assistant's own web server, for admins only.
+"""What the setup tool (setup-tool/) reads and writes, on Home Assistant's own web server, for admins only.
 
-It sees the appliances' status records and hands over a model file. The only thing it can make an appliance do is report
-its status.
+The setup adds an appliance that has connected. The decoding tool sees the status records and hands over a model file. The
+only thing they can make an appliance do is report its status.
 """
 
 from __future__ import annotations
@@ -14,14 +14,30 @@ import tempfile
 import time
 
 from aiohttp import web
+import voluptuous as vol
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.http import KEY_HASS, HomeAssistantView, require_admin
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import slugify
 
-from .appliances import ModelError
+from .appliances import ModelError, protocol
 from .appliances.models import MAX_FILE
-from .const import DOMAIN, MODEL_FILES
+from .const import (
+    CONF_APPLIANCES,
+    CONF_HTTPS_PORT,
+    CONF_LIVE_ACTIVITY,
+    CONF_MQTT_HOST,
+    CONF_MQTT_PORT,
+    CONF_MQTT_SERVER,
+    CONF_OPEN,
+    CONF_SETTINGS,
+    DOMAIN,
+    MODEL_FILES,
+)
 from .hub import Appliance, Hub
 from .log import Log
 
@@ -29,22 +45,36 @@ log = Log("tool")
 
 
 def register_tool_views(hass: HomeAssistant) -> None:
-    for view in (AppliancesView, RecordsView, ModelView):
+    for view in (AppliancesView, ApplianceView, LiveActivityView, SettingsView, RecordsView, ModelView):
         hass.http.register_view(view())
 
 
-def _hub(request: web.Request) -> Hub:
+def _entry(request: web.Request) -> ConfigEntry:
     for entry in request.app[KEY_HASS].config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
-            return entry.runtime_data
+            return entry
     raise web.HTTPServiceUnavailable(text="lg_laundry isn't running")
 
 
-def _about(hub: Hub, appliance: Appliance) -> dict:
+def _hub(request: web.Request) -> Hub:
+    return _entry(request).runtime_data
+
+
+def _prefix(hass: HomeAssistant, appliance: Appliance) -> str:
+    """What its entities start with. They keep it when the appliance gets another name."""
+    status = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{appliance.did}_status")
+    if status and status.endswith("_status"):
+        return status.removeprefix("sensor.").removesuffix("_status")
+    return slugify(appliance.name)
+
+
+def _about(hub: Hub, appliance: Appliance, added: set[str] = frozenset()) -> dict:
     status, layout = appliance.status, appliance.layout
     return {
         "id": appliance.did,
         "name": appliance.name,
+        "prefix": _prefix(hub.hass, appliance),
+        "added_here": appliance.did in added,  # and not in configuration.yaml
         "type": appliance.type,
         "model": appliance.thinq_model,
         "connected": hub.transport.connected(appliance.did),
@@ -67,7 +97,121 @@ class AppliancesView(HomeAssistantView):
     @require_admin
     async def get(self, request: web.Request) -> web.Response:
         hub = _hub(request)
-        return self.json({"appliances": [_about(hub, a) for a in hub.appliances.values()], "not_configured": len(hub.strangers)})
+        added = {a[CONF_ID] for a in _entry(request).options.get(CONF_APPLIANCES, [])}
+        return self.json(
+            {
+                "appliances": [_about(hub, a, added) for a in hub.appliances.values()],
+                "not_configured": len(hub.strangers),
+                "new": [{"id": a.did, "type": a.type or None, "model": a.thinq_model} for a in hub.strangers.values()],
+            }
+        )
+
+
+class ApplianceView(HomeAssistantView):
+    """Adds an appliance that has connected, and removes one that was added here. One in configuration.yaml is changed there."""
+
+    url = "/api/lg_laundry/appliances/{did}"
+    name = "api:lg_laundry:appliance"
+
+    @require_admin
+    async def put(self, request: web.Request, did: str) -> web.Response:
+        entry = _entry(request)
+        hub: Hub = entry.runtime_data
+        try:
+            data = await request.json()
+            name, kind = str(data[CONF_NAME]).strip(), data[CONF_TYPE]
+        except (ValueError, KeyError, TypeError) as err:
+            raise web.HTTPBadRequest from err
+        added = {a[CONF_ID]: a for a in entry.options.get(CONF_APPLIANCES, [])}
+        if did not in hub.strangers and did not in added:
+            raise web.HTTPNotFound
+        if kind not in (protocol.WASHER, protocol.DRYER) or not 0 < len(name) <= 50 or not slugify(name, separator=""):
+            return self.json_message("It needs a name, and to be a washer or a dryer", HTTPStatus.BAD_REQUEST)
+        if any(slugify(a.name) == slugify(name) for a in hub.appliances.values() if a.did != did):
+            return self.json_message("Another appliance has this name", HTTPStatus.CONFLICT)
+        added[did] = {CONF_ID: did, CONF_NAME: name, CONF_TYPE: kind}
+        await _save(request, entry, {CONF_APPLIANCES: list(added.values())})
+        persistent_notification.async_dismiss(request.app[KEY_HASS], f"{DOMAIN}_{did}")
+        log.info("added", "The setup tool added the appliance", did, type=kind)
+        return self.json({CONF_ID: did})
+
+    @require_admin
+    async def delete(self, request: web.Request, did: str) -> web.Response:
+        entry = _entry(request)
+        added = {a[CONF_ID]: a for a in entry.options.get(CONF_APPLIANCES, [])}
+        if added.pop(did, None) is None:
+            raise web.HTTPNotFound
+        devices = dr.async_get(request.app[KEY_HASS])
+        if device := devices.async_get_device(identifiers={(DOMAIN, did)}):
+            devices.async_remove_device(device.id)
+        await _save(request, entry, {CONF_APPLIANCES: list(added.values())})
+        return self.json({CONF_ID: did})
+
+
+class LiveActivityView(HomeAssistantView):
+    """Turns the cycle on the iPhones' Lock Screen on (`open` is a page), or off (null). `live_activity:` in configuration.yaml
+    wins over it."""
+
+    url = "/api/lg_laundry/live_activity"
+    name = "api:lg_laundry:live_activity"
+
+    @require_admin
+    async def put(self, request: web.Request) -> web.Response:
+        try:
+            page = (await request.json())[CONF_OPEN]
+        except (ValueError, KeyError, TypeError) as err:
+            raise web.HTTPBadRequest from err
+        if page is None:
+            if CONF_LIVE_ACTIVITY in request.app[KEY_HASS].data[DOMAIN].conf:
+                return self.json_message("live_activity is in configuration.yaml. Take it out there", HTTPStatus.CONFLICT)
+            await _save(request, _entry(request), {CONF_LIVE_ACTIVITY: None})
+            return self.json({CONF_OPEN: None})
+        if not isinstance(page, str) or not page.startswith("/") or len(page) > 200:
+            return self.json_message("It needs a page of Home Assistant, such as /lg-laundry", HTTPStatus.BAD_REQUEST)
+        await _save(request, _entry(request), {CONF_LIVE_ACTIVITY: {CONF_OPEN: page}})
+        return self.json({CONF_OPEN: page})
+
+
+class SettingsView(HomeAssistantView):
+    """How the appliances reach Home Assistant: the built-in servers, or your own proxy or broker (docs/server-setup.md).
+
+    Certificates and names depend on it, so a change counts from the next start of Home Assistant."""
+
+    url = "/api/lg_laundry/settings"
+    name = "api:lg_laundry:settings"
+    KEYS = (CONF_MQTT_SERVER, CONF_MQTT_HOST, CONF_MQTT_PORT, CONF_HTTPS_PORT)
+
+    @require_admin
+    async def get(self, request: web.Request) -> web.Response:
+        _entry(request)
+        now = request.app[KEY_HASS].data[DOMAIN]
+        return self.json({**{key: now.conf.get(key) for key in self.KEYS}, "yaml": now.yaml})
+
+    @require_admin
+    async def put(self, request: web.Request) -> web.Response:
+        from . import CONFIG_SCHEMA  # it imports this module
+
+        entry, hass = _entry(request), request.app[KEY_HASS]
+        if hass.data[DOMAIN].yaml:
+            return self.json_message("These are set in configuration.yaml. Change them there", HTTPStatus.CONFLICT)
+        try:
+            data = await request.json()
+            chosen = {key: data[key] for key in self.KEYS if data.get(key) is not None}
+            CONFIG_SCHEMA({DOMAIN: chosen})
+        except vol.Invalid as err:
+            return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
+        except (ValueError, AttributeError, TypeError) as err:
+            raise web.HTTPBadRequest from err
+        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SETTINGS: chosen})
+        return self.json({"restart": True})
+
+
+async def _save(request: web.Request, entry: ConfigEntry, options: dict) -> None:
+    if all(entry.options.get(key) == value for key, value in options.items()):
+        return
+    entries = request.app[KEY_HASS].config_entries
+    entries.async_update_entry(entry, options={**entry.options, **options})
+    await entries.async_reload(entry.entry_id)
 
 
 class RecordsView(HomeAssistantView):

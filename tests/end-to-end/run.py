@@ -70,7 +70,7 @@ def docker(*args: str, check: bool = True) -> str:
 class Home:
     """One Home Assistant and whatever stands next to it, on a network of their own."""
 
-    def __init__(self, config: str, http: str = ""):
+    def __init__(self, config: str, http: str = "", installed: bool = True):
         self.id = f"lg-e2e-{os.getpid()}-{int(time.time()) % 10000}"
         self.dir = Path(tempfile.mkdtemp(prefix="lg-e2e-"))
         self.containers: list[str] = []
@@ -78,7 +78,8 @@ class Home:
         self.token = None
         docker("network", "create", self.id)
         (self.dir / "ha/custom_components").mkdir(parents=True)
-        shutil.copytree(ROOT / "custom_components/lg_laundry", self.dir / "ha/custom_components/lg_laundry")
+        if installed:
+            shutil.copytree(ROOT / "custom_components/lg_laundry", self.dir / "ha/custom_components/lg_laundry")
         (self.dir / "ha/configuration.yaml").write_text(
             f"http:\n{http}frontend:\napi:\nconfig:\ndiagnostics:\nlogger:\n  default: warning\n  logs:\n    custom_components.lg_laundry: debug\n{config}"
         )
@@ -93,10 +94,10 @@ class Home:
         assert said.returncode == 0, said.stdout + said.stderr
         print("ok  the setup tool's check on Linux:\n" + "\n".join("      " + x for x in said.stdout.splitlines() if x.startswith("ok")))
 
-    def run(self, name: str, image: str, *args: str, command: tuple[str, ...] = ()) -> str:
+    def run(self, name: str, image: str, *args: str, command: tuple[str, ...] = (), network: str | None = None) -> str:
         container = f"{self.id}-{name}"
         self.containers.append(container)
-        docker("run", "-d", "--name", container, "--network", self.id, "--network-alias", name, *args, image, *command)
+        docker("run", "-d", "--name", container, "--network", network or self.id, "--network-alias", name, *args, image, *command)
         return container
 
     def publish(self, *ports: int) -> list[str]:
@@ -107,8 +108,8 @@ class Home:
                 self.ports[port] = probe.getsockname()[1]
         return [a for p in ports for a in ("-p", f"127.0.0.1:{self.ports[p]}:{p}")]
 
-    def start(self, *ports: int, args: tuple[str, ...] = ()) -> None:
-        self.run("ha", IMAGE, *args, "-v", f"{self.dir}/ha:/config", *self.publish(8123, *ports))
+    def start(self, *ports: int, args: tuple[str, ...] = (), network: str | None = None) -> None:
+        self.run("ha", IMAGE, *args, "-v", f"{self.dir}/ha:/config", *self.publish(8123, *ports), network=network)
         self.url = f"http://127.0.0.1:{self.ports[8123]}"
         self.wait_for_ha()
 

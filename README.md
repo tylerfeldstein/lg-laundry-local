@@ -39,18 +39,25 @@ needed. Or [open an issue](https://github.com/tylerfeldstein/lg-laundry-local/is
 
 ## Set it up
 
-**[Start here: install and set up](docs/install.md).** It takes you from nothing to a working card, step by step, in about
-half an hour. In short:
+**[Start here: install and set up](docs/install.md).** A small web app on your own computer
+takes you from nothing to a working dashboard, in about 15 minutes:
 
-1. Install the integration in Home Assistant.
-2. Add one DNS record on your network.
-3. Run a check that tells you if anything is missing.
-4. Put each appliance on your Wi-Fi with the setup tool.
-5. Add it to Home Assistant, and the card to your dashboard.
+```bash
+cd setup-tool
+npx pnpm install
+npx pnpm start
+```
+
+<img src="docs/images/setup-dns.jpg" width="820" alt="The setup in the browser: a washer that fills up, the six steps, and the choice of a DNS server">
+
+It finds Home Assistant and signs you in, installs the integration, adds the DNS record (AdGuard Home and Pi-hole) or shows you
+where it goes (UniFi, OPNsense, pfSense, OpenWrt, MikroTik, Technitium, Unbound, dnsmasq and others), puts each machine on your
+Wi-Fi and adds it. It works with the built-in server, with your own reverse proxy and with your own broker, on one computer or
+several, and checks every step the way a machine would.
 
 You need Home Assistant 2026.7 or later, a DNS server you can add a record to (router, Pi-hole, AdGuard Home), and a computer
-with Wi-Fi and [Node.js](https://nodejs.org) 22.18 or later. The setup tool is used on a Mac and tested on Linux; Windows
-should work but is untested.
+with Wi-Fi and [Node.js](https://nodejs.org) 22.18 or later. The setup is used on a Mac and tested on Linux; on Windows nobody
+has tried it at a machine yet.
 
 **The appliance stops working with the LG ThinQ app.** You can [go back](docs/install.md#going-back-to-the-lg-app) at any
 time.
@@ -58,6 +65,7 @@ time.
 | Guide | For |
 |---|---|
 | [Install and set up](docs/install.md) | Everyone |
+| [Set it up by hand](docs/by-hand.md) | You would rather edit files and use the terminal |
 | [Troubleshooting](docs/troubleshooting.md) | Something doesn't work |
 | [The card](docs/card.md) | Its options |
 | [The iPhone's Live Activity](docs/iphone.md) | The cycle on the Lock Screen, and a notification when a load is done |
@@ -83,7 +91,7 @@ on your network sends that name to Home Assistant, where the integration:
 | `custom_components/lg_laundry/appliances/` | What the appliances say: the messages, and in `models/` one file per model with what its status bytes mean |
 | `custom_components/lg_laundry/server/` | What takes the place of LG's cloud: certificates, HTTPS and MQTT |
 | `custom_components/lg_laundry/frontend/` | The card and the machine drawings |
-| `setup-tool/` | The network check, Wi-Fi setup and the decoding tool (TypeScript, Node.js; Mac, Linux, Windows) |
+| `setup-tool/` | The setup in the browser, the same steps for the terminal, and the decoding tool (TypeScript, Node.js; Mac, Linux, Windows) |
 | `docs/` | The guides above; `docs/developers/` has the protocol and the model files |
 | `examples/` | `home-assistant/`: configuration, a dashboard, the "finished" notification. `own-servers/`: nginx, Caddy, Traefik and Mosquitto |
 | `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |

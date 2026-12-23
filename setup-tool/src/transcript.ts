@@ -5,7 +5,7 @@
 //
 // On the screen the Wi-Fi password and the access token never appear. In the file, the Wi-Fi's name, the appliance's full id
 // and addresses don't either.
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const secrets: string[] = []
@@ -57,6 +57,9 @@ export function line(level: string, event: string, text: string, about = ''): st
 const write = (text: string) => {
   if (file) appendFileSync(file, `${text}\n`)
 }
+
+/** The log so far, which can be posted. */
+export const logText = () => (file ? readFileSync(file, 'utf8') : '')
 
 // Only in the file.
 export const note = (event: string, text: string, about = '') => write(line('INFO', event, text, about))

@@ -6,7 +6,7 @@ common.lgthinq.com {
 	handle @setup {
 		# Your Home Assistant.
 		reverse_proxy http://192.168.1.20:8123 {
-			# Home Assistant refuses it from a proxy that isn't in http: trusted_proxies.
+			# Home Assistant refuses it from a proxy it doesn't trust.
 			header_up -X-Forwarded-For
 		}
 	}

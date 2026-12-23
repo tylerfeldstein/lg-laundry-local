@@ -3,12 +3,11 @@
     "step": {
       "user": {
         "title": "LG Laundry (local)",
-        "description": "LG Laundry is configured in configuration.yaml (lg_laundry:)."
+        "description": "Turn it on. The setup tool then puts your washer and dryer on your Wi-Fi and adds them."
       }
     },
     "abort": {
-      "yaml_only": "LG Laundry is configured in configuration.yaml (lg_laundry:); see the documentation.",
-      "already_configured": "Already configured from configuration.yaml."
+      "already_configured": "LG Laundry is already on. The setup tool adds appliances."
     }
   },
   "entity": {

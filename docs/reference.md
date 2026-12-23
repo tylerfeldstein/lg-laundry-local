@@ -2,7 +2,8 @@
 
 ## Options
 
-Everything goes under `lg_laundry:` in `configuration.yaml`, and takes effect after a restart. Only `appliances` is needed.
+[The setup](install.md) sets what you need, and Home Assistant keeps it. `configuration.yaml` can do the same and more, under
+`lg_laundry:`. It takes effect after a restart. If both have a setting or an appliance, `configuration.yaml` counts.
 
 | Key | Meaning |
 |---|---|

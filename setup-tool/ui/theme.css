@@ -1,0 +1,158 @@
+/* Every value of the design (DESIGN.md). Tailwind makes its classes from these, and has none of its own beside spacing. */
+@import "@fontsource-variable/archivo/wdth.css";
+@import "tailwindcss";
+
+/* As appearance.ts has it: what the user says, or else the system. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(html:not([data-theme]), html:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --font-*: initial;
+  --font-weight-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --animate-*: initial;
+  --ease-*: initial;
+  --breakpoint-*: initial;
+  --container-*: initial;
+
+  --color-ground: light-dark(#f2f4f5, #14171a);
+  --color-surface: light-dark(#ffffff, #1f2426);
+  --color-line: light-dark(#d8dddf, #363d41);
+  --color-edge: light-dark(#737d82, #87929a);
+  --color-ink: light-dark(#20272b, #eff2f3);
+  --color-ink-soft: light-dark(#535e64, #b1bcc1);
+  --color-picked: light-dark(#e2eef6, #283841);
+  --color-frame: light-dark(#e9edef, #171b1d);
+  --color-dark: #20272b;
+  --color-action: #a9d3ee;
+  --color-action-deep: #8fc3e6;
+  --color-done: #c5dfcf;
+  --color-panel: #3b4347;
+  --color-metal: #cfd6da;
+  --color-knob: #ffffff;
+  --color-good: light-dark(#1f6645, #9fdcbc);
+  --color-good-tint: light-dark(#dcede2, #22392e);
+  --color-bad: light-dark(#a3301f, #ffb4a2);
+  --color-bad-tint: light-dark(#f9e0d9, #472a25);
+  --color-note: light-dark(#6a5200, #f0d68e);
+  --color-note-tint: light-dark(#f6ecc9, #3d3722);
+
+  --font-body: "Archivo Variable", system-ui, sans-serif;
+  --font-code: ui-monospace, "SF Mono", "Cascadia Mono", "Liberation Mono", monospace;
+  --font-weight-normal: 420;
+  --font-weight-strong: 620;
+
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.45;
+  --text-body: 1rem;
+  --text-body--line-height: 1.55;
+  --text-lead: 1.125rem;
+  --text-lead--line-height: 1.5;
+  --text-title: 1.3125rem;
+  --text-title--line-height: 1.3;
+  --text-heading: 1.625rem;
+  --text-heading--line-height: 1.25;
+  --text-display: 2rem;
+  --text-display--line-height: 1.15;
+
+  --radius-field: 0.5rem;
+  --radius-panel: 0.75rem;
+  --radius-round: 999px;
+
+  --breakpoint-sm: 34rem;
+  --breakpoint-wide: 60rem;
+  --container-text: 65ch;
+  --container-picture: 32rem;
+  --container-task: 42rem;
+  --container-article: 52rem;
+  --container-side: 16rem;
+  --container-page: 76rem;
+
+  --aspect-washer: 0.76;
+  --grid-template-rows-steps: auto 1fr;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-turn: turn 0.9s linear infinite;
+  --animate-press: press 3s var(--ease-out) infinite;
+
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes press {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
+
+@utility font-wide {
+  font-stretch: 116%;
+  letter-spacing: -0.01em;
+}
+
+@layer base {
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  html {
+    color-scheme: light dark;
+    &[data-theme="light"] {
+      color-scheme: light;
+    }
+    &[data-theme="dark"] {
+      color-scheme: dark;
+    }
+    background: var(--color-ground);
+    /* Clear of the bar at the top. */
+    scroll-padding-top: 5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-ground font-body text-body font-normal text-ink antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: var(--color-action);
+    color: var(--color-dark);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button,
+  a,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+}

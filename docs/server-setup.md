@@ -1,7 +1,7 @@
 # Your own proxy or broker
 
-You don't need this page for a normal setup: `lg_laundry` serves the appliances itself ([install.md](install.md)). It is
-for two cases:
+[The setup in the browser](install.md) asks about both in its step *Connection*, gives you the settings with your own addresses in
+them, and checks the result. This page has the whole of it, for reading and for doing it by hand:
 
 - **Something else already has port 443** on the machine that runs Home Assistant: the next section.
 - **You want the appliances on your own Mosquitto**: [Your own broker](#your-own-broker).
@@ -60,7 +60,8 @@ server {
 
 - **The Host header has to stay `common.lgthinq.com`.** `lg_laundry` answers 404 for any other.
 - **`X-Forwarded-For`:** Home Assistant refuses requests that carry it unless it trusts the proxy. The examples for nginx and
-  Caddy don't send it. Traefik does, so there set Settings > System > Network > HTTP server > *Reverse proxy*: turn on
+  Caddy don't send it. Traefik does: the setup finds that out and, with Home
+  Assistant 2026.12 or later, adds the proxy with one button. By hand, set Settings > System > Network > HTTP server > *Reverse proxy*: turn on
   *Trust X-Forwarded-For* and add the proxy's address. In versions without that page it is `use_x_forwarded_for: true` and
   `trusted_proxies` under `http:` in `configuration.yaml`, which stops working in 2027.2.
 - **The proxy has to offer TLS 1.2 with ECDHE-RSA.** Most do.
@@ -68,11 +69,11 @@ server {
   in `/share/nginx_proxy/common-lgthinq.conf` (with `proxy_pass http://homeassistant:8123`), and the certificate and key
   in `/ssl/lgthinq/`.
 
-Then point `common.lgthinq.com` in your DNS at the proxy, and run the check ([install.md](install.md#3-check-it)).
+Then point `common.lgthinq.com` in your DNS at the proxy, and run the check ([by-hand.md](by-hand.md#3-check-it)).
 
 ## Your own broker
 
-**The Mosquitto app for Home Assistant OS can't be used for this.** It refuses clients without a user name, even on a
+**Home Assistant's own Mosquitto app can't be used for this.** It refuses clients without a user name, even on a
 listener of your own that allows them, and the appliances have none. Keep it for your other devices and let the appliances
 use the built-in server. If you want their status on that broker too, Home Assistant's
 [MQTT Statestream](https://www.home-assistant.io/integrations/mqtt_statestream) publishes entities to it.
@@ -130,7 +131,7 @@ With a Mosquitto you configure yourself:
    topic read $aws/rules/#
    topic write lime/devices/#
    ```
-5. **Run the check** ([install.md](install.md#3-check-it)). It can't see the ACL: if an appliance connects but Home
+5. **Run the check** ([by-hand.md](by-hand.md#3-check-it)). It can't see the ACL: if an appliance connects but Home
    Assistant never logs that it registered, look there.
 
 ### Mosquitto 2.0

@@ -8,7 +8,8 @@ a client certificate signed, then connect over MQTTS and stream status. Here:
 - With `mqtt_server` set, the appliances use your own MQTT broker instead, reached through Home Assistant's MQTT
   integration (docs/server-setup.md). HTTPS can also come through your own reverse proxy, to server/views.py.
 
-Configured in configuration.yaml (`lg_laundry:`), imported into one config entry at each start. See docs/install.md.
+There is one config entry. The setup tool (setup-tool/) makes it and adds the appliances to its options, or it comes from
+configuration.yaml (`lg_laundry:`), imported at each start. Both together work too. See docs/install.md.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from urllib.parse import urlparse
 
 import voluptuous as vol
 
-from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
+from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_USER, ConfigEntry
 from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
@@ -42,6 +43,7 @@ from .const import (
     CONF_MQTT_PORT,
     CONF_MQTT_SERVER,
     CONF_OPEN,
+    CONF_SETTINGS,
     DEFAULT_HTTPS_PORT,
     DEFAULT_MQTT_PORT,
     DOMAIN,
@@ -126,11 +128,12 @@ CONFIG_SCHEMA = vol.Schema(
 
 @dataclass
 class _Settings:
-    """From configuration.yaml, for the config entry."""
+    """From configuration.yaml, or the defaults, for the config entry."""
 
     conf: ConfigType
     enrollment: Enrollment | None  # None: the CA can't be used
     problem: str = ""
+    yaml: bool = True  # whether it is from configuration.yaml
     live_activity: ModuleType | None = None  # the module, when it is on
 
 
@@ -138,6 +141,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     if DOMAIN not in config:
         return True
     conf = config[DOMAIN]
+    await _prepare(hass, conf)
+    hass.async_create_task(
+        hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data={CONF_APPLIANCES: conf[CONF_APPLIANCES]})
+    )
+    return True
+
+
+async def _prepare(hass: HomeAssistant, conf: ConfigType) -> None:
+    """What stays until Home Assistant stops: the CA, the pages and the card."""
     await async_register_card(hass)
     mqtt_server = conf.get(CONF_MQTT_SERVER) or (
         f"ssl://{conf.get(CONF_MQTT_HOST, COMMON_HOST)}:{conf.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT)}"
@@ -167,12 +179,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         enrollment = Enrollment(conf[CONF_API_SERVER], mqtt_server, authority)
         hass.data[DOMAIN] = _Settings(conf, enrollment)
         register_views(hass, enrollment)
-    if CONF_LIVE_ACTIVITY in conf:
-        hass.data[DOMAIN].live_activity = await _live_activity(hass, conf[CONF_LIVE_ACTIVITY])
-    hass.async_create_task(
-        hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data={CONF_APPLIANCES: conf[CONF_APPLIANCES]})
-    )
-    return True
 
 
 async def _live_activity(hass: HomeAssistant, conf: ConfigType) -> ModuleType | None:
@@ -187,9 +193,16 @@ async def _live_activity(hass: HomeAssistant, conf: ConfigType) -> ModuleType | 
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    settings: _Settings | None = hass.data.get(DOMAIN)
-    if settings is None:
-        raise ConfigEntryError("There is no lg_laundry: in configuration.yaml. Add it, or remove this entry")
+    if DOMAIN not in hass.data:
+        if entry.source != SOURCE_USER:
+            raise ConfigEntryError("There is no lg_laundry: in configuration.yaml. Add it, or remove this entry")
+        try:
+            conf = CONFIG_SCHEMA({DOMAIN: entry.options.get(CONF_SETTINGS, {})})[DOMAIN]
+        except vol.Invalid as err:
+            raise ConfigEntryError(f"The settings can't be used: {err}") from err
+        await _prepare(hass, conf)
+        hass.data[DOMAIN].yaml = False
+    settings: _Settings = hass.data[DOMAIN]
     conf = settings.conf
     if CONF_MQTT_SERVER in conf:
         transport = Broker(hass)
@@ -202,7 +215,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             conf.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT),
         )
     appliances = {
-        a[CONF_ID]: Appliance(a[CONF_ID], a[CONF_NAME], a[CONF_TYPE], a.get(CONF_MODEL)) for a in entry.data[CONF_APPLIANCES]
+        a[CONF_ID]: Appliance(a[CONF_ID], a[CONF_NAME], a[CONF_TYPE], a.get(CONF_MODEL))
+        for a in [*entry.options.get(CONF_APPLIANCES, []), *entry.data[CONF_APPLIANCES]]  # configuration.yaml comes last, and wins
     }
     # Gone for good: the Laundry alerts switches (every mobile app device gets the alerts; people opt out in iOS
     # Settings) and the washer's "Cycles" sensor (it was washes since Tub Clean, now sensor tub_clean_count).
@@ -224,8 +238,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except OSError as err:
             log.error("not_started", "The appliances can't be reached", reason=err)
 
-    if settings.live_activity is not None:
-        await settings.live_activity.async_follow(hass, entry, hub, conf[CONF_LIVE_ACTIVITY])
+    live_activity = conf.get(CONF_LIVE_ACTIVITY, entry.options.get(CONF_LIVE_ACTIVITY))
+    if live_activity is not None:
+        if settings.live_activity is None:
+            settings.live_activity = await _live_activity(hass, live_activity)
+        if settings.live_activity is not None:
+            await settings.live_activity.async_follow(hass, entry, hub, live_activity)
     if isinstance(transport, BuiltIn):
         try:
             await hub.async_start()

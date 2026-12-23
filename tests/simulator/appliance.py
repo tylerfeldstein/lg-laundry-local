@@ -179,7 +179,10 @@ class Appliance:
     async def run(self, https: tuple[str, int], mqtt_address: str | None = None) -> None:
         server = await self.enroll(https)
         while True:
-            await self.run_mqtt(server, mqtt_address)
+            try:
+                await self.run_mqtt(server, mqtt_address)
+            except OSError as err:  # Home Assistant restarts
+                self.note(f"tries again: {err}")
             await asyncio.sleep(0.5)
 
 
@@ -210,7 +213,9 @@ async def main() -> None:
     host, _, port = args.https.rpartition(":")
     appliance = Appliance(args.type, args.uuid, args.model, args.frame, args.needs_reconnect)
     try:
-        await asyncio.wait_for(appliance.run((host, int(port)), args.mqtt_address or host), args.seconds)
+        # With the real name, DNS says where MQTT is too.
+        mqtt = args.mqtt_address or (None if host == "common.lgthinq.com" else host)
+        await asyncio.wait_for(appliance.run((host, int(port)), mqtt), args.seconds)
     except TimeoutError:
         pass
     raise SystemExit(0 if appliance.deployed.is_set() else 1)

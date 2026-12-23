@@ -1,15 +1,47 @@
-# lg-thinq-setup
+# The setup
 
-Puts LG ThinQ2 appliances (washers, dryers) on your home Wi-Fi, where they enroll by themselves with Home Assistant's
-`lg_laundry`. [Install the integration](../docs/install.md) first.
+Three programs for a computer with Wi-Fi, which you can take to the machine. They need [Node.js](https://nodejs.org) 22.18 or
+later.
 
-The folder also has the decoding tool, `src/decode.ts`, for models that the integration doesn't know:
-[other-models.md](../docs/other-models.md).
+| Program | Start | For |
+|---|---|---|
+| **The setup in the browser** | `pnpm install` once, then `pnpm start` | Everything, from start to finish: [install.md](../docs/install.md) |
+| The setup in the terminal | `node src/setup.ts` | Only the network check and the machine's Wi-Fi: [by-hand.md](../docs/by-hand.md) |
+| The decoding tool | `node src/decode.ts` | Models that the integration doesn't know: [other-models.md](../docs/other-models.md) |
 
-It runs on a computer with Wi-Fi, because the computer has to join the appliance's own network for a minute. It needs
-[Node.js](https://nodejs.org) 22.18 or later (or [Bun](https://bun.sh)) and nothing else: no packages to install. Two
-appliances were set up with it, from a Mac with Bun. With Node.js it is tested against a simulated appliance, on a Mac and
-on Linux. Windows is untested.
+Without pnpm, write `npx pnpm`. The two for the terminal need no packages.
+
+## The setup in the browser
+
+`pnpm start` builds the page, serves it on `127.0.0.1` at a free port, and opens the browser. The parts:
+
+| Path | Holds |
+|---|---|
+| `src/web/engine.ts` | The setup itself: the jobs, and what is true now. It decides whether something worked |
+| `src/web/state.ts` | `State`, everything the page gets to see |
+| `src/web/home.ts` | Home Assistant: signing in, installing, restarting, its settings, the machines, the dashboard page |
+| `src/web/server.ts`, `dev.ts` | The web server, and the one with hot reload |
+| `src/network/` | Finding Home Assistant (mDNS), DNS servers and their records, this computer's Wi-Fi |
+| `src/check.ts`, `src/steps.ts`, `src/session.ts` | What the setup in the terminal uses too: the network check and talking to the machine |
+| `ui/` | The page: React and Tailwind. [ui/DESIGN.md](ui/DESIGN.md) has the design and its rules |
+
+The server only listens on this computer and only answers with the right `Host`. The address has a random key after `#`, new
+at every start; every request needs it. The page can load nothing from other places. You sign in on Home Assistant's own page.
+What the setup gets from that is only in memory, and is revoked when you sign out. Passwords for the DNS server and the Wi-Fi are
+used and forgotten.
+
+It switches the computer's Wi-Fi with what the system has: `networksetup` on a Mac, `netsh` on Windows, NetworkManager on
+Linux. Where that doesn't work, the page says which network to join, and goes on when you have.
+
+| Environment | Does |
+|---|---|
+| `THINQ_PORT` | The port. Default: a free one; 5180 with `pnpm dev` |
+| `THINQ_KEY` | The key in the address, instead of a random one |
+| `THINQ_NO_BROWSER=1` | Doesn't open the browser |
+
+# The setup in the terminal
+
+Puts a washer or dryer on your home Wi-Fi, where it enrolls by itself with `lg_laundry` in Home Assistant.
 
 ## When to run it
 
@@ -25,7 +57,7 @@ Don't run it against an appliance that already reports to Home Assistant: setup 
 
 ## Setting an appliance up
 
-[install.md](../docs/install.md#4-put-each-appliance-on-your-wi-fi) goes through it step by step, and has what to look at
+[by-hand.md](../docs/by-hand.md#4-put-each-appliance-on-your-wi-fi) goes through it step by step, and has what to look at
 afterwards. In short, from the folder that contains `setup-tool`, with the computer on your home network:
 
 ```bash
@@ -68,7 +100,7 @@ key`). Nothing else uses it: the CA and client certificates come from `lg_laundr
 
 ## Secrets and local files
 
-- The Wi-Fi password is read hidden from the terminal (or from `THINQ_WIFI_PASSWORD`), sent only inside `setApInfo`,
+- The Wi-Fi password is typed in the page, or read hidden from the terminal (or from `THINQ_WIFI_PASSWORD`), sent only inside `setApInfo`,
   never printed, never written to disk. As a second guard every printed line passes a filter that replaces the
   password and its base64 form with `***`.
 - `captures/` (gitignored): a log of each run, `setup-<time>.log`, in the [integration's form](../docs/logs.md) and without
@@ -81,14 +113,30 @@ key`). Nothing else uses it: the CA and client certificates come from `lg_laundr
 
 ```bash
 pnpm install
+pnpm dev          # the setup in the browser, with hot reload
 pnpm typecheck
 pnpm lint
 pnpm test
 ```
 
+`pnpm dev` shows a change to the page at once, and starts the server again after a change in `src/`.
+
+**Without a machine, DNS server or Home Assistant,** the page can be tried against made-up ones. `PRETEND` picks what goes wrong;
+the list is at the top of the file:
+
+```bash
+node src/web/dev.ts tests/pretend.ts
+PRETEND=docker,port node src/web/dev.ts tests/pretend.ts
+```
+
+**With real ones,** in Docker: `tests/end-to-end/web.py` builds a whole home (a DNS server, Home Assistant, and a proxy or a broker
+if you want), goes through the setup, and ends with a simulated washer that reports to Home Assistant. The start of the file has
+the choices.
+
 | File | Holds |
 |---|---|
-| `src/setup.ts` | The CLI: prompts and the setup sequence |
+| `src/setup.ts` | The setup in the terminal: questions, and the order |
+| `src/steps.ts` | Its steps at the machine, which the page uses too |
 | `src/check.ts` | The network check |
 | `src/wifi.ts` | Rejoining the home Wi-Fi on a Mac |
 | `src/session.ts` | TLS connection to the appliance and the JSON request/response session |
@@ -100,8 +148,8 @@ pnpm test
 | `src/decode.ts` | The decoding tool |
 | `src/decoding/` | Its parts: the conversation (`guide.ts`), finding a value in the records (`find.ts`), making the file (`build.ts`), Home Assistant (`home.ts`), the known models (`models.ts`) |
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint and the tests with pnpm, then `--help` of both tools as a
-smoke test.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, the tests and the build, `--help` of both tools for the terminal, and the
+setup in the browser in several homes in Docker.
 
 Without an appliance, `node src/setup.ts --info-only` gives up after 10 seconds with
 `no answer from 192.168.120.254:5500`: that is the expected result off the appliance's network.

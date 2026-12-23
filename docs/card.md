@@ -32,7 +32,7 @@ Change `/local/laundry/` to `/lg_laundry/` in automations that show the drawings
 ### Use
 
 Edit a dashboard, add a card (the **+** in a section), open the tab **By card** and search for **Laundry machine**. Choose
-washer or dryer. If the appliance has another name in `configuration.yaml`, enter the entity prefix: `my_washer` for `sensor.my_washer_status`.
+washer or dryer. The setup can make a page with the cards for you. If the appliance has another name than Washer or Dryer, enter the entity prefix: `my_washer` for `sensor.my_washer_status`.
 
 In YAML:
 

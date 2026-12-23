@@ -1,21 +1,27 @@
 {
-  "name": "lg-thinq-setup",
+  "name": "lg-laundry-setup",
   "private": true,
   "type": "module",
-  "description": "Wi-Fi setup tool for LG ThinQ2 appliances: joins them to the home Wi-Fi and to a local stand-in for LG's cloud (Home Assistant lg_laundry)",
+  "description": "Sets LG ThinQ2 washers and dryers up with Home Assistant's lg_laundry, from start to finish, in the browser",
   "engines": {
     "node": ">=22.18"
   },
   "packageManager": "pnpm@10.34.9",
   "scripts": {
-    "setup": "bun src/setup.ts",
-    "typecheck": "tsc --noEmit",
+    "dev": "node src/web/dev.ts",
+    "start": "vite build ui --logLevel warn && node src/web/server.ts",
+    "build": "vite build ui",
+    "setup": "node src/setup.ts",
+    "decode": "node src/decode.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p ui",
     "lint": "biome check .",
     "test": "vitest run"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@types/node": "^26.6.11",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
@@ -24,5 +30,15 @@
       "esbuild",
       "@biomejs/biome"
     ]
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5"
   }
 }

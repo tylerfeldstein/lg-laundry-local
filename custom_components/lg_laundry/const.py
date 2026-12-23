@@ -9,6 +9,7 @@ CONF_APPLIANCES = "appliances"
 CONF_MODEL = "model"
 CONF_LIVE_ACTIVITY = "live_activity"
 CONF_OPEN = "open"
+CONF_SETTINGS = "settings"  # in the entry's options: what the setup tool chose, as in configuration.yaml
 
 # Not 8883 or 8884: the Mosquitto app for Home Assistant takes both, whether or not it uses them.
 DEFAULT_MQTT_PORT = 8886
