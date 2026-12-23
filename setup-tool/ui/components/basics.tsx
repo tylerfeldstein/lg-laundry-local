@@ -181,14 +181,20 @@ export function SelectField<T extends string>({
   value,
   options,
   onPick,
-}: FieldProps & { value: T | null; options: readonly (readonly [T, string])[]; onPick: (value: T) => void }) {
+  required = true,
+}: FieldProps & {
+  value: T | null
+  options: readonly (readonly [T, string])[]
+  onPick: (value: T) => void
+  required?: boolean
+}) {
   const id = useId()
   return (
     <Labelled {...{ label, hint, error, id }}>
       <div className="relative">
         <select
           id={id}
-          required
+          required={required}
           value={value ?? ''}
           aria-describedby={hint || error ? `${id}-about` : undefined}
           onChange={(e) => onPick(e.target.value as T)}

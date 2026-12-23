@@ -27,10 +27,9 @@ import { Failure } from '../components/failure.tsx'
 import { MachinePicture } from '../components/machine.tsx'
 import { Panel } from '../components/panel.tsx'
 import { LiveMachine } from '../components/washer.tsx'
-import { send, useAtOnce, useJob, useSetup } from '../setup.ts'
+import { send, useJob, useSetup } from '../setup.ts'
 import { Codes } from './codes.tsx'
 
-const OTHER = ' other'
 const SECURITY: readonly (readonly [Security, string])[] = [
   ['WPA2_PSK', 'WPA2, or WPA2 and WPA3'],
   ['WPA3_SAE', 'Only WPA3'],
@@ -263,61 +262,73 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
   const { networks } = useSetup()
   const scan = useJob('networks')
   const around = networks?.around ?? []
-  const [picked, setPicked] = useState<string | null>(null)
-  const [typed, setTyped] = useState('')
+  const [ssid, setSsid] = useState('')
   const [password, setPassword] = useState('')
   const [chosen, setChosen] = useState<Security | null>(null)
   const [problem, setProblem] = useState('')
-  const [tried, setTried] = useState(false)
-  useAtOnce('networks', networks === null && !tried)
+  const [searched, setSearched] = useState(false)
 
-  const other = around.length === 0 || picked === OTHER
-  const ssid = other ? typed : (picked ?? '')
   const network = around.find((n) => n.ssid === ssid)
   // What the network itself says, if this computer sees it.
   const security = chosen ?? network?.security ?? null
 
   return (
     <Screen
-      title="Choose your Wi-Fi"
+      title="Enter your Wi-Fi"
       lead="This is the network your washer or dryer will join. It has to be a 2.4 GHz network, because the machines can’t use 5 GHz."
     >
       <Form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!ssid) setProblem('Choose your Wi-Fi.')
+          setProblem('')
+          if (!ssid) setProblem('Enter the name of your Wi-Fi.')
           else if (!security) setProblem('Choose the security of your Wi-Fi. Your router shows it.')
           else if (security !== 'OPEN' && password.length < 8) setProblem('A Wi-Fi password has at least 8 characters.')
           else onDone({ ssid, password: security === 'OPEN' ? '' : password, security })
         }}
       >
         <Fields>
-          {scan.busy ? (
-            <Rows rows={[{ state: 'running', name: 'Looking for Wi-Fi networks…' }]} />
-          ) : (
-            around.length > 0 && (
-              <SelectField
-                label="Network"
-                value={picked}
-                onPick={(v) => {
-                  setPicked(v)
-                  setChosen(null)
-                }}
-                options={[
-                  ...around.map((n) => [n.ssid, n.on24 === false ? `${n.ssid} (5 GHz only here)` : n.ssid] as const),
-                  [OTHER, 'Another network'],
-                ]}
-              />
-            )
-          )}
-          {other && !scan.busy && (
-            <TextField
-              label="Name of your Wi-Fi"
-              hint="Type it exactly as it’s written, including capitals."
-              required
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
+          <TextField
+            label="Name of your Wi-Fi"
+            hint="Type it exactly as it’s written, including capitals."
+            required
+            value={ssid}
+            onChange={(e) => {
+              setSsid(e.target.value)
+              setChosen(null)
+            }}
+          />
+          <div className="grid justify-items-start gap-4">
+            <Button
+              disabled={scan.busy}
+              onClick={async () => {
+                setSearched(false)
+                await scan.start()
+                setSearched(true)
+              }}
+            >
+              {searched ? 'Search again' : 'Search for networks instead'}
+            </Button>
+            {scan.busy && <Rows rows={[{ state: 'running', name: 'Looking for Wi-Fi networks…' }]} />}
+            <Failure of={['networks']} problem={scan.problem} />
+          </div>
+          {searched && !scan.busy && !scan.problem && around.length > 0 && (
+            <SelectField
+              label="Networks nearby"
+              required={false}
+              hint="The one you choose is entered above."
+              value={network ? ssid : null}
+              onPick={(v) => {
+                setSsid(v)
+                setChosen(null)
+              }}
+              options={around.map((n) => [n.ssid, n.on24 === false ? `${n.ssid} (5 GHz only here)` : n.ssid] as const)}
             />
+          )}
+          {searched && !scan.busy && !scan.problem && around.length === 0 && (
+            <Notice title={networks ? 'No networks were found' : 'This computer can’t list the networks nearby'}>
+              <p>Type the name of your Wi-Fi above.</p>
+            </Notice>
           )}
           {network?.on24 === false && (
             <Notice title="This network was only seen on 5 GHz">
@@ -354,23 +365,13 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
           <Button kind="main" type="submit" disabled={scan.busy}>
             Use this Wi-Fi
           </Button>
-          <Button
-            kind="quiet"
-            disabled={scan.busy}
-            onClick={() => {
-              setTried(true)
-              void scan.start()
-            }}
-          >
-            Search again
-          </Button>
           {onBack && (
             <Button kind="quiet" onClick={onBack}>
               Back to my machines
             </Button>
           )}
         </Actions>
-        <Failure of={['networks']} problem={problem || scan.problem} />
+        <Failure of={[]} problem={problem} />
       </Form>
     </Screen>
   )

@@ -125,9 +125,10 @@ this.
 
 ## Step 5: Connect the machine
 
-First choose the Wi-Fi that the machine should join, and enter its password.
+First enter the name and password of the Wi-Fi that the machine should join, and choose its security. If you don't want to type the
+name, select **Search for networks instead** and choose yours from the list. The page then fills in the security as well.
 
-<img src="images/setup/wifi.webp" width="720" alt="The step Choose your Wi-Fi, with fields for the network, its password, and its security.">
+<img src="images/setup/wifi.webp" width="720" alt="The step Enter your Wi-Fi, with fields for its name, its password, and its security, and a button to search for networks.">
 
 Now take your computer to the machine:
 

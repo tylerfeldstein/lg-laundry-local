@@ -27,6 +27,7 @@ const HELPERS = `
   window.title = (text) => until(() => document.querySelector("main h1")?.textContent.includes(text), text);
   // From one element to another, as wide as the task.
   window.rows = (first, last) => { const p = document.querySelector("main > div").getBoundingClientRect(), a = first.getBoundingClientRect(), b = last.getBoundingClientRect();
+    if (b.bottom <= a.top) throw new Error("these are in the wrong order: " + first.textContent.slice(0, 40) + " / " + last.textContent.slice(0, 40));
     return { getBoundingClientRect: () => new DOMRect(p.left + 16, a.top - 24, p.width - 32, b.bottom - a.top + 48) }; };`;
 
 /** One walk through the setup, with its own server and page. */
@@ -94,7 +95,7 @@ try {
       await run(`await press("Continue"); await pick("AdGuard Home"); await fill("User name", "admin"); await fill("Password", "not-a-password");`);
       await shot("window"); await shot("dns", `rows(${TASK}.querySelector("h1"), by("main button", "Check the record"))`); await shot("dns-add", `rows(by("main h2", "In AdGuard Home"), by("main button", "Add the record"))`);
       await run(`await press("Add the record"); await title("DNS record works");`); await shot("dns-works", TASK);
-      await run(`await press("Continue"); await until(() => by("main label", "Network"), "networks"); await fill("Network", "Home Wi-Fi"); await fill("Password", "not-a-password");`); await shot("wifi", TASK);
+      await run(`await press("Continue"); await fill("Name of your Wi-Fi", "Home Wi-Fi"); await fill("Password", "not-a-password"); await fill("Security", "WPA2_PSK");`); await shot("wifi", TASK);
       await run(`await press("Use this Wi-Fi"); await title("Connect your");`); await shot("setup-mode", `rows(${TASK}.querySelector("h1"), by("main li", "Hold the button"))`);
       await run(`await pick("LGE_");`); await shot("found", `rows(by("main h2", "2. Choose"), by("main button", "Set this machine up"))`);
       await run(`await press("Set this machine up"); await until(() => document.querySelector("main h1").textContent.includes("Waiting for the machine"), "waiting");`); await shot("waiting", TASK);
@@ -119,7 +120,7 @@ try {
       await run(`await press("Save and restart"); await until(() => by("main label", "Caddy"), "the proxies"); await pick("NGINX app");`);
       await shot("proxy-settings", `rows(by("main h2", "Set up your proxy"), document.querySelector("main pre"))`);
       await run(`await press("Test it"); await until(() => by("main button", "Trust"), "Trust");`);
-      await shot("proxy-trust", `rows(by("main li", "LG Laundry answers on"), by("main button", "Trust"))`);
+      await shot("proxy-trust", `rows(by("main button", "Trust"), by("main p", "answers 400"))`);
     }),
     // A DNS server that is changed by hand, and a record that doesn't arrive
     walk(browser, 5293, "unifi,no-record", async (page) => {
