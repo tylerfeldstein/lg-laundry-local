@@ -12,7 +12,7 @@ import pytest
 
 from lg_laundry import appliances
 from lg_laundry.appliances import protocol, settings
-from lg_laundry.appliances.models import BUILT_IN, ModelError, build
+from lg_laundry.appliances.models import BUILT_IN, ModelError, Reading, build
 
 RECORDINGS = Path(__file__).resolve().parents[1] / "recordings"
 LIBRARY = appliances.Library()
@@ -234,3 +234,27 @@ def test_identity():
     msg = {"kind": "RC90V9_USA", "data": {"appInfo": {"DeviceType": 202}}}
     assert protocol.identity(msg)[:2] == ("RC90V9_USA", "202")
     assert protocol.identity({"data": None}) == (None, None, {})
+
+
+def test_every_value_in_the_recordings_is_known_or_unset():
+    library = appliances.Library()
+    recorded = json.loads((RECORDINGS / "other-models.json").read_text())
+    odd = set()
+    for model, rows in recorded.items():
+        kind = library.find(model).kind
+        for data, *_ in rows:
+            _, rec = appliances.record(data)
+            layout = appliances.layout_for(library, kind, model, rec)
+            for key, reading in appliances.decode(layout, rec).settings.items():
+                field = layout.fields[key]
+                if reading.value is None and field.kind == settings.TEXT and not reading.unset(key):
+                    odd.add((model, key, reading.code))
+    assert not odd
+
+
+def test_unset_is_not_an_unknown_value():
+    assert Reading(0xFF, None).unset("spin")
+    assert Reading(0, None).unset("course")
+    assert not Reading(0, None).unset("spin")
+    assert not Reading(0, "drum_care").unset("course")
+    assert not Reading(0x7E, None).unset("course")

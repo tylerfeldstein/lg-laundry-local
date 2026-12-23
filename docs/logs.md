@@ -32,7 +32,7 @@ under `log`, together with the messages and the status of each appliance, with t
 The tools write their log in `setup-tool/captures/`, `setup-<time>.log` and `decode-<time>.log`.
 
 To an assistant, say what you expected and what happened, and add the file. This page and
-[install.md](install.md#troubleshooting) help it to read the lines.
+[troubleshooting.md](troubleshooting.md) help it to read the lines.
 
 ## Logging more
 

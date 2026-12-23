@@ -30,7 +30,7 @@ folder: they are read at start, win over the integration's, and stay through upd
 | `models` | The ThinQ models it is for, as on the device page |
 | `kind` | `washer` or `dryer` |
 | `size` | The bytes in a record. A record of another size isn't read |
-| `state` | Where the state is and what each code means. The states are listed in [install.md](../install.md#entities) |
+| `state` | Where the state is and what each code means. The states are listed in [reference.md](../reference.md#states) |
 | `remaining`, `total` | The time left and the length of the cycle, in minutes. `total` may be left out |
 | `fields` | The settings |
 | `extends` | Another model file of the integration, by name without `.json`; this one then has only what differs. `null` removes a field |

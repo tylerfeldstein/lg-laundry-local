@@ -59,9 +59,10 @@ server {
 ```
 
 - **The Host header has to stay `common.lgthinq.com`.** `lg_laundry` answers 404 for any other.
-- **`X-Forwarded-For`:** Home Assistant refuses requests that carry it unless the proxy is in `http: trusted_proxies`,
-  with `use_x_forwarded_for: true`. The examples for nginx and Caddy don't send it. Traefik does, so there you need both
-  settings.
+- **`X-Forwarded-For`:** Home Assistant refuses requests that carry it unless it trusts the proxy. The examples for nginx and
+  Caddy don't send it. Traefik does, so there set Settings > System > Network > HTTP server > *Reverse proxy*: turn on
+  *Trust X-Forwarded-For* and add the proxy's address. In versions without that page it is `use_x_forwarded_for: true` and
+  `trusted_proxies` under `http:` in `configuration.yaml`, which stops working in 2027.2.
 - **The proxy has to offer TLS 1.2 with ECDHE-RSA.** Most do.
 - **Home Assistant OS with the NGINX Home Assistant SSL proxy app:** turn on its `customize` option, put the server block
   in `/share/nginx_proxy/common-lgthinq.conf` (with `proxy_pass http://homeassistant:8123`), and the certificate and key

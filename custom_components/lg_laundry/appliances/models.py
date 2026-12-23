@@ -35,6 +35,11 @@ class Reading:
     code: int  # the raw value
     value: str | int | bool | None  # None: a code the model file doesn't list
 
+    def unset(self, key: str) -> bool:
+        """Nothing is set, which isn't a code to report: 0xFF where the course doesn't use the setting, course 0 where none
+        is chosen."""
+        return self.value is None and (self.code == 0xFF or (key == "course" and self.code == 0))
+
 
 @dataclass(frozen=True)
 class Field:

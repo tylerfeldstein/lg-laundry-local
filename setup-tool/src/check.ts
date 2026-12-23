@@ -121,7 +121,7 @@ async function get(address: string, path: string, ca?: string): Promise<unknown>
     status === 404
       ? ' The Host header has to reach lg_laundry as common.lgthinq.com.'
       : status === 400
-        ? ' Home Assistant refuses X-Forwarded-For from a proxy that is not in http: trusted_proxies.'
+        ? ' Home Assistant refuses X-Forwarded-For from a proxy it does not trust (docs/server-setup.md, "Port 443 is taken").'
         : ''
   if (status !== 200)
     throw new Problem(`https://${HOST}${path} answers ${status || 'something that is not HTTP'}.${hint}`)

@@ -41,6 +41,13 @@ MAX_STRANGERS = 32
 HELP = "https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/other-models.md"
 
 
+def _device(registry: dr.DeviceRegistry, appliance: Appliance) -> dr.DeviceEntry | None:
+    entry = (DOMAIN, appliance.did)
+    if hasattr(registry, "async_get_devices"):  # newer than 2026.7; the other one ends with 2027.8
+        return next(iter(registry.async_get_devices(identifiers={entry})), None)
+    return registry.async_get_device(identifiers={entry})
+
+
 @dataclass(eq=False)
 class Appliance:
     did: str
@@ -85,7 +92,7 @@ class Hub:
         for appliance in self.appliances.values():
             know(appliance.did, appliance.type)
             # The ThinQ model it had last time, until it registers.
-            device = registry.async_get_device(identifiers={(DOMAIN, appliance.did)})
+            device = _device(registry, appliance)
             appliance.thinq_model = device.model_id if device else None
             self._set_layout(appliance, self.models.find(appliance.thinq_model))
         await self.transport.async_start(self.async_message)
@@ -223,7 +230,7 @@ class Hub:
                 code=f"0x{status.code:02X}", record=rec.hex(),
             )
         for key, reading in status.settings.items():
-            if reading.value is None and layout.fields[key].kind in (settings.TEXT, settings.ERROR) and (reading.code or layout.fields[key].kind == settings.TEXT):
+            if reading.value is None and not reading.unset(key) and layout.fields[key].kind in (settings.TEXT, settings.ERROR) and (reading.code or layout.fields[key].kind == settings.TEXT):
                 appliance.warn_once(
                     f"{key} {reading.code}", "unknown_value", f"The appliance reported a value its model file doesn't list. {HELP}",
                     setting=key, code=f"0x{reading.code:02X}", record=rec.hex(),
@@ -251,7 +258,7 @@ class Hub:
         if appliance.did not in self.appliances:
             return
         registry = dr.async_get(self.hass)
-        device = registry.async_get_device(identifiers={(DOMAIN, appliance.did)})
+        device = _device(registry, appliance)
         if device is not None and appliance.thinq_model and device.model_id != appliance.thinq_model:
             registry.async_update_device(device.id, model_id=appliance.thinq_model)
         self._set_layout(appliance, self.models.find(appliance.thinq_model))

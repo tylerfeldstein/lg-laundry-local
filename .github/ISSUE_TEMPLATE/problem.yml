@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please run `node setup-tool/src/setup.ts --check` first; it finds most problems and says how to fix them. [Troubleshooting](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/install.md#troubleshooting) has the rest.
+        Please run `node setup-tool/src/setup.ts --check` first; it finds most problems and says how to fix them. [Troubleshooting](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/troubleshooting.md) has the rest.
   - type: textarea
     id: what
     attributes:
@@ -35,4 +35,4 @@ body:
     attributes:
       label: Versions
       description: Home Assistant and LG Laundry (local)
-      placeholder: 2026.12.3, 1.4.0
+      placeholder: 2026.12.3, 1.4.1

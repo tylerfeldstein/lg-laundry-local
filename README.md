@@ -8,7 +8,7 @@ Your LG ThinQ washer and dryer report to Home Assistant over your own network, w
 Status, time left, the course and every setting the panel shows become Home Assistant entities, updated as they
 change. An animated card draws what each machine is doing.
 
-<p align="center"><img src="custom_components/lg_laundry/frontend/washer.png" width="200" alt="Washer"> <img src="custom_components/lg_laundry/frontend/dryer.png" width="200" alt="Dryer"></p>
+<p align="center"><img src="docs/images/card.png" width="620" alt="The card for a washer that is washing and a dryer that is drying"></p>
 
 - **Local push:** the appliances connect to Home Assistant over TLS; nothing leaves the house.
 - **Nothing else to run:** the integration makes the certificates and serves the appliances itself. Or use your own
@@ -35,6 +35,34 @@ but may order the bytes of their status differently. For those there is a [decod
 you what to press on the machine, works out what each byte means, and Home Assistant shows the values at once. No code
 needed. Or [open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=unsupported-model.yml).
 
+## Set it up
+
+**[Start here: install and set up](docs/install.md).** It takes you from nothing to a working card, step by step, in about
+half an hour. In short:
+
+1. Install the integration in Home Assistant.
+2. Add one DNS record on your network.
+3. Run a check that tells you if anything is missing.
+4. Put each appliance on your Wi-Fi with the setup tool.
+5. Add it to Home Assistant, and the card to your dashboard.
+
+You need Home Assistant 2026.7 or later, a DNS server you can add a record to (router, Pi-hole, AdGuard Home), and a computer
+with Wi-Fi and [Node.js](https://nodejs.org) 22.18 or later. The setup tool is used on a Mac and tested on Linux; Windows
+should work but is untested.
+
+**The appliance stops working with the LG ThinQ app.** You can [go back](docs/install.md#going-back-to-the-lg-app) at any
+time.
+
+| Guide | For |
+|---|---|
+| [Install and set up](docs/install.md) | Everyone |
+| [Troubleshooting](docs/troubleshooting.md) | Something doesn't work |
+| [The card and notifications](docs/card.md) | The card's options, a "finished" alert, an iPhone Live Activity |
+| [Options, entities and states](docs/reference.md) | Automations and dashboards of your own |
+| [Other models](docs/other-models.md) | Your model isn't on the list |
+| [Your own proxy or broker](docs/server-setup.md) | Port 443 is taken, or you want the appliances on your own Mosquitto |
+| [The log](docs/logs.md) | Reading or posting it |
+
 ## How it works
 
 After Wi-Fi setup, a ThinQ2 appliance always asks `https://common.lgthinq.com/route` where its servers are. A DNS record
@@ -43,19 +71,6 @@ on your network sends that name to Home Assistant, where the integration:
 - hands out its own CA and signs the appliance's client certificate;
 - takes the appliance's MQTT connection, answers its registration, and decodes the status it streams
   ([docs/developers/protocol.md](docs/developers/protocol.md)).
-
-**The appliance stops working with the LG ThinQ app.** To go back, reset its Wi-Fi and add it in the app again.
-
-## Setting it up
-
-You need Home Assistant 2026.7 or later with port 443 free, a DNS server you control (router, Pi-hole, AdGuard Home), and a
-computer with Wi-Fi and [Node.js](https://nodejs.org) 22.18 or later. You don't need an MQTT broker, and one you have can
-stay as it is. The setup tool is used on a Mac and tested on Linux; Windows should work but is untested.
-
-1. **[Install the integration](docs/install.md)** and add the DNS record.
-2. **Run the setup tool.** It checks your network first, then puts each appliance on your Wi-Fi
-   ([setup-tool/README.md](setup-tool/README.md)).
-3. **[Use the card](docs/card.md)**, and optionally the Live Activity and "finished" alert.
 
 ## Repository
 
@@ -66,7 +81,7 @@ stay as it is. The setup tool is used on a Mac and tested on Linux; Windows shou
 | `custom_components/lg_laundry/server/` | What takes the place of LG's cloud: certificates, HTTPS and MQTT |
 | `custom_components/lg_laundry/frontend/` | The card and the machine drawings |
 | `setup-tool/` | The network check, Wi-Fi setup and the decoding tool (TypeScript, Node.js; Mac, Linux, Windows) |
-| `docs/` | Install, your own proxy or broker, the card; other models, the log; `docs/developers/` has the protocol and the model files |
+| `docs/` | The guides above; `docs/developers/` has the protocol and the model files |
 | `examples/` | `home-assistant/`: configuration, a dashboard, the Live Activity. `own-servers/`: nginx, Caddy, Traefik and Mosquitto |
 | `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |
 | `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte |

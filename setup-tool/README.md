@@ -25,24 +25,14 @@ Don't run it against an appliance that already reports to Home Assistant: setup 
 
 ## Setting an appliance up
 
-Start on your home network, in a terminal in the folder that contains `setup-tool`
-([install.md](../docs/install.md#3-check-it) shows how to get there):
+[install.md](../docs/install.md#4-put-each-appliance-on-your-wi-fi) goes through it step by step, and has what to look at
+afterwards. In short, from the folder that contains `setup-tool`, with the computer on your home network:
 
 ```bash
 node setup-tool/src/setup.ts
 ```
 
-1. **It checks your network**, and stops with the reason if an appliance couldn't enroll.
-2. **It asks for your Wi-Fi**: the name of the 2.4 GHz network the appliance should join, and the password, which isn't
-   shown.
-3. **Put the appliance in Wi-Fi setup mode** when it says so. Turn it on (not running a cycle), then press and hold the
-   button with the Wi-Fi symbol for about 3 seconds, until the Wi-Fi icon on the display blinks. On these models it shares
-   a button with another option; the small label under the button shows it (the owner's manual, "Smart functions", has the
-   exact key). It stays in setup mode for a few minutes.
-4. **Join its network from the computer**: `LGE_<model>_<xxxx>`, password the last four characters twice (`xxxxxxxx`).
-   Ignore a warning that it has no internet. The tool notices by itself and does the rest.
-5. **Go back to your home Wi-Fi.** On a Mac the tool does it, if the password is in the keychain.
-6. **Add the lines it prints** to `configuration.yaml`, if the appliance is new.
+## Options
 
 | Flag | Does |
 |---|---|
@@ -54,21 +44,10 @@ node setup-tool/src/setup.ts
 | `--security X` | `WPA2_PSK` (default), `WPA3_SAE`, `WPA_PSK` or `OPEN`. Only the default was tried |
 | `--help` | Usage |
 
-Environment instead of the prompts: `THINQ_WIFI_SSID`, `THINQ_WIFI_PASSWORD` (never type it on a
-command line, which is kept in the history). Others, rarely needed: `THINQ_DEVICE_IP` (default `192.168.120.254`), `THINQ_WIFI_INTERFACE` (Mac; found by itself),
-`THINQ_API_SERVER` and `THINQ_MQTT_SERVER` (see "What it sends").
-
-## Check the result
-
-1. **On the appliance:** within a minute or two its Wi-Fi icon stops blinking and stays lit. It has reached Home Assistant.
-2. **A new appliance:** add the lines the tool printed to `configuration.yaml` and restart Home Assistant
-   ([install.md](../docs/install.md#5-add-it-to-home-assistant)). Until then it has no entities.
-3. **In Home Assistant,** Developer tools > States: `sensor.washer_status` or `sensor.dryer_status` reads `idle` or `off`
-   within three minutes, and turning the appliance on or off changes it.
-
-If the icon keeps blinking or the status stays `unknown`, Home Assistant's log (`lg_laundry`) shows whether the appliance asked `/route`, had its
-certificate signed and registered over MQTT ([install.md](../docs/install.md), "Troubleshooting"). [protocol.md](../docs/developers/protocol.md),
-"The order of requests", shows what comes when.
+Instead of the questions it can take the environment variables `THINQ_WIFI_SSID` and `THINQ_WIFI_PASSWORD` (never type the
+password on a command line, which is kept in the history). Others, rarely needed: `THINQ_DEVICE_IP` (default
+`192.168.120.254`), `THINQ_WIFI_INTERFACE` (Mac; found by itself), `THINQ_API_SERVER` and `THINQ_MQTT_SERVER` (see "What it
+sends").
 
 ## What it sends
 

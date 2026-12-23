@@ -1,7 +1,7 @@
 // Laundry Room machine card: the washer or dryer drawing (same as the .svg files here), alive with what the machine is
 // doing, beside its status, time and settings. Everything comes from lg_laundry's entities, found by prefix:
 // sensor.<p>_status, _time_remaining, _progress, _finishes_at, _cycle_time, _course, _temperature, (washer) _spin,
-// _soil_level, _extra_rinse, _delay_wash, _washes_since_tub_clean, (dryer) _dry_level, _time_dry, _more_less_time;
+// _soil_level, _extra_rinse, _rinse, _drying_mode, _delay_wash, _washes_since_tub_clean, (dryer) _dry_level, _delay, _time_dry, _more_less_time;
 // binary_sensor.<p>_turbowash, _steam, _remote_start, _child_lock, _wrinkle_care, _turbo_steam, _drum_turning, _error and the other
 // options. Entities that don't exist are left out.
 //
@@ -48,12 +48,29 @@ const OPTIONS = [
   ["cold_wash", "Cold Wash", "mdi:snowflake"],
   ["freshcare", "FreshCare", "mdi:fan"],
   ["add_item", "Add Item", "mdi:tshirt-crew-outline"],
+  ["auto_soak", "Auto Soak", "mdi:water"],
+  ["soak", "Soak", "mdi:water"],
+  ["intensive", "Intensive", "mdi:arm-flex-outline"],
+  ["stain_care", "Stain Care", "mdi:liquid-spot"],
+  ["crease_care", "Crease Care", "mdi:iron-outline"],
+  ["hand_iron", "Hand Iron", "mdi:iron-outline"],
+  ["steam_softener", "Steam Softener", "mdi:kettle-steam-outline"],
+  ["medic_rinse", "Medic Rinse", "mdi:water-check"],
+  ["water_plus", "Water Plus", "mdi:water-plus"],
+  ["rinse_spin", "Rinse+Spin", "mdi:water-sync"],
+];
+// Shown whenever they are on, not only during a cycle.
+const REFILL = [
+  ["detergent_refill", "Refill detergent", "mdi:cup-outline"],
+  ["softener_refill", "Refill softener", "mdi:cup-outline"],
 ];
 const RING = 2 * Math.PI * 63;
 const WATER = { cold: "#3b8fd0", warm: "#2fa3b5", hot: "#3aa59a" };
-const TEMP = { tap_cold: "cold", cold: "cold", eco_warm: "warm", warm: "warm", warm_rinse: "warm", hot: "hot", extra_hot: "hot" };
-const SOIL = { light: 0.06, light_normal: 0.12, normal: 0.2, normal_heavy: 0.28, heavy: 0.36 };
-const SPIN = { low: 1.3, medium: 0.9, high: 0.6, extra_high: 0.42 }; // seconds a turn
+const TEMP = { tap_cold: "cold", cold: "cold", eco_warm: "warm", warm: "warm", warm_rinse: "warm", hot: "hot", extra_hot: "hot",
+  semi_warm: "warm", cold_hot: "warm", "20c": "cold", "30c": "warm", "40c": "warm", "50c": "hot", "60c": "hot", "95c": "hot" };
+const SOIL = { light: 0.06, light_normal: 0.12, normal: 0.2, normal_heavy: 0.28, heavy: 0.36, medium: 0.2, intensive: 0.36 };
+const SPIN = { low: 1.3, medium: 0.9, high: 0.6, extra_high: 0.42, max: 0.42 }; // seconds a turn
+const turn = (spin) => SPIN[spin] || (parseInt(spin, 10) ? Math.min(1.3, 600 / parseInt(spin, 10)) : 0.6); // 1200_rpm
 
 // The load: each garment drawn round its own middle. [shape, rest x, y, angle, spun x, y, angle, tumble s, delay s]
 // At rest it lies in the bottom of the drum; spun, it is pressed to the drum wall (radius 32).
@@ -413,8 +430,8 @@ class LaundryMachineCard extends HTMLElement {
     return s && !["unknown", "unavailable", "none"].includes(s.state) ? s : undefined;
   }
 
-  text(s) {
-    return s ? (this._hass.formatEntityState ? this._hass.formatEntityState(s) : s.state) : "";
+  text(s, state = s?.state) {
+    return s ? (this._hass.formatEntityState ? this._hass.formatEntityState(s, state) : state) : "";
   }
 
   clock(date) {
@@ -455,7 +472,7 @@ class LaundryMachineCard extends HTMLElement {
     ].filter(Boolean).join(" ");
     art.style.setProperty("--water", WATER[TEMP[temp?.state]] || WATER.warm);
     art.style.setProperty("--murk", SOIL[soil?.state] ?? 0.15);
-    art.style.setProperty("--spin", `${SPIN[spin?.state] || 0.6}s`);
+    art.style.setProperty("--spin", `${turn(spin?.state)}s`);
     // the glass fogs with the load's damp: the washer's while there's water, the dryer's until it is dry
     const wet = washer ? ["filling", "detergent", "pre_wash", "washing", "rinsing", "rinse_hold", "spinning"].includes(phase)
       : ["drying", "cooling"].includes(phase);
@@ -464,7 +481,7 @@ class LaundryMachineCard extends HTMLElement {
 
     // the drawing
     const hm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
-    const delay = Number(this.value("delay_wash")?.state || 0);
+    const delay = Number((this.value("delay_wash") || this.value("delay"))?.state || 0);
     const code = this.get("binary_sensor", "error")?.attributes.error;
     this.$(".lcd").textContent = error ? code || "Err" : running ? hm(remaining) : ended ? "End"
       : state === "delayed" && delay ? hm(delay) : ["idle", "delayed"].includes(state) ? "- -" : "";
@@ -476,11 +493,16 @@ class LaundryMachineCard extends HTMLElement {
 
     // the words
     this.$(".label").textContent = this.config.name;
-    this.$(".status").textContent = state === "unavailable" ? "Unavailable" : this.text(status);
+    this.$(".status").textContent = !status ? "Not found" : state === "unavailable" ? "Unavailable"
+      : state === "unknown" ? "No report yet" : this.text(status, this.config.preview);
     const parts = [course && this.text(course)];
     if (temp && temp.state !== "none") parts.push(washer ? this.text(temp) : `${this.text(temp)} heat`);
     if (washer && spin && spin.state !== "none") parts.push(`${this.text(spin)} spin`);
     if (washer && soil && soil.state !== "not_selected") parts.push(`${this.text(soil)} soil`);
+    const rinse = this.value("rinse");
+    if (rinse && rinse.state !== "normal") parts.push(this.text(rinse));
+    const drying = this.value("drying_mode"); // a washer-dryer
+    if (drying && drying.state !== "off") parts.push(`${this.text(drying)} drying`);
     const level = this.value("dry_level");
     if (level && course?.state !== "time_dry") {
       const t = this.text(level);
@@ -507,6 +529,10 @@ class LaundryMachineCard extends HTMLElement {
     } else if (state === "delayed" && delay) {
       big = delay >= 60 ? `${Math.floor(delay / 60)} h ${delay % 60} min` : `${delay} min`;
       small = "until it starts";
+    } else if (!status) {
+      small = `There is no sensor.${this.config.prefix}_status. Set the entity prefix in the card's settings.`;
+    } else if (state === "unknown") {
+      small = `Turn the ${kind} on or press a button on it.`;
     } else {
       const last = this.value("cycle_time");
       const washes = this.value("washes_since_tub_clean");
@@ -514,6 +540,7 @@ class LaundryMachineCard extends HTMLElement {
         .filter(Boolean).join(" · ");
     }
     this.$(".time .big").textContent = big;
+    this.$(".time .big").hidden = !big; // or its gap moves the small text to the right
     this.$(".time .small").textContent = small;
     this.$(".time").hidden = !big && !small;
     this.$(".bar").hidden = !running;
@@ -530,6 +557,7 @@ class LaundryMachineCard extends HTMLElement {
     for (const [name, label, icon] of OPTIONS) {
       if (this.on(name) && (running || ended)) chips.append(this.chip(icon, label));
     }
+    for (const [name, label, icon] of REFILL) if (this.on(name)) chips.append(this.chip(icon, label));
     chips.hidden = !chips.children.length;
   }
 
@@ -539,6 +567,26 @@ class LaundryMachineCard extends HTMLElement {
     chip.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
     chip.append(label);
     return chip;
+  }
+
+  // What "Add card" starts with, and the fields it shows.
+  static getStubConfig(hass) {
+    const kind = hass?.states["sensor.washer_status"] || !hass?.states["sensor.dryer_status"] ? "washer" : "dryer";
+    return { kind };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "kind", required: true, selector: { select: { mode: "dropdown", options: [{ value: "washer", label: "Washer" }, { value: "dryer", label: "Dryer" }] } } },
+        { name: "prefix", selector: { text: {} } },
+        { name: "name", selector: { text: {} } },
+      ],
+      computeLabel: ({ name }) => ({ kind: "Machine", prefix: "Entity prefix", name: "Name on the card" })[name],
+      computeHelper: ({ name }) => ({
+        prefix: "Only if the appliance has another name than Washer or Dryer: my_washer for sensor.my_washer_status",
+      })[name],
+    };
   }
 
   getCardSize() {
@@ -553,4 +601,4 @@ class LaundryMachineCard extends HTMLElement {
 // Not twice: an older copy may still be installed by hand as a dashboard resource.
 if (!customElements.get("laundry-machine-card")) customElements.define("laundry-machine-card", LaundryMachineCard);
 window.customCards = window.customCards || [];
-window.customCards.push({ type: "laundry-machine-card", name: "Laundry machine", description: "LG washer or dryer, animated with its state" });
+window.customCards.push({ type: "laundry-machine-card", name: "Laundry machine", preview: true, description: "LG washer or dryer, animated with its state" });

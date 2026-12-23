@@ -2,6 +2,8 @@
 
 ## The card
 
+<img src="images/card.png" width="620" alt="The card for a washer that is washing and a dryer that is drying">
+
 `custom:laundry-machine-card` draws the washer or dryer, animated to show what the machine is doing:
 - The display shows the time left, and the door's ring fills with progress.
 - The drum agitates, spins or tumbles, and water rises in the washer.
@@ -11,7 +13,7 @@
 Beside the drawing it shows:
 - the status, course and settings;
 - the time left and the finish time;
-- a chip for each option that is on.
+- a chip for each option that is on, and when detergent or softener has to be refilled.
 
 Tapping the card opens the status entity.
 
@@ -26,7 +28,10 @@ Change `/local/laundry/` to `/lg_laundry/` in automations that show the drawings
 
 ### Use
 
-Edit a dashboard > Add card > Manual, and paste:
+Edit a dashboard, add a card (the **+** in a section), open the tab **By card** and search for **Laundry machine**. Choose
+washer or dryer. If the appliance has another name in `configuration.yaml`, enter the entity prefix: `my_washer` for `sensor.my_washer_status`.
+
+In YAML:
 
 ```yaml
 type: custom:laundry-machine-card

@@ -81,7 +81,8 @@ class Option(_BinarySensor):
         if field and field.name:  # the model file's own setting, so there is no translation
             self._attr_translation_key = None
             self._attr_name = field.name
-        if icon := ICONS.get(key):
+        # A door and the like have the icons of their kind; an option from the user's own model file gets a general one.
+        if icon := ICONS.get(key, None if key in CLASSES else "mdi:tune-variant"):
             self._attr_icon = icon
         self._attr_device_class = CLASSES.get(key)
         if key in DIAGNOSTIC:

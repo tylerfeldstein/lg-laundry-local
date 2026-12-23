@@ -1,6 +1,6 @@
 // SoftAP setup client: puts a ThinQ2 appliance in Wi-Fi setup mode on the home Wi-Fi. The appliance then asks
 // https://common.lgthinq.com/route and enrolls with Home Assistant's lg_laundry.
-// README.md has the steps; ../docs/developers/protocol.md the protocol findings.
+// ../docs/install.md has the steps; ../docs/developers/protocol.md the protocol findings.
 import { randomBytes } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,7 +24,7 @@ async function connectAppliance(wait: boolean) {
     return await connect(3000)
   } catch {}
   console.log(
-    '\nNow put the appliance in Wi-Fi setup mode (README.md, "Setting an appliance up") and join this computer to its ' +
+    '\nNow put the appliance in Wi-Fi setup mode (docs/install.md, step 4) and join this computer to its ' +
       'network, LGE_<model>_<xxxx>. The password is the last four characters, twice. Waiting for it...',
   )
   const end = Date.now() + JOIN_TIMEOUT
@@ -145,7 +145,7 @@ async function main(args: Args) {
         `    - id: ${d.uuid?.toLowerCase()}\n      name: ${name}\n      type: ${type}`,
     )
   }
-  console.log('\nThen see README.md, "Check the result".')
+  console.log('\nThen go on with docs/install.md, step 5.')
 }
 
 let args: Args

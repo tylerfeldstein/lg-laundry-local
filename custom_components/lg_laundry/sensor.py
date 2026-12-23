@@ -36,6 +36,7 @@ ICONS = {
     "more_less_time": "mdi:plus-minus-variant",
     "tub_clean_count": "mdi:counter",
 }
+MACHINE = {protocol.WASHER: "mdi:washing-machine", protocol.DRYER: "mdi:tumble-dryer"}
 UNITS = {
     "delay_wash": UnitOfTime.MINUTES, "delay_dry": UnitOfTime.MINUTES, "time_dry": UnitOfTime.MINUTES,
     "more_less_time": UnitOfTime.MINUTES, "energy": UnitOfEnergy.WATT_HOUR,
@@ -69,6 +70,7 @@ class Status(_Sensor):
 
     def __init__(self, appliance) -> None:
         super().__init__(appliance, "status")
+        self._attr_icon = MACHINE[appliance.type]
 
     def update_from(self, status: appliances.Status) -> None:
         self._attr_native_value = status.state
@@ -151,7 +153,8 @@ class Setting(_Sensor):
         if unit:
             self._attr_native_unit_of_measurement = unit
             self._attr_device_class = SensorDeviceClass.ENERGY if unit == UnitOfEnergy.WATT_HOUR else SensorDeviceClass.DURATION
-        if icon := ICONS.get(key):
+        # Energy has the icon of its kind; a setting from the user's own model file gets a general one.
+        if icon := ICONS.get(key, None if key == "energy" else "mdi:tune-variant"):
             self._attr_icon = icon
         if key in DIAGNOSTIC:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -165,7 +168,7 @@ class TextSetting(Setting):
     def __init__(self, appliance, key: str) -> None:
         super().__init__(appliance, key)
         if key == "course":
-            self._attr_icon = "mdi:washing-machine" if appliance.type == protocol.WASHER else "mdi:tumble-dryer"
+            self._attr_icon = "mdi:format-list-bulleted"
 
     def update_from(self, status: appliances.Status) -> None:
         if (reading := status.settings.get(self.key)) is None:
@@ -175,6 +178,8 @@ class TextSetting(Setting):
         if self.key in KEPT_MID_CYCLE and reading.code == 0 and status.running and kept:
             self._attr_native_value = kept
             return
+        if self.key == "course" and reading.unset(self.key) and status.state not in ("off", "idle") and kept:
+            return  # some washers clear it for the last spin
         self._attr_native_value = reading.value
         self._attr_extra_state_attributes = {"code": f"0x{reading.code:02X}"}
 

@@ -1,104 +1,200 @@
 # Install and set up
 
-The integration does everything LG's cloud does for these appliances: it answers their setup requests over HTTPS, makes
-the certificates they need, and takes their MQTT connections. You add one DNS record, then put each appliance on your
-Wi-Fi with the setup tool.
+Follow the steps in order. Each one ends with what you should see before you go on. Plan about half an hour, and a few
+minutes for each further appliance.
 
-You need:
+| Step | Where |
+|---|---|
+| [1. Install the integration](#1-install-the-integration) | Home Assistant |
+| [2. DNS](#2-dns): one record that sends LG's server name to Home Assistant | Your router or DNS server |
+| [3. Check it](#3-check-it) | A computer with Wi-Fi |
+| [4. Put each appliance on your Wi-Fi](#4-put-each-appliance-on-your-wi-fi) | The same computer, next to the appliance |
+| [5. Add it to Home Assistant](#5-add-it-to-home-assistant) | Home Assistant |
+| [6. Add the card](#6-add-the-card) | Your dashboard |
 
-- Home Assistant 2026.7 or later;
-- a DNS server for your network where you can add a record: your router, Pi-hole or AdGuard Home ([step 2](#2-dns) says
-  what to do if your router can't);
-- a fixed IP address for the machine that runs Home Assistant: reserve its present one in your router's DHCP settings;
-- port 443 free on the machine that runs Home Assistant. If it isn't, see
-  [server-setup.md](server-setup.md#port-443-is-taken);
-- a computer with Wi-Fi and [Node.js](https://nodejs.org) 22.18 or later, for a few minutes per appliance.
+## Before you start
 
-**You don't need an MQTT broker.** The integration has its own small one, for the appliances only, on port 8886. A
-Mosquitto you already have can stay as it is, the Mosquitto app in Home Assistant included. To put the appliances on a
-Mosquitto of your own instead, see [server-setup.md](server-setup.md#your-own-broker) before you go on.
+- **A ThinQ washer or dryer** that is set up through a Wi-Fi network of its own, named `LGE_...`. Yours may be on
+  [the list of models](other-models.md#models-with-a-file). If it isn't, it connects all the same, and a tool helps you
+  work out what its values mean.
+- **Home Assistant 2026.7 or later.**
+- **A fixed IP address for Home Assistant.** Reserve the one it has now in your router's DHCP settings. Settings > System >
+  Network shows it. This guide uses `192.168.1.20`: replace it with yours everywhere.
+- **Port 443 free on that machine.** If you don't know, go on: step 3 tells you. If a reverse proxy has it, read
+  [Port 443 is taken](server-setup.md#port-443-is-taken).
+- **A DNS server where you can add a record:** your router, AdGuard Home, Pi-hole. Step 2 says what to do if you have none.
+- **A computer with Wi-Fi** and [Node.js](https://nodejs.org) 22.18 or later. A Mac or Linux. Windows should work, but
+  nobody has tried it.
+- **Your Wi-Fi's name and password.** The appliances use 2.4 GHz only.
+
+You don't need an MQTT broker or an LG account. If you have a Mosquitto, leave it as it is.
+
+**The LG ThinQ app stops working with an appliance once you set it up here.**
+[Going back](#going-back-to-the-lg-app) is possible at any time.
 
 ## 1. Install the integration
 
-**With [HACS](https://hacs.xyz)**, Home Assistant's store for community integrations: open HACS > menu (three dots) >
-Custom repositories, add `https://github.com/tylerfeldstein/lg-laundry-local` with the type *Integration*, then find
-**LG Laundry (local)** and download it.
+First the files, in one of three ways:
 
-**By hand:** copy the folder `custom_components/lg_laundry/` into `custom_components/` in Home Assistant's config folder,
-the one that holds `configuration.yaml`. Make `custom_components/` if it isn't there.
+<details open>
+<summary><b>Home Assistant 2026.11 or later: the Marketplace</b></summary>
 
-Then add this line at the end of `configuration.yaml`, without spaces before it. On Home Assistant OS, the *File editor*
-app opens that file.
+1. Open **Settings > Marketplace**. The first time, it asks you to accept the risks of community software.
+2. Select **Add from link** at the top right, and enter `https://github.com/tylerfeldstein/lg-laundry-local`. If you haven't
+   connected GitHub yet, it asks you to do that first.
+
+   <img src="images/marketplace-add.png" width="420" alt="The dialog Add from a GitHub link">
+3. Open **LG Laundry (local)** and select **Install**.
+4. It ends with *LG Laundry is configured in configuration.yaml*. That is not an error: the next part does it.
+
+</details>
+
+<details>
+<summary><b>Home Assistant 2026.7 to 2026.10: HACS</b></summary>
+
+1. Open [HACS](https://hacs.xyz) > the menu with three dots > **Custom repositories**.
+2. Add `https://github.com/tylerfeldstein/lg-laundry-local` with the type *Integration*.
+3. Find **LG Laundry (local)** and download it.
+
+</details>
+
+<details>
+<summary><b>By hand</b></summary>
+
+[Download this repository](https://github.com/tylerfeldstein/lg-laundry-local/archive/refs/heads/main.zip) and copy its folder
+`custom_components/lg_laundry/` into `custom_components/` in Home Assistant's config folder, the one that holds
+`configuration.yaml`. Make `custom_components/` if it isn't there.
+
+</details>
+
+Then turn it on. Open `configuration.yaml` (on Home Assistant OS, the *File editor* app does that) and add this line at the
+end, without spaces before it:
 
 ```yaml
 lg_laundry:
 ```
 
-Restart Home Assistant (Settings > System > the power button). **LG Laundry** is now listed under Settings > Devices &
-services, without devices yet.
+**Only if Home Assistant runs in Docker without host networking,** publish two more ports, `443:443` and `8886:8886`. In a
+compose file:
 
-At its first start it makes a private CA and a server certificate in `/config/lg_laundry_ca/`, and logs that it did.
-**Keep that folder.** Every appliance remembers the CA it was set up with, so if the folder is lost, each one has to be
-set up again. `tls.key` in it is a private key: leave the folder out of anything you share.
+```yaml
+    ports:
+      - "8123:8123"   # you have this one already
+      - "443:443"
+      - "8886:8886"
+```
 
-**Home Assistant in Docker** without host networking also needs its ports published: `443:443` and `8886:8886`. If
-something else on that machine has port 443, publish only `8886:8886` and follow
-[server-setup.md](server-setup.md#port-443-is-taken). Home Assistant OS needs nothing.
+Restart Home Assistant: Settings > System > the power button at the top right.
+
+**You should see** LG Laundry under Settings > Devices & services, without devices.
+
+It has also made a folder `lg_laundry_ca` next to `configuration.yaml`. **Keep that folder.** It holds the certificates that
+your appliances will trust; if it is lost, each one has to be set up again. `tls.key` in it is private: don't share it.
 
 ## 2. DNS
 
-Add one record to your DNS server:
+An LG appliance always asks for `common.lgthinq.com`. Add one record to your DNS server, so that on your network this name
+leads to Home Assistant:
 
 | Name | Address |
 |---|---|
-| `common.lgthinq.com` | the IPv4 address of the machine that runs Home Assistant, such as `192.168.1.20` (Settings > System > Network shows it) |
+| `common.lgthinq.com` | `192.168.1.20` (your Home Assistant) |
 
-Your router may call this a local DNS record, a host name or a DNS override. **If it has nothing like it,** install the
-AdGuard Home app in Home Assistant, add the record there under Filters > DNS rewrites, and enter Home Assistant's address
-as the DNS server in your router's DHCP settings. Your devices use it once they reconnect.
+Where that is:
 
-Give it a TTL above 0, such as 300. Some LG modules ignore an answer with a TTL of 0, which is what dnsmasq (used in many
-routers) gives for local records unless you set `local-ttl=300`.
+| Your DNS server | Where |
+|---|---|
+| **AdGuard Home** | Filters > DNS rewrites > **Add DNS rewrite** |
+| **Pi-hole** 6 | Settings > Local DNS Records |
+| **UniFi** | Network 9.4: Settings > Policy Table > Create New Policy > DNS. Network 9.3: Settings > Policy Engine > DNS. The type is *Host (A)* |
+| **OPNsense** | Services > Unbound DNS > Overrides, a host override: host `common`, domain `lgthinq.com` |
+| **pfSense** | Services > DNS Resolver > Host Overrides: host `common`, domain `lgthinq.com` |
+| **OpenWrt**, dnsmasq | A host name entry. Also set the TTL, below |
+| **Another router** | Look for *local DNS*, *host names*, *static DNS* or *DNS override* |
 
-This is LG's real server name. With this record, every device in the house that asks for it gets Home Assistant instead:
-other LG appliances, and the ThinQ app while your phone is on the home Wi-Fi. To keep those on LG's cloud, use your DNS
-server's per-client rules (AdGuard Home and Pi-hole have them) to give this answer only to the washer and dryer. Do that
-after they are set up: the check below needs the answer on your computer too.
+In AdGuard Home it looks like this afterwards:
+
+<img src="images/adguard-home.png" width="620" alt="AdGuard Home, DNS rewrites, with common.lgthinq.com leading to 192.168.1.20">
+
+**Your router has nothing like it?** Many mesh systems and provider routers don't. Install the *AdGuard Home* app in Home
+Assistant and add the record there. Then enter Home Assistant's address as the DNS server that your router hands out
+(its DHCP or DNS settings), and reconnect your devices.
+
+**dnsmasq and OpenWrt need a TTL.** They give local records a TTL of 0, and some LG modules ignore such an answer. In
+dnsmasq's configuration add `local-ttl=300`. In OpenWrt, add `option local_ttl '300'` to the section `config dnsmasq` of
+`/etc/config/dhcp`, and run `/etc/init.d/dnsmasq reload`. Step 3 tells you if yours has this problem.
+
+**Do you have other LG appliances that should stay on LG's cloud?** This record sends them to Home Assistant too, and the
+ThinQ app while your phone is on your Wi-Fi. After step 5, limit the record to the washer and dryer with the per-client
+rules of your DNS server; AdGuard Home and Pi-hole have them.
 
 ## 3. Check it
 
-On a computer on your home network:
+On a computer in your home network:
 
-1. Install [Node.js](https://nodejs.org) if you don't have it. `node --version` has to print 22.18 or later.
-2. Download this repository: on its GitHub page, **Code > Download ZIP**, and extract it. Or use `git clone`.
-3. Open a terminal in the extracted folder, the one that contains `setup-tool`. On Windows, right-click in the folder and
-   choose *Open in Terminal*. On a Mac, right-click the folder and choose *New Terminal at Folder*.
-4. Run:
+1. Install [Node.js](https://nodejs.org).
+2. [Download this repository](https://github.com/tylerfeldstein/lg-laundry-local/archive/refs/heads/main.zip) and extract it.
+3. Open a terminal in the extracted folder, the one that contains `setup-tool`. On a Mac, right-click the folder >
+   *New Terminal at Folder*. On Windows, right-click in the folder > *Open in Terminal*.
+4. Run this. It has to print `v22.18` or higher:
+
+   ```bash
+   node --version
+   ```
+5. Run the check. It does what an appliance will do, and changes nothing:
 
    ```bash
    node setup-tool/src/setup.ts --check
    ```
 
-It does what an appliance will do: looks the name up, fetches the CA, verifies the certificates and connects to MQTT. It
-says what is wrong and how to fix it. Don't go on until every line says `ok`.
+**You should see** four lines with `ok`:
+
+```
+ok   common.lgthinq.com is 192.168.1.20 (TTL 300)
+ok   https://common.lgthinq.com/route answers: MQTT server ssl://common.lgthinq.com:8886
+ok   the CA is valid, and the HTTPS certificate verifies against it
+ok   common.lgthinq.com:8886 accepts an appliance's MQTT connection
+```
+
+If it says `Not done`, the text after it is the reason. An appliance would fail at the same point, so fix that first:
+[Troubleshooting, the check](troubleshooting.md#the-check-in-step-3).
 
 ## 4. Put each appliance on your Wi-Fi
 
-```bash
-node setup-tool/src/setup.ts
-```
+Take the computer to the appliance. The appliance opens a Wi-Fi network of its own for the setup, and the computer has to
+join it for a minute.
 
-It asks for your Wi-Fi, tells you when to join the appliance's own network, and does the rest. The tool's
-[README](../setup-tool/README.md) shows how to put the appliance in setup mode.
+1. Start the tool:
 
-**After this the LG ThinQ app no longer works with the appliance.** To go back, remove the DNS record, reset the
-appliance's Wi-Fi and add it in the app again.
+   ```bash
+   node setup-tool/src/setup.ts
+   ```
+
+   It runs the check again, then asks for your Wi-Fi's name and password. The password stays hidden while you type.
+2. When it says `Now put the appliance in Wi-Fi setup mode`: turn the appliance on, without starting a cycle. Hold the
+   button with the Wi-Fi symbol for about 3 seconds, until the Wi-Fi icon on the display blinks. The symbol is often in
+   small print below a button that has another job, such as Remote Start. The owner's manual has it under
+   *Smart functions*.
+3. On the computer, join the Wi-Fi network `LGE_<model>_<xxxx>`. **The password is the last four characters of that name,
+   twice:** for `LGE_Washer_1a2b` it is `1a2b1a2b`. Ignore a warning that this network has no internet.
+4. The tool notices by itself and does the rest. It ends with the lines for step 5. Keep them.
+5. Put the computer back on your own Wi-Fi. On a Mac the tool usually does it for you.
+
+**You should see** the Wi-Fi icon on the appliance stop blinking and stay lit, within a minute or two. It has then reached
+Home Assistant.
+
+If it keeps blinking: [Troubleshooting, the appliance](troubleshooting.md#the-appliance-never-connects). Run the tool again
+for the next appliance.
 
 ## 5. Add it to Home Assistant
 
-The tool prints the lines to add to `configuration.yaml`. If you missed them, they are also in Home Assistant's
-notifications (the bell in the sidebar). Keep one `lg_laundry:` and one `appliances:` in the
-file; for a second appliance add only its three lines. With both it looks like this:
+Add the lines that the tool printed to `configuration.yaml`. They are also in Home Assistant, under **Notifications** in the
+sidebar:
+
+<img src="images/new-appliance.png" width="420" alt="The notification about a new dryer, with the lines to add">
+
+There must be only one `lg_laundry:` and one `appliances:` in the file. For a second appliance, add only its three lines.
+With both, it looks like this:
 
 ```yaml
 lg_laundry:
@@ -111,113 +207,50 @@ lg_laundry:
       type: dryer
 ```
 
-Restart Home Assistant. Each appliance is now a device under Settings > Devices & services > LG Laundry. Within three
-minutes `sensor.washer_status` (or `sensor.dryer_status`) reads `off` or `idle`, and it changes when you turn the machine
-on.
+The name becomes the start of the entity names: `Washer` gives `sensor.washer_status`. Restart Home Assistant.
+
+**You should see** each appliance under Settings > Devices & services > LG Laundry. Turn the machine on: its status changes
+to *Idle*.
+
+<img src="images/integration.png" width="620" alt="The page LG Laundry (local) with the devices Dryer and Washer">
+
+If most entities are missing or the status stays *Unknown*, your model may not be known yet:
+[Troubleshooting, the values](troubleshooting.md#connected-but-values-are-missing).
+
+## 6. Add the card
+
+Edit a dashboard, add a card (the **+** in a section), open the tab **By card** and search for **Laundry machine**. Then
+choose washer or dryer.
+
+<img src="images/card.png" width="620" alt="The card for a washer that is washing and a dryer that is drying">
+
+[card.md](card.md) has the card's options, an automation for a "finished" alert and an iPhone Live Activity.
+[reference.md](reference.md) lists every entity and option.
 
 ## Updating
 
-Update in HACS, or copy the folder again, and restart Home Assistant. Appliances that work don't have to be set up again,
-and your configuration stays valid:
+Update under Settings > Updates (or in HACS, or copy the folder again), and restart Home Assistant. Appliances that work
+don't have to be set up again, and your configuration stays valid:
 
 - **If you set it up with your own Mosquitto and proxy,** keep `mqtt_server` and both of them. To change to the built-in
   server, remove `mqtt_server`, point the DNS record at Home Assistant and set each appliance up again.
 - **If your CA is in `/etc/lg-laundry-ca`,** the default before version 1.1.0, it is still used from there.
 - **If you copied the card into `config/www/laundry/`,** remove that copy ([card.md](card.md#install)).
 
-## All options
+## When to set an appliance up again
 
-| Key | Meaning |
-|---|---|
-| `appliances` | `id` (the uuid), `name` (the start of the entity names: `Washer` gives `sensor.washer_status`), `type` (`washer` or `dryer`), optional `model` (shown on the device page) |
-| `ca_dir` | Where the CA and certificates are. Default: `lg_laundry_ca` in the config folder |
-| `https_port` | The port for `common.lgthinq.com`, default 443. The appliances always use 443, so change it only when something passes that port on; `0` turns it off. With `mqtt_server` it is off unless you set it |
-| `mqtt_port` | The port for the appliances' MQTT connections, default 8886 |
-| `mqtt_host` | The name the appliances connect to for MQTT, default `common.lgthinq.com`. Another name needs its own DNS record |
-| `mqtt_server` | `ssl://<name>:<port>` of your own broker, instead of the built-in server ([server-setup.md](server-setup.md)). Not together with `mqtt_host` and `mqtt_port` |
-| `api_server` | Default `https://common.lgthinq.com`. The appliances ask that name whatever you set |
+Do step 4 again after you change your Wi-Fi's name or password, after a reset of the appliance, or if the folder
+`lg_laundry_ca` was lost. The entities and their history stay. Otherwise leave a working appliance alone: the setup clears
+its registration.
 
-An appliance keeps the MQTT server it was told at setup. After a change of `mqtt_host`, `mqtt_port` or `mqtt_server`,
-set each one up again.
+## Going back to the LG app
 
-## Entities
+1. Remove the DNS record.
+2. Add the appliance in the LG ThinQ app again, as a new one. The app tells you how to put it in setup mode.
+3. Remove its lines from `configuration.yaml` and restart Home Assistant.
 
-Every appliance has these:
-- `status` (enum)
-- `time_remaining`
-- `cycle_time`
-- `progress` (%)
-- `finishes_at` (timestamp; once a cycle ends it keeps when it actually ended)
-- `running` (binary)
-
-**Washer** settings, as the panel shows them:
-- Course and Downloaded course
-- Temperature and Spin
-- Soil level
-- Extra rinse and Rinses left
-- Delay Wash
-- Cycle energy (Wh)
-- Washes since Tub Clean
-
-**Washer** options (binary sensors):
-- TurboWash, Steam, Pre-wash, Cold Wash
-- FreshCare, Rinse+Spin
-- Signal, Remote Start, Child lock, Add Item
-- AI DD
-- Error (attribute `error` is the code the display shows, e.g. `OE`)
-
-**Dryer** settings:
-- Course and Downloaded course
-- Dry level
-- Temperature
-- Time Dry
-- More/Less Time
-
-**Dryer** options (binary sensors):
-- Wrinkle Care, Damp Dry Signal
-- Energy Saver, Turbo Steam, Reduce Static
-- Signal, Child Lock
-- Error
-- Drum turning, Drum light and AI, as diagnostics
-
-The enum sensors keep the raw byte in their `code` attribute. A code not seen yet makes the sensor `unknown` and logs a
-warning with the byte. Please report those.
-
-Other models have the settings their status reports, so some of these are missing and others are there instead: Rinse and
-Drying on European models, for example. The setting entities of an appliance appear once it has registered. A model that
-isn't known has status and times, or nothing, until it gets a [model file](other-models.md).
-
-States:
-- **Washer:** `off`, `idle`, `delayed`, `detecting`, `filling`, `detergent`, `pre_wash`, `washing`, `rinsing`,
-  `rinse_hold`, `spinning`, `paused`, `door_open_pause`, `done`, `refreshing`, `error`, `confirm_start`, `diagnosis`.
-- **Dryer:** `off`, `idle`, `delayed`, `drying`, `paused`, `cooling`, `done`, `wrinkle_care`, `error`, `diagnosis`.
-
-`running` is on from `detecting`/`drying` until `done`, through a pause.
-
-Monitoring only: you can't start or stop a machine from Home Assistant.
-
-## The card and notifications
-
-See [card.md](card.md).
+To remove everything, also take out `lg_laundry:`, restart, and uninstall the integration.
 
 ## Troubleshooting
 
-Run the check from step 3 first. It finds most problems. Then look at the log: Settings > Devices & services > LG
-Laundry > *Download diagnostics* has the integration's last 300 lines, without ids, addresses or your Wi-Fi's name, so you
-can post it or give it to an AI assistant. [logs.md](logs.md) explains the lines and how to log more.
-
-A setup that works has these events within a minute: `setup_route`, `setup_ca`, `setup_certificate`, `connected` (not with
-your own broker), `registered`.
-
-| Symptom | Look at |
-|---|---|
-| The appliance never asks for its servers | The Wi-Fi password, and that the network is 2.4 GHz. Then DNS: does the appliance use the DNS server that has the record, and is the TTL above 0? On a separate IoT network, it needs to reach ports 443 and 8886 (or your own) on Home Assistant |
-| Asks for the CA over and over, and never connects | It doesn't accept the CA or the certificate. If you use your own proxy, does it serve `server.crt` from `ca_dir`? If you made the CA yourself, see [server-setup.md](server-setup.md#if-you-made-your-ca-before-2026-12-23) |
-| Asked for its servers, but never connects to MQTT | The MQTT port, from the appliance's network. If the setup tool said that the appliance keeps its earlier registration, delete it in the LG ThinQ app and set it up again |
-| `not_deployed` | The module wants something this version doesn't know. Open an issue |
-| `unknown_layout` or `unlisted_model` | Your model has no model file yet: [other-models.md](other-models.md) |
-| `unknown_state` or `unknown_value` | A state or setting that your model's file doesn't list yet. Please report it, with what the panel showed |
-| `https_port_taken` | Something else uses the port: [server-setup.md](server-setup.md#port-443-is-taken) |
-| `not_started` | Something else uses the MQTT port: set `mqtt_port` to a free one |
-| Connects, but never registers (your own broker) | The broker's ACL: [server-setup.md](server-setup.md#your-own-broker), step 4 |
-| `ca`, "Using a corrected copy" | Nothing to do: a CA made with this guide's old command had a fault, and what the appliances get is now right. Set up again only an appliance that never finished |
+See [troubleshooting.md](troubleshooting.md).
