@@ -18,8 +18,10 @@ change. An animated card draws what each machine is doing.
   - time remaining, finish time and progress
   - course, temperature, spin, soil level, dry level, Extra Rinse and rinses left, Delay Wash, cycle energy
   - options (TurboWash, Steam, Wrinkle Care…), child lock, error codes
-- **A card** that animates each phase. It comes with an example automation for an iPhone Live Activity and a single
-  "finished" alert.
+- **A card** that animates each phase.
+- **On your iPhone's Lock Screen,** a Live Activity with the finish time and the stages of the cycle, updated silently.
+
+  <img src="docs/images/live-activity/washer-and-dryer-dark.png" width="390" alt="Live Activities of a washer that is rinsing and a dryer that is drying">
 - **Monitoring only.** Starting or stopping a cycle isn't supported.
 
 ## Appliances
@@ -57,7 +59,8 @@ time.
 |---|---|
 | [Install and set up](docs/install.md) | Everyone |
 | [Troubleshooting](docs/troubleshooting.md) | Something doesn't work |
-| [The card and notifications](docs/card.md) | The card's options, a "finished" alert, an iPhone Live Activity |
+| [The card](docs/card.md) | Its options |
+| [The iPhone's Live Activity](docs/iphone.md) | The cycle on the Lock Screen, and a notification when a load is done |
 | [Options, entities and states](docs/reference.md) | Automations and dashboards of your own |
 | [Other models](docs/other-models.md) | Your model isn't on the list |
 | [Your own proxy or broker](docs/server-setup.md) | Port 443 is taken, or you want the appliances on your own Mosquitto |
@@ -82,7 +85,7 @@ on your network sends that name to Home Assistant, where the integration:
 | `custom_components/lg_laundry/frontend/` | The card and the machine drawings |
 | `setup-tool/` | The network check, Wi-Fi setup and the decoding tool (TypeScript, Node.js; Mac, Linux, Windows) |
 | `docs/` | The guides above; `docs/developers/` has the protocol and the model files |
-| `examples/` | `home-assistant/`: configuration, a dashboard, the Live Activity. `own-servers/`: nginx, Caddy, Traefik and Mosquitto |
+| `examples/` | `home-assistant/`: configuration, a dashboard, the "finished" notification. `own-servers/`: nginx, Caddy, Traefik and Mosquitto |
 | `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |
 | `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte |
 

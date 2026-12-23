@@ -14,7 +14,7 @@ For example, in Home Assistant's log:
 
 | Field | Is |
 |---|---|
-| part | `init`, `hub`, `https`, `mqtt`, `transport`, `tool`; `setup` or `decode` in the tools' own logs |
+| part | `init`, `hub`, `https`, `mqtt`, `transport`, `tool`, `live_activity`; `setup` or `decode` in the tools' own logs |
 | appliance | `washer` or `dryer` and the last four characters of its id, or `-` |
 | event | A fixed word, below |
 | what happened | A sentence for people. It may change between versions; the event doesn't |
@@ -71,6 +71,8 @@ appliances is there, and in the diagnostics file too.
 | `ca_unusable`, `https_port_taken`, `not_started` | error | The servers can't run; `reason` says why |
 | `refused`, `closed`, `wrong_topic` | warning | Something connected or was sent that an appliance wouldn't |
 | `reconnect_failed` | warning | Your own broker didn't take the message that makes an appliance reconnect |
+| `push_failed` | warning | A change of the iPhone's Live Activity wasn't taken; `reason` says why |
+| `live_activity_off` | error | Live Activities don't work with this version of Home Assistant; `reason` says why |
 | `failed` | error | A bug. Please report it, with the lines below it |
 | `message`, `frame`, `not_json`, `not_sent`, `other_topic` | debug | Each message |
 

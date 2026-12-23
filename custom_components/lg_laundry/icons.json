@@ -1,0 +1,7 @@
+{
+  "services": {
+    "preview_live_activity": {
+      "service": "mdi:cellphone-play"
+    }
+  }
+}

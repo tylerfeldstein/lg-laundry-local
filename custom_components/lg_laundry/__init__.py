@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from types import ModuleType
 from urllib.parse import urlparse
 
 import voluptuous as vol
@@ -25,6 +26,7 @@ from homeassistant.const import CONF_ID, CONF_NAME, CONF_TYPE, EVENT_HOMEASSISTA
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers.importlib import async_import_module
 from homeassistant.helpers.typing import ConfigType
 
 from .appliances import Library, protocol
@@ -34,10 +36,12 @@ from .const import (
     CONF_APPLIANCES,
     CONF_CA_DIR,
     CONF_HTTPS_PORT,
+    CONF_LIVE_ACTIVITY,
     CONF_MODEL,
     CONF_MQTT_HOST,
     CONF_MQTT_PORT,
     CONF_MQTT_SERVER,
+    CONF_OPEN,
     DEFAULT_HTTPS_PORT,
     DEFAULT_MQTT_PORT,
     DOMAIN,
@@ -93,6 +97,10 @@ CONFIG_SCHEMA = vol.Schema(
                     vol.Optional(CONF_MQTT_PORT): cv.port,
                     vol.Optional(CONF_HTTPS_PORT): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
                     vol.Optional(CONF_CA_DIR): cv.string,
+                    vol.Optional(CONF_LIVE_ACTIVITY): vol.All(
+                        lambda value: value or {},  # `live_activity:` alone turns it on
+                        vol.Schema({vol.Optional(CONF_OPEN): cv.string}),
+                    ),
                     vol.Optional(CONF_APPLIANCES, default=[]): vol.All(
                         lambda value: value or [],
                         cv.ensure_list,
@@ -123,6 +131,7 @@ class _Settings:
     conf: ConfigType
     enrollment: Enrollment | None  # None: the CA can't be used
     problem: str = ""
+    live_activity: ModuleType | None = None  # the module, when it is on
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -158,10 +167,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         enrollment = Enrollment(conf[CONF_API_SERVER], mqtt_server, authority)
         hass.data[DOMAIN] = _Settings(conf, enrollment)
         register_views(hass, enrollment)
+    if CONF_LIVE_ACTIVITY in conf:
+        hass.data[DOMAIN].live_activity = await _live_activity(hass, conf[CONF_LIVE_ACTIVITY])
     hass.async_create_task(
         hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data={CONF_APPLIANCES: conf[CONF_APPLIANCES]})
     )
     return True
+
+
+async def _live_activity(hass: HomeAssistant, conf: ConfigType) -> ModuleType | None:
+    """Loaded only when asked for: it needs parts of mobile_app that may change, and the rest works without it."""
+    try:
+        module = await async_import_module(hass, f"{__package__}.live_activity")
+    except ImportError as err:
+        log.error("live_activity_off", "Live Activities don't work with this version of Home Assistant. Everything else does", reason=err)
+        return None
+    module.register_preview(hass, conf)
+    return module
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -202,6 +224,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except OSError as err:
             log.error("not_started", "The appliances can't be reached", reason=err)
 
+    if settings.live_activity is not None:
+        await settings.live_activity.async_follow(hass, entry, hub, conf[CONF_LIVE_ACTIVITY])
     if isinstance(transport, BuiltIn):
         try:
             await hub.async_start()

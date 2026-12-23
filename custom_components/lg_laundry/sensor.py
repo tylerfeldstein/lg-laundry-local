@@ -105,7 +105,7 @@ class CycleTime(_Sensor):
 
 class Progress(_Sensor):
     """Share of the cycle done: 0 when not running, 100 once done (and during the dryer's Wrinkle Care). Feeds the Laundry
-    page and the Live Activity."""
+    page."""
 
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_icon = "mdi:progress-clock"

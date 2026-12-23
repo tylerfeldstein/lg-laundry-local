@@ -1,0 +1,13 @@
+preview_live_activity:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: mobile_app
+    appliance:
+      default: washer
+      selector:
+        select:
+          options: [washer, dryer]
+          translation_key: appliance

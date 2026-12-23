@@ -1,0 +1,34 @@
+# A notification when a load is done, on every phone with the Home Assistant app (docs/card.md).
+# Paste into automations.yaml. Change image: and url:. Assumes appliances named Washer and Dryer.
+- id: laundry_finished
+  alias: Laundry finished
+  triggers:
+  - trigger: state
+    entity_id: [sensor.washer_status, sensor.dryer_status]
+    to: done
+    not_from: [unavailable, unknown, 'off', idle, wrinkle_care]   # not when Home Assistant restarts
+  variables:
+    m: "{{ trigger.entity_id.split('.')[1].split('_')[0] }}"   # washer or dryer
+  actions:
+  - variables:
+      # Every device with the app. For some only, use a list instead: [notify.mobile_app_my_phone]
+      targets: "{{ integration_entities('mobile_app') | map('device_id') | reject('none') | unique | map('device_attr', 'name') | reject('none') | map('slugify') | map('regex_replace', '^', 'notify.mobile_app_') | list }}"
+      # Your Home Assistant's external URL: the phone fetches the picture itself, also away from home.
+      image: "https://YOUR-HOME-ASSISTANT.example.com/lg_laundry/{{ m }}.png"
+  - repeat:
+      for_each: '{{ targets }}'
+      sequence:
+      - action: '{{ repeat.item }}'
+        continue_on_error: true
+        data:
+          title: '{{ m | title }} finished'
+          message: "{{ 'Time to move the load to the dryer.' if m == 'washer' else 'The load is dry.' }}"
+          data:
+            tag: 'laundry-{{ m }}-done'
+            image: '{{ image }}'
+            url: /lovelace/laundry   # your laundry view
+            push:
+              interruption-level: time-sensitive
+              sound: default
+  mode: queued
+  max: 5

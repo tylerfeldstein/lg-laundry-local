@@ -1,0 +1,214 @@
+"""The iPhones' Live Activities in a real Home Assistant (Docker), with simulated appliances, phones and push server:
+
+    python3 tests/end-to-end/phones.py cycle    a wash, swiped away on one phone, with a restart in the middle
+    python3 tests/end-to-end/phones.py after    a restart after the end, an old card, a cancelled cycle
+    python3 tests/end-to-end/phones.py preview  the action that plays a cycle on one phone
+
+They can run at the same time. HA_IMAGE picks another Home Assistant.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import re
+import sys
+import threading
+import time
+import urllib.request
+
+import run
+from run import ALIAS, DRYER, ROOT, WASHER, Appliance, Home
+
+CARD, PREVIEW = "laundry-washer", "laundry-preview"
+pushes: list[dict] = []
+
+
+class PushServer(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        assert "webhook_id" in body["registration_info"]
+        pushes.append(body)
+        data = body.get("data") or {}
+        print(f"      {body['push_token']}: {data.get('event', 'notification')} {data.get('tag')} | {body.get('title')} | {data.get('critical_text')} | {data.get('progress')}", flush=True)
+        reply = b'{"rateLimits": {"successful": 1, "maximum": 500, "errors": 0, "resetsAt": "2099-01-01T00:00:00Z"}}'
+        self.send_response(201)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(reply)))
+        self.end_headers()
+        self.wfile.write(reply)
+
+    def log_message(self, *args) -> None:
+        pass
+
+
+class Phones:
+    def __init__(self, home: Home, port: int) -> None:
+        self.home, self.port, self.webhooks = home, port, {}
+
+    def add(self, name: str, iphone: bool = True) -> None:
+        app = {"push_token": name, "push_url": f"http://host.docker.internal:{self.port}/push"}
+        said = self.home.api("POST", "/api/mobile_app/registrations", {
+            "app_id": "app", "app_name": "Home Assistant", "app_version": "2026.12.0", "device_name": name, "device_id": name,
+            "manufacturer": "Apple" if iphone else "Google", "model": "phone", "os_name": "iOS" if iphone else "Android",
+            "os_version": "27", "supports_encryption": False, "app_data": {**app, **({"start_live_activity_token": "s"} if iphone else {})},
+        })
+        self.webhooks[name] = said["webhook_id"]
+
+    def tell(self, name: str, kind: str, **data) -> None:
+        self.home.api("POST", f"/api/webhook/{self.webhooks[name]}", {"type": kind, "data": data})
+
+    def has_card(self, name: str, tag: str = CARD) -> None:
+        self.tell(name, "live_activity_token", tag=tag, push_token="t", expires_at=time.time() + 8 * 3600)
+
+
+def events(since: int = 0, phone: str | None = None, tag: str | None = None) -> list[str]:
+    return [
+        p["data"].get("event", "notification") for p in pushes[since:]
+        if phone in (None, p["push_token"]) and tag in (None, p["data"].get("tag"))
+    ]
+
+
+def ok(condition: object, text: str) -> None:
+    assert condition, text
+    print(f"ok  {text}", flush=True)
+
+
+async def connect(home: Home, kind: str, did: str, model: str | None = None) -> Appliance:
+    machine = Appliance(kind, did, model, [])
+    server = await machine.enroll(("127.0.0.1", home.ports[443]))
+    machine.task = asyncio.create_task(run._mqtt(machine, server, home.ports[8886]))
+    await asyncio.wait_for(machine.deployed.wait(), 30)
+    return machine
+
+
+async def play(machine: Appliance, frames: list[str], gap: float) -> None:
+    for frame in frames:
+        machine.frames = [frame]
+        machine.report()
+        await asyncio.sleep(gap)
+
+
+def recording(name: str) -> list[str]:
+    lines = [json.loads(x).get("data", "") for x in (ROOT / "tests/recordings" / name).read_text().splitlines()]
+    return [x for x in lines if len(x) > 60 and (name.startswith("dryer") or "200A0042" in x.upper())]
+
+
+async def cycle(home: Home, phones: Phones, wash: list[str]) -> None:
+    for name in ("Holder", "Swiper"):
+        phones.add(name)
+    phones.add("Droid", iphone=False)
+    washer = await connect(home, "washer", WASHER, "FATIU21019")
+    half = len(wash) // 2
+    playing = asyncio.create_task(play(washer, wash[:half], 0.25))
+    await asyncio.to_thread(run.until, lambda: "start" in events(phone="Holder"), 20, "the card to start")
+    first = pushes[0]["data"]
+    ok(first["critical_text"] in first["alert"]["body"] and first["url"] == "/lovelace/laundry", "it starts with the finish time")
+    await asyncio.sleep(4)
+    ok("update" not in events(), "no change before a phone has told of its card")
+    phones.has_card("Holder")
+    phones.has_card("Swiper")
+    await asyncio.to_thread(run.until, lambda: "update" in events(phone="Swiper"), 20, "a change")
+    phones.tell("Swiper", "live_activity_dismissed", tag=CARD)
+    await asyncio.sleep(0.5)
+    swiped = len(pushes)
+    await playing
+    await asyncio.sleep(4)
+    ok("update" in events(swiped, "Holder") and not events(swiped, "Swiper"), "swiped away, it stays away")
+
+    before = len(pushes)
+    washer.task.cancel()
+    await asyncio.to_thread(home.restart)
+    washer = await connect(home, "washer", WASHER, "FATIU21019")
+    await play(washer, wash[half:-14], 0.2)
+    await asyncio.sleep(4)
+    ok(set(events(before)) == {"update"} and "Wash" in pushes[before]["message"], "after a restart it goes on, with all its stages")
+
+    dryer = await connect(home, "dryer", DRYER)
+    await play(dryer, recording("dryer-normal.jsonl")[:2], 1)
+    await play(washer, wash[-14:], 0.4)
+    await asyncio.sleep(5)
+    ok(events(phone="Holder", tag="laundry-dryer") == ["start"], "the dryer has a card of its own")
+    end = next(p for p in pushes[before:] if p["data"].get("event") == "end")
+    ok(end["title"] == "Washer done" and end["data"]["progress"] == 100 and end["data"]["alert"] == {"title": ""}, "it ends as done, silently")
+    ok(sorted(p["push_token"] for p in pushes if "event" not in p["data"]) == ["Droid", "Holder", "Swiper"], "one notification for each phone")
+    ok(all(p["data"]["silent"] is True for p in pushes if p["data"].get("event") == "update"), "every change was silent")
+    ok([events(phone=x, tag=CARD).count("start") for x in ("Holder", "Swiper", "Droid")] == [1, 1, 0], "one start for each iPhone")
+    washer.task.cancel()
+    dryer.task.cancel()
+
+
+async def after(home: Home, phones: Phones, wash: list[str]) -> None:
+    phones.add("Holder")
+    washer = await connect(home, "washer", WASHER, "FATIU21019")
+    await play(washer, [wash[60], wash[-3]], 4)
+    said = len(pushes)
+    await play(washer, wash[-2:-1], 5)
+    ok([e for e in events(said, tag="laundry-washer-done")] == ["notification"], "done is said once, also without a card")
+
+    said = len(pushes)
+    washer.task.cancel()
+    await asyncio.to_thread(home.restart)
+    washer = await connect(home, "washer", WASHER, "FATIU21019")
+    await play(washer, wash[-2:], 1)
+    await asyncio.sleep(4)
+    ok(not events(said), "a restart after the end says nothing again")
+
+    phones.has_card("Holder")
+    await play(washer, [wash[0], wash[8], wash[9]], 1)
+    await asyncio.sleep(4)
+    ok(events(said) == ["end", "start"], "a card that was left is replaced")
+
+    phones.has_card("Holder")
+    said = len(pushes)
+    await play(washer, [wash[0]], 5)
+    ok(events(said) == ["end"] and pushes[-1]["data"]["dismissal_date"] <= time.time(), "cancelled, the card goes, and nothing says it is done")
+    washer.task.cancel()
+
+
+async def preview(home: Home, phones: Phones, wash: list[str]) -> None:
+    phones.add("Holder")
+    phones.add("Other")
+    device = post(home, "/api/template", {"template": "{{ device_id('Holder') }}"})
+    playing = asyncio.create_task(asyncio.to_thread(post, home, "/api/services/lg_laundry/preview_live_activity", {"device_id": device, "appliance": "dryer"}))
+    await asyncio.to_thread(run.until, lambda: events(tag=PREVIEW), 20, "the preview")
+    phones.has_card("Holder", PREVIEW)
+    await playing
+    ok(events(tag=PREVIEW) == ["start", "update", "update", "update", "end"], "the preview plays a cycle")
+    ok(not events(phone="Other"), "only on the phone that was chosen")
+
+
+def post(home: Home, path: str, body: dict) -> str:
+    request = urllib.request.Request(home.url + path, json.dumps(body).encode())
+    request.add_header("Content-Type", "application/json")
+    request.add_header("Authorization", f"Bearer {home.token}")
+    with urllib.request.urlopen(request, timeout=150) as reply:
+        return reply.read().decode()
+
+
+def main() -> None:
+    part = {"cycle": cycle, "after": after, "preview": preview}[sys.argv[1]]
+    server = ThreadingHTTPServer(("0.0.0.0", 0), PushServer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    finished = (ROOT / "examples/home-assistant/laundry-finished.yaml").read_text()
+    home = Home(
+        "mobile_app:\nautomation:\n" + "".join(f"  {x}\n" for x in finished.splitlines()) + "homeassistant:\n  country: US\n"
+        "lg_laundry:\n  live_activity:\n    open: /lovelace/laundry\n  appliances:\n"
+        f"    - {{id: {WASHER}, name: Washer, type: washer}}\n    - {{id: {DRYER}, name: Dryer, type: dryer}}\n"
+    )
+    try:
+        home.start(443, 8886, args=("--network-alias", ALIAS["common"], "--add-host", "host.docker.internal:host-gateway"))
+        asyncio.run(part(home, Phones(home, server.server_port), recording("washer-towels-extra-rinse.jsonl")))
+        problems = [x for x in home.logs().splitlines() if re.search(r"ERROR|Traceback|blocking call|\| push_failed \|", x)]
+        ok(not problems, "no errors in the log" + "".join(f"\n{x}" for x in problems[-10:]))
+        print(f"PASSED: iPhones, {sys.argv[1]}")
+    except BaseException:
+        print(home.logs()[-4000:])
+        raise
+    finally:
+        home.close()
+
+
+if __name__ == "__main__":
+    main()

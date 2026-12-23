@@ -12,6 +12,7 @@ Everything goes under `lg_laundry:` in `configuration.yaml`, and takes effect af
 | `mqtt_port` | The port for the appliances' MQTT connections, default 8886 |
 | `mqtt_host` | The name the appliances connect to for MQTT, default `common.lgthinq.com`. Another name needs its own DNS record |
 | `mqtt_server` | `ssl://<name>:<port>` of your own broker, instead of the built-in server ([server-setup.md](server-setup.md)). Not together with `mqtt_host` and `mqtt_port` |
+| `live_activity` | Shows running cycles on iPhones ([iphone.md](iphone.md)). Optional under it: `open`, the page a tap opens, such as `/lovelace/laundry` |
 | `api_server` | Default `https://common.lgthinq.com`. The appliances ask that name whatever you set |
 
 An appliance keeps the MQTT server it was told at setup. After a change of `mqtt_host`, `mqtt_port` or `mqtt_server`,
@@ -74,4 +75,9 @@ isn't known has status and times, or nothing, until it gets a [model file](other
 
 `running` is on from `detecting`/`drying` until `done`, through a pause.
 
-Monitoring only: you can't start or stop a machine from Home Assistant.
+## Actions
+
+`lg_laundry.preview_live_activity` plays a cycle on one iPhone; it is there when `live_activity:` is on. `device_id` is the
+phone, `appliance` is `washer` (default) or `dryer`.
+
+Nothing else: you can't start or stop a machine from Home Assistant.

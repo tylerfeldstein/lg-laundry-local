@@ -518,5 +518,29 @@
         "name": "Water Plus"
       }
     }
+  },
+  "services": {
+    "preview_live_activity": {
+      "name": "Preview the Live Activity",
+      "description": "Plays a whole cycle on one iPhone in under two minutes, without running a machine.",
+      "fields": {
+        "device_id": {
+          "name": "Phone",
+          "description": "An iPhone or iPad with the Home Assistant app."
+        },
+        "appliance": {
+          "name": "Appliance",
+          "description": "The machine to show."
+        }
+      }
+    }
+  },
+  "selector": {
+    "appliance": {
+      "options": {
+        "washer": "Washer",
+        "dryer": "Dryer"
+      }
+    }
   }
 }

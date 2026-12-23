@@ -224,7 +224,8 @@ choose washer or dryer.
 
 <img src="images/card.png" width="620" alt="The card for a washer that is washing and a dryer that is drying">
 
-[card.md](card.md) has the card's options, an automation for a "finished" alert and an iPhone Live Activity.
+[card.md](card.md) has the card's options. [iphone.md](iphone.md) puts the running cycle on your iPhone's Lock Screen, and
+notifies you when a load is done.
 [reference.md](reference.md) lists every entity and option.
 
 ## Updating
@@ -236,6 +237,8 @@ don't have to be set up again, and your configuration stays valid:
   server, remove `mqtt_server`, point the DNS record at Home Assistant and set each appliance up again.
 - **If your CA is in `/etc/lg-laundry-ca`,** the default before version 1.1.0, it is still used from there.
 - **If you copied the card into `config/www/laundry/`,** remove that copy ([card.md](card.md#install)).
+- **If you use the automation *Laundry Live Activity*** from before 1.5.0, replace it
+  ([iphone.md](iphone.md#coming-from-the-automation-of-14-or-earlier)).
 
 ## When to set an appliance up again
 
