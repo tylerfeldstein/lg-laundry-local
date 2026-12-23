@@ -93,33 +93,42 @@ let model;
 const loadModel = () => (model ||= import(beside("laundry-machine-3d.js")));
 
 const STYLE = `
-  :host { display: block; }
-  ha-card { display: block; container-type: inline-size; overflow: hidden; cursor: pointer; }
-  .wrap { display: grid; grid-template-columns: minmax(136px, 42%) 1fr; gap: 8px 18px; padding: 16px 18px 18px 10px; align-items: center; }
-  .art { margin: -10px -6px -10px -4px; }
-  @container (max-width: 310px) { .wrap { grid-template-columns: 1fr; padding: 14px; } .art { width: 100%; max-width: 230px; margin: -8px auto; } }
-  .art canvas { width: 100%; aspect-ratio: 76 / 100; display: block; transition: opacity .6s, filter .6s; }
+  /* Every part has a place of its own that is there whether or not it has something to show, and text that doesn't fit is cut
+     off. So the height depends on the card's width only: never on the machine, its state or its settings. */
+  :host { display: block; height: 100%; }
+  ha-card { display: grid; align-items: center; height: 100%; box-sizing: border-box; container-type: inline-size; overflow: hidden; cursor: pointer; }
+  .wrap { display: grid; grid-template-columns: minmax(136px, 42%) minmax(0, 1fr); gap: 8px 18px; padding: 16px 18px 16px 10px; align-items: center; }
+  .art { margin: -10px -6px -10px -4px; aspect-ratio: 76 / 100; }
+  .art canvas { width: 100%; height: 100%; display: block; transition: opacity .6s, filter .6s; }
   .s-unavailable .art canvas { opacity: .5; filter: grayscale(.7); }
-  .name { font-size: 0.95em; color: var(--secondary-text-color); display: flex; align-items: center; gap: 6px; }
-  .name .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--disabled-color, #666); }
-  .running .name .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-  .status { font-size: 1.7em; font-weight: 600; line-height: 1.2; margin-top: 2px; }
-  .course { color: var(--secondary-text-color); margin-top: 2px; min-height: 1.2em; }
-  .time { margin-top: 14px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  .time .big { font-size: 2.1em; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-  .time .small { color: var(--secondary-text-color); }
+  .info { min-width: 0; }
+  .name, .status, .big, .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-size: 0.95em; line-height: 1.4; height: 1.4em; color: var(--secondary-text-color); }
+  .name .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; background: var(--disabled-color, #666); }
+  .running .name .dot { background: var(--accent); }
+  .ended .name .dot { background: var(--success-color, #43a047); }
+  .has-error .name .dot { background: var(--error-color, #db4437); }
+  .status { font-size: clamp(1.25em, 6.2cqi, 1.7em); font-weight: 600; line-height: 1.25; height: 1.25em; margin-top: 2px; }
+  .course { --lines: 2; color: var(--secondary-text-color); margin-top: 4px; font-size: 0.95em; line-height: 1.35; height: calc(var(--lines) * 1.35em);
+            overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
+  .big { margin-top: 10px; font-size: clamp(1.5em, 7.5cqi, 2.1em); line-height: 1.2; height: 1.2em; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .quiet .big { color: var(--secondary-text-color); }
+  .small { font-size: 0.95em; line-height: 1.4; height: 1.4em; color: var(--secondary-text-color); }
   .bar { height: 6px; border-radius: 3px; background: var(--divider-color, rgba(127,127,127,.25)); margin-top: 10px; overflow: hidden; }
   .bar div { height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width 1s; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 8px; border-radius: 14px; font-size: 0.85em;
-          background: var(--secondary-background-color, rgba(127,127,127,.12)); color: var(--primary-text-color); }
-  .chip ha-icon { --mdc-icon-size: 16px; color: var(--accent); }
-  .error { display: none; margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(219,68,55,.15); color: var(--error-color, #db4437); }
-  .has-error .error { display: block; }
+  .ended .bar div { background: var(--success-color, #43a047); }
+  .has-error .bar div { background: var(--error-color, #db4437); }
+  .chips { display: flex; gap: 6px; margin-top: 12px; height: 28px; overflow: hidden; }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 28px; max-width: 100%; padding: 0 10px 0 8px;
+          border-radius: 14px; font-size: 0.85em; white-space: nowrap; background: var(--secondary-background-color, rgba(127,127,127,.12)); color: var(--primary-text-color); }
+  .chip.more { padding: 0 8px; }
+  .chip ha-icon { --mdc-icon-size: 16px; flex: none; width: 16px; height: 16px; display: inline-flex; color: var(--accent); }
+  @container (max-width: 380px) { .course { --lines: 3; } }
+  @container (max-width: 310px) { .wrap { grid-template-columns: minmax(0, 1fr); padding: 14px; } .art { width: 100%; max-width: 230px; margin: -8px auto; } .course { --lines: 2; } }
   [hidden] { display: none !important; }
 
   /* the drawing without WebGL: the parts of washer.svg and dryer.svg that show something */
-  .art svg { width: 100%; height: auto; display: block; transition: opacity .6s, filter .6s; }
+  .art svg { width: 100%; height: 100%; display: block; transition: opacity .6s, filter .6s; }
     .art svg .ring { stroke: var(--accent); stroke-dasharray: calc(var(--done) * 100) 100; transition: stroke-dasharray 1s; }
   .art svg .water { opacity: 1; transform: translateY(calc((1 - var(--water)) * 90px)); fill: var(--tint); transition: transform 3s ease-in-out; }
   .art svg .heat { opacity: var(--heat); transition: opacity 2s; }
@@ -152,12 +161,12 @@ class LaundryMachineCard extends HTMLElement {
           <div class="art"></div>
           <div class="info">
             <div class="name"><span class="dot"></span><span class="label"></span></div>
-            <div class="status"></div>
+            <div class="status"><span></span></div>
             <div class="course"></div>
-            <div class="time"><span class="big"></span><span class="small"></span></div>
+            <div class="big"></div>
+            <div class="small"></div>
             <div class="bar"><div></div></div>
             <div class="chips"></div>
-            <div class="error">The machine reports an error. Check its display.</div>
           </div>
         </div>
       </ha-card>`;
@@ -175,7 +184,7 @@ class LaundryMachineCard extends HTMLElement {
     this._still.addEventListener("change", this._onStill);
     this._seen = new IntersectionObserver(([entry]) => { this._onScreen = entry.isIntersecting; this._view?.show(this._onScreen); });
     this._seen.observe(this);
-    this._sized = new ResizeObserver(() => this._view?.resize());
+    this._sized = new ResizeObserver(() => { this._view?.resize(); this.fit(); });
     this._sized.observe(this);
     if (this.shadowRoot && this._drawing) this.start();
   }
@@ -282,10 +291,11 @@ class LaundryMachineCard extends HTMLElement {
     const temp = this.value("temperature");
     const spin = this.value("spin");
     const soil = this.value("soil_level");
-    const error = this.on("error");
+    const failed = this.on("error") || state === "error";
     const steam = running && !held && (this.on("steam") || this.on("turbo_steam") || /steam/.test(course?.state || ""));
     const off = ["off", "unavailable"].includes(state);
-    this.$(".wrap").className = ["wrap", kind, `s-${state}`, running && "running", off && "off", ended && "ended", error && "has-error",
+    this.$(".wrap").className = ["wrap", kind, `s-${state}`, running && "running", off && "off", ended && "ended", failed && "has-error",
+      !running && !ended && !failed && state !== "delayed" && "quiet",
       !off && state !== "unknown" && load(course?.state) !== "none" && "loaded"].filter(Boolean).join(" ");
 
     // the drawing
@@ -294,7 +304,6 @@ class LaundryMachineCard extends HTMLElement {
     const code = this.get("binary_sensor", "error")?.attributes.error;
     const options = course?.attributes.options || [];
     const index = course ? options.indexOf(course.state) : -1;
-    const failed = error || state === "error";
     this._drawing = {
       state, phase, held, ended, door: state === "door_open_pause", error: failed,
       progress: Math.min(1, progress / 100),
@@ -318,7 +327,7 @@ class LaundryMachineCard extends HTMLElement {
 
     // the words
     this.$(".label").textContent = this.config.name;
-    this.$(".status").textContent = !status ? "Not found" : state === "unavailable" ? "Unavailable"
+    this.$(".status span").textContent = !status ? "Not found" : state === "unavailable" ? "Unavailable"
       : state === "unknown" ? "No report yet" : this.text(status, this.config.preview);
     const parts = [course && this.text(course)];
     if (temp && temp.state !== "none") parts.push(washer ? this.text(temp) : `${this.text(temp)} heat`);
@@ -337,12 +346,15 @@ class LaundryMachineCard extends HTMLElement {
     if (timeDry && course?.state === "time_dry") {   // the length set, adjusted by More/Less Time
       parts.push(`${Number(timeDry.state) + Number(this.value("more_less_time")?.state || 0)} min`);
     }
-    // what the panel is set to; left out while off, when the machine still holds the last load's settings
-    this.$(".course").textContent = state === "off" || state === "unavailable" ? "" : parts.filter(Boolean).join(" · ");
 
-    let big = "", small = "";
-    if (running) {
-      big = remaining >= 60 ? `${Math.floor(remaining / 60)} h ${remaining % 60} min` : `${remaining} min`;
+    // The time, or what there is to say in its place. Each line is always there, see STYLE.
+    const length = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+    let about = parts.filter(Boolean).map((part) => part.replaceAll(" ", "\u00a0")).join("\u00a0· "), big = "–", small = "";
+    if (failed) {
+      big = code || "–";
+      small = `See the ${kind}'s display`;
+    } else if (running) {
+      big = length(remaining);
       const finish = this.value("finishes_at");
       small = held ? `left · ${state === "door_open_pause" ? "door open" : "paused"}`
         : finish ? `left · done at ${this.clock(new Date(finish.state))}` : "left";
@@ -350,40 +362,63 @@ class LaundryMachineCard extends HTMLElement {
       // finishes_at holds the real end once the cycle is over; last_changed would move on a restart or done → wrinkle_care
       const finished = this.value("finishes_at");
       big = this.clock(new Date(finished ? finished.state : status.last_changed));
-      small = "finished" + (this.on("wrinkle_care") ? " · Wrinkle Care keeps it tumbling" : "");
+      small = "finished";
     } else if (state === "delayed" && delay) {
-      big = delay >= 60 ? `${Math.floor(delay / 60)} h ${delay % 60} min` : `${delay} min`;
+      big = length(delay);
       small = "until it starts";
     } else if (!status) {
-      small = `There is no sensor.${this.config.prefix}_status. Set the entity prefix in the card's settings.`;
+      about = "Set the entity prefix in the card's settings.";
+      small = `No sensor.${this.config.prefix}_status`;
     } else if (state === "unknown") {
-      small = `Turn the ${kind} on or press a button on it.`;
+      about = `Turn the ${kind} on or press a button on it.`;
+    } else if (state === "unavailable") {
+      about = "";
     } else {
       const last = this.value("cycle_time");
       const washes = this.value("washes_since_tub_clean");
-      small = [last && `Last cycle ${last.state} min`, washes && `${washes.state} washes since Tub Clean`]
-        .filter(Boolean).join(" · ");
+      // while off the machine still holds the last load's settings
+      if (state === "off") about = washes ? `${washes.state} washes since Tub Clean` : "";
+      if (last) [big, small] = [length(Number(last.state)), "last cycle"];
     }
-    this.$(".time .big").textContent = big;
-    this.$(".time .big").hidden = !big; // or its gap moves the small text to the right
-    this.$(".time .small").textContent = small;
-    this.$(".time").hidden = !big && !small;
-    this.$(".bar").hidden = !running;
-    this.$(".bar div").style.width = `${progress}%`;
+    this.$(".course").textContent = about;
+    this.$(".big").textContent = big;
+    this.$(".small").textContent = small;
+    this.$(".bar div").style.width = `${ended ? 100 : running || failed ? progress : 0}%`;
 
-    const chips = this.$(".chips");
-    chips.replaceChildren();
+    // One row: what needs attention first, and "+2" for what doesn't fit.
+    const chips = [];
+    for (const [name, label, icon] of REFILL) if (this.on(name)) chips.push(this.chip(icon, label));
     const more = this.value("more_less_time");
     if (running && more && Number(more.state) && course?.state !== "time_dry") {   // Time Dry already shows it
-      chips.append(this.chip("mdi:timer-plus-outline", `${Number(more.state) > 0 ? "+" : ""}${more.state} min`));
+      chips.push(this.chip("mdi:timer-plus-outline", `${Number(more.state) > 0 ? "+" : ""}${more.state} min`));
     }
     const rinses = Number(this.value("extra_rinse")?.state || 0);
-    if (rinses && (running || ended)) chips.append(this.chip("mdi:water-plus", `Extra Rinse +${rinses}`));
+    if (rinses && (running || ended)) chips.push(this.chip("mdi:water-plus", `Extra Rinse +${rinses}`));
     for (const [name, label, icon] of OPTIONS) {
-      if (this.on(name) && (running || ended)) chips.append(this.chip(icon, label));
+      if (this.on(name) && (running || ended)) chips.push(this.chip(icon, label));
     }
-    for (const [name, label, icon] of REFILL) if (this.on(name)) chips.append(this.chip(icon, label));
-    chips.hidden = !chips.children.length;
+    this._chips = chips;
+    this.fit();
+  }
+
+  fit() {
+    const row = this._chips && this.$(".chips");
+    if (!row?.clientWidth) return; // not on the page yet: the ResizeObserver calls again
+    // a long status ("Dispensing detergent") gets smaller letters; its line keeps its height
+    const status = this.$(".status"), words = status.firstChild;
+    words.style.fontSize = "";
+    for (let size = 95; size >= 55 && words.offsetWidth > status.clientWidth; size -= 5) words.style.fontSize = `${size}%`;
+    const shown = [...this._chips];
+    row.replaceChildren(...shown);
+    while (shown.length > 1 && row.scrollWidth > row.clientWidth) {
+      shown.pop();
+      const hidden = this._chips.slice(shown.length);
+      const more = document.createElement("span");
+      more.className = "chip more";
+      more.textContent = `+${hidden.length}`;
+      more.title = hidden.map((c) => c.textContent).join(", ");
+      row.replaceChildren(...shown, more);
+    }
   }
 
   chip(icon, label) {

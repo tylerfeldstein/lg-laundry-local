@@ -3,6 +3,8 @@
        python3 -m http.server 8000      then http://localhost:8000/dev/states.html
      ?state=washing,done  only these     ?kind=dryer     ?theme=dark     ?width=420  a card's width
      ?finish=white   ?flat=1  without WebGL   ?course=towels   ?temperature=hot   ?spin=low   ?steam=1   ?turbowash=1   ?progress=70   ?picture=1  the drawing only
+     ?busy=1  every option on, with the longest settings
+     It says at the top whether all cards have the same height: they have to, whatever the machine does.
      dev/pictures.mjs makes the still pictures with it. -->
 <meta charset="utf-8"><title>Every state</title>
 <style>
@@ -13,6 +15,7 @@
   figure { margin: 0; } figcaption { opacity: .6; margin: 0 0 4px 4px; }
   ha-card { background: var(--card); border: 1px solid var(--divider-color); border-radius: 12px; }
 </style>
+<p id="heights"></p>
 <main></main>
 <script type="module">
   if (new URLSearchParams(location.search).get("flat")) HTMLCanvasElement.prototype.getContext = () => null;
@@ -42,6 +45,10 @@
     else { sensor("temperature", get("temperature", "mid_high")); sensor("dry_level", "normal"); sensor("delay", state === "delayed" ? 190 : 0); }
     flag("error", state === "error", { error: state === "error" ? (washer ? "OE" : "d80") : null });
     flag("remote_start", washer); flag("child_lock", get("lock")); flag("steam", get("steam")); flag("turbowash", get("turbowash"));
+    if (get("busy")) {
+      sensor("rinse", "rinse_hold"); sensor("drying_mode", "low_temperature"); sensor("extra_rinse", 2); sensor("more_less_time", 10);
+      for (const n of ["detergent_refill", "softener_refill", "wrinkle_care", "energy_saver", "turbo_steam", "reduce_static", "turbowash", "steam", "pre_wash"]) flag(n, true);
+    }
     if (!washer && !get("still")) flag("drum_turning", ["drying", "cooling", "wrinkle_care"].includes(state));
     return { states, themes: { darkMode: dark }, locale: { language: "en" },
       formatEntityState: (s) => Object.values(names).map((n) => n.state?.[s.state]).find(Boolean) || title(s.state) };
@@ -58,4 +65,10 @@
     card.hass = hassFor(kind, state);
     figure.append(card); document.querySelector("main").append(figure); window.cards.push(card);
   }
+
+  if (get("picture")) document.querySelector("#heights").remove();
+  else new ResizeObserver(() => {
+    const heights = [...new Set(window.cards.map((card) => card.offsetHeight))];
+    document.querySelector("#heights").textContent = heights.length === 1 ? `All cards are ${heights[0]} px high.` : `The heights differ: ${heights.join(", ")} px.`;
+  }).observe(document.querySelector("main"));
 </script>
