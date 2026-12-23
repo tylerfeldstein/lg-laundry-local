@@ -23,7 +23,8 @@ describe('ensureSetupKey', () => {
   it('creates an RSA key pair once and keeps it', () => {
     const a = ensureSetupKey(dir)
     expect(a.publicKeyPem).toMatch(/^-----BEGIN PUBLIC KEY-----\n[\s\S]+\n-----END PUBLIC KEY-----\n$/)
-    expect(statSync(a.keyFile).mode & 0o077).toBe(0)
+    // Windows has no such modes. There the key is as private as the folder it is in.
+    if (process.platform !== 'win32') expect(statSync(a.keyFile).mode & 0o077).toBe(0)
     expect(ensureSetupKey(dir).publicKeyPem).toBe(a.publicKeyPem)
   })
 

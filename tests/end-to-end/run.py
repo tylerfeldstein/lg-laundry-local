@@ -12,9 +12,11 @@ HA_IMAGE picks another Home Assistant.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import signal
 import socket
@@ -102,10 +104,18 @@ class Home:
 
     def publish(self, *ports: int) -> list[str]:
         """Docker options for `ports`. The port on this machine is chosen here, so that it stays after a restart."""
-        for port in ports:
-            with socket.socket() as probe:
-                probe.bind(("127.0.0.1", 0))
-                self.ports[port] = probe.getsockname()[1]
+        # Below the ports that systems give to outgoing connections, and all held until the last one is chosen: a port that
+        # is let go too early can be taken before Docker gets to it.
+        with contextlib.ExitStack() as held:
+            for port in ports:
+                probe = held.enter_context(socket.socket())
+                while True:
+                    try:
+                        probe.bind(("127.0.0.1", number := random.randint(20000, 32000)))
+                        break
+                    except OSError:
+                        continue
+                self.ports[port] = number
         return [a for p in ports for a in ("-p", f"127.0.0.1:{self.ports[p]}:{p}")]
 
     def start(self, *ports: int, args: tuple[str, ...] = (), network: str | None = None) -> None:
