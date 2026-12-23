@@ -129,7 +129,7 @@ class ApplianceView(HomeAssistantView):
         if any(slugify(a.name) == slugify(name) for a in hub.appliances.values() if a.did != did):
             return self.json_message("Another appliance has this name", HTTPStatus.CONFLICT)
         added[did] = {CONF_ID: did, CONF_NAME: name, CONF_TYPE: kind}
-        await _save(request, entry, {CONF_APPLIANCES: list(added.values())})
+        await _save_appliances(request, entry, list(added.values()))
         persistent_notification.async_dismiss(request.app[KEY_HASS], f"{DOMAIN}_{did}")
         log.info("added", "The setup tool added the appliance", did, type=kind)
         return self.json({CONF_ID: did})
@@ -143,7 +143,7 @@ class ApplianceView(HomeAssistantView):
         devices = dr.async_get(request.app[KEY_HASS])
         if device := devices.async_get_device(identifiers={(DOMAIN, did)}):
             devices.async_remove_device(device.id)
-        await _save(request, entry, {CONF_APPLIANCES: list(added.values())})
+        await _save_appliances(request, entry, list(added.values()))
         return self.json({CONF_ID: did})
 
 
@@ -272,12 +272,21 @@ class CertificateView(HomeAssistantView):
         )
 
 
-async def _save(request: web.Request, entry: ConfigEntry, options: dict) -> None:
-    if all(entry.options.get(key) == value for key, value in options.items()):
+async def _save_appliances(request: web.Request, entry: ConfigEntry, appliances: list[dict]) -> None:
+    """Makes their entities. The ones that are connected stay connected."""
+    if entry.options.get(CONF_APPLIANCES) == appliances:
         return
-    entries = request.app[KEY_HASS].config_entries
-    entries.async_update_entry(entry, options={**entry.options, **options})
-    await entries.async_reload(entry.entry_id)
+    hass, hub = request.app[KEY_HASS], entry.runtime_data
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_APPLIANCES: appliances})
+    settings = hass.data[DOMAIN]
+    settings.kept = hub if hub.stop_poll is not None else None  # with your own broker it may not have started yet
+    try:
+        await hass.config_entries.async_reload(entry.entry_id)
+    finally:
+        if settings.kept is hub:  # nobody took it over
+            settings.kept = None
+            if entry.state is not ConfigEntryState.LOADED:
+                await hub.async_stop()
 
 
 class RecordsView(HomeAssistantView):

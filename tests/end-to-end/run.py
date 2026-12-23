@@ -2,6 +2,7 @@
 `pip install cryptography`:
 
     python3 tests/end-to-end/run.py                          the built-in server
+    python3 tests/end-to-end/run.py changes                  machines are added, renamed and removed, and stay connected
     python3 tests/end-to-end/run.py proxy nginx              the built-in MQTT server behind your own proxy
     python3 tests/end-to-end/run.py broker 2                 your own Mosquitto (that version), HTTPS from the integration
     python3 tests/end-to-end/run.py broker 2.0 nginx         your own Mosquitto and proxy (nginx, caddy or traefik)
@@ -314,6 +315,79 @@ def built_in() -> None:
         home.close()
 
 
+async def changes(home: Home) -> None:
+    """What the setup changes while machines are connected cuts none of them off."""
+    washing = fixture("washer-towels-extra-rinse.jsonl")
+    machines = [Appliance("washer", WASHER, "FATIU21019", [washing]), Appliance("dryer", DRYER, frames=[fixture("dryer-normal.jsonl")])]
+    times: dict[str, int] = {}
+
+    async def live(machine: Appliance) -> None:
+        server = await machine.enroll(("127.0.0.1", home.ports[443]))
+        while True:
+            times[machine.did] = times.get(machine.did, 0) + 1
+            with contextlib.suppress(OSError):
+                await _mqtt(machine, server, home.ports[8886])
+            await asyncio.sleep(0.2)
+
+    async def call(method: str, path: str, body: dict | None = None) -> dict:
+        return await asyncio.to_thread(home.api, method, f"/api/lg_laundry/{path}", body)
+
+    async def seen() -> dict[str, dict]:
+        return {a["id"]: a for a in (await call("GET", "appliances"))["appliances"]}
+
+    tasks = [asyncio.create_task(live(m)) for m in machines]
+    run = asyncio.to_thread
+    try:
+        await asyncio.wait_for(asyncio.gather(*(m.deployed.wait() for m in machines)), 40)
+        await asyncio.sleep(3)
+        before = dict(times)
+        await call("PUT", f"appliances/{WASHER}", {"name": "Washer", "type": "washer"})
+        # This model reports only a change, so what it said before counts.
+        await run(expect, home, "sensor.washer_status", (await seen())[WASHER]["state"], 5)
+        assert (await seen())[WASHER]["state"] not in (None, "off"), await seen()
+        await call("PUT", f"appliances/{DRYER}", {"name": "Dryer", "type": "dryer"})
+        await run(expect, home, "sensor.dryer_status", "drying", 10)
+        assert all(a["connected"] for a in (await seen()).values()), await seen()
+        await call("PUT", f"appliances/{WASHER}", {"name": "Laundry room", "type": "washer"})
+        assert (await seen())[WASHER]["name"] == "Laundry room" and (await seen())[WASHER]["connected"]
+        await call("PUT", "live_activity", {"open": "/"})
+        await call("PUT", "live_activity", {"open": None})
+        await call("DELETE", f"appliances/{DRYER}")
+        there = await call("GET", "appliances")
+        assert [a["id"] for a in there["appliances"]] == [WASHER] and [a["id"] for a in there["new"]] == [DRYER], there
+        await run(until, lambda: home.state("sensor.dryer_status") is None, 5, "its entities to go")
+        await call("PUT", f"appliances/{DRYER}", {"name": "Dryer", "type": "dryer"})
+        await run(expect, home, "sensor.dryer_status", "drying", 10)
+        await run(expect, home, "sensor.washer_course", home.state("sensor.washer_course"), 5)
+        assert times == before, f"they had to connect again: {before} {times}"
+        print("ok  added, renamed, removed and added again, and nobody had to connect again")
+        await run(home.restart)
+        await run(until, lambda: all(times[m.did] > before[m.did] for m in machines), 40, "them to come back after a restart")
+        await run(expect, home, "sensor.dryer_status", "drying")
+        errors = [x for x in home.logs().splitlines() if " ERROR " in x or "Traceback" in x]
+        assert not errors, "\n".join(errors)
+        assert not [t for t in tasks if t.done()], [t.exception() for t in tasks if t.done()]
+    finally:
+        for task in tasks:
+            task.cancel()
+
+
+def without_yaml() -> None:
+    home = Home("")
+    try:
+        home.start(443, 8886, args=("--network-alias", ALIAS["common"]))
+        flow = home.api("POST", "/api/config/config_entries/flow", {"handler": "lg_laundry"})
+        home.api("POST", f"/api/config/config_entries/flow/{flow['flow_id']}", {})
+        until(lambda: home.api("GET", "/api/lg_laundry/appliances") is not None, 30, "the integration")
+        asyncio.run(changes(home))
+        print("PASSED: changes")
+    except BaseException:
+        print(home.logs()[-6000:])
+        raise
+    finally:
+        home.close()
+
+
 MOSQUITTO = {
     # docs/server-setup.md, with a password file for Home Assistant on 1883.
     "2.0": "per_listener_settings true\nlistener 1883\nallow_anonymous false\npassword_file /m/passwords\nacl_file /m/acl\n"
@@ -435,6 +509,8 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that the containers are removed
     if sys.argv[1:2] == ["broker"]:
         own_broker(*sys.argv[2:3], (sys.argv[3:] or [None])[0])
+    elif sys.argv[1:2] == ["changes"]:
+        without_yaml()
     elif sys.argv[1:2] == ["proxy"]:
         own_proxy(sys.argv[2])
     else:

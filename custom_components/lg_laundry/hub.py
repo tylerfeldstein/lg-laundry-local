@@ -69,6 +69,7 @@ class Appliance:
     frames: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=200))  # the latest different ones
     records: deque[tuple[int, datetime, bytes]] = field(default_factory=lambda: deque(maxlen=500))  # numbered from 1
     warned: set[str] = field(default_factory=set)
+    unread: str = ""  # the latest status record while it isn't configured
 
     def warn_once(self, key: str, event: str, message: str, **details) -> None:
         if key not in self.warned:
@@ -90,19 +91,45 @@ class Hub:
 
     async def async_start(self) -> None:
         """Raises OSError if the transport can't start."""
-        registry = dr.async_get(self.hass)
         for appliance in self.appliances.values():
-            know(appliance.did, appliance.type)
-            # The ThinQ model it had last time, until it registers.
-            device = _device(registry, appliance)
-            appliance.thinq_model = device.model_id if device else None
-            self._set_layout(appliance, self.models.find(appliance.thinq_model))
+            self._prepare(appliance)
         await self.transport.async_start(self.async_message)
         self.stop_poll = async_track_time_interval(self.hass, self._poll, POLL)
         if self.transport.reconnect_at_start:
             # An appliance registers only when it connects, and reports only after that registration is answered.
             for appliance in self.appliances.values():
                 self.hass.async_create_task(self._kick(appliance, KICK_TRIES))
+
+    def _prepare(self, appliance: Appliance) -> None:
+        know(appliance.did, appliance.type)
+        # The ThinQ model it had last time, until it registers.
+        device = _device(dr.async_get(self.hass), appliance)
+        appliance.thinq_model = device.model_id if device else None
+        self._set_layout(appliance, self.models.find(appliance.thinq_model))
+
+    @callback
+    def async_configure(self, configured: dict[str, Appliance]) -> None:
+        """Another list of appliances, or other names for them, while all of them stay connected."""
+        known = {**self.strangers, **self.appliances}
+        self.strangers = {
+            did: a for did, a in known.items() if did not in configured and a.registration and self.transport.connected(did) is not False
+        }
+        self.appliances = {}
+        for did, new in configured.items():
+            appliance = self.appliances[did] = known.get(did, new)
+            if appliance is new:
+                self._prepare(new)
+                continue
+            if appliance.type != new.type:
+                appliance.layout = appliance.status = None
+                appliance.records.clear()
+            appliance.name, appliance.type, appliance.model = new.name, new.type, new.model
+            know(did, appliance.type)
+            self._set_layout(appliance, self.models.find(appliance.thinq_model))
+            if appliance.unread:  # what it said before it was configured
+                data, appliance.unread = appliance.unread, ""
+                self._frame(appliance, data)
+                self._request_status(appliance)
 
     async def async_stop(self) -> None:
         if self.stop_poll is not None:
@@ -132,11 +159,15 @@ class Hub:
         appliance = self.appliances.get(did)
         if appliance is None:
             # A new one gets its registration answered too: until then its Wi-Fi light keeps blinking, as if the setup
-            # had failed. Its status waits until it is configured.
+            # had failed. Its latest status is kept until it is configured, because some report only when it changes.
             appliance = self.strangers.get(did)
             if appliance is None and cmd in ("preDeploy", "deploy"):
                 appliance = self._stranger(did, msg)
-            if appliance is None or cmd == "device_packet":
+            if appliance is None:
+                return
+            if cmd == "device_packet":
+                if appliances.record(data := str(msg.get("data", ""))) is not None:
+                    appliance.unread = data
                 return
         if cmd in ("preDeploy", "deploy"):
             self._registered(appliance, cmd, msg)

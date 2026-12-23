@@ -137,6 +137,7 @@ class _Settings:
     live_activity: ModuleType | None = None  # the module, when it is on
     showing: ConfigType | None = None  # what it is on with
     preview: object = None  # the sample that the setup plays
+    kept: Hub | None = None  # goes on through a reload, for another list of appliances
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -221,7 +222,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN].yaml = False
     settings: _Settings = hass.data[DOMAIN]
     conf = settings.conf
-    if CONF_MQTT_SERVER in conf:
+    kept, settings.kept = settings.kept, None
+    if kept is not None:
+        transport = kept.transport
+    elif CONF_MQTT_SERVER in conf:
         transport = Broker(hass)
     elif settings.enrollment is None:
         raise ConfigEntryError(settings.problem)
@@ -241,13 +245,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for old in er.async_entries_for_config_entry(registry, entry.entry_id):
         if old.domain == "switch" or (old.domain == "sensor" and old.unique_id.endswith("_cycles")):
             registry.async_remove(old.entity_id)
-    models = await hass.async_add_executor_job(Library)
-    for file, reason in await hass.async_add_executor_job(models.load_own, Path(hass.config.path(MODEL_FILES))):
-        log.error("model_file_unusable", "A model file can't be used", file=file, reason=reason)
-    hub = entry.runtime_data = Hub(hass, appliances, transport, models)
+    if kept is not None:
+        hub = entry.runtime_data = kept
+        hub.async_configure(appliances)
+    else:
+        models = await hass.async_add_executor_job(Library)
+        for file, reason in await hass.async_add_executor_job(models.load_own, Path(hass.config.path(MODEL_FILES))):
+            log.error("model_file_unusable", "A model file can't be used", file=file, reason=reason)
+        hub = entry.runtime_data = Hub(hass, appliances, transport, models)
 
     async def stop(*_) -> None:
-        await hub.async_stop()
+        if settings.kept is not hub:
+            await hub.async_stop()
 
     async def start_broker() -> None:
         try:
@@ -261,9 +270,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def unfollow() -> None:
         if hub.unfollow:
             hub.unfollow()
+            hub.unfollow = None
 
     entry.async_on_unload(unfollow)
-    if isinstance(transport, BuiltIn):
+    if isinstance(transport, BuiltIn) and kept is None:
         try:
             await hub.async_start()
         except OSError as err:
@@ -278,7 +288,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(stop)
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    if isinstance(transport, Broker):  # may wait minutes for the broker
+    if isinstance(transport, Broker) and kept is None:  # may wait minutes for the broker
         entry.async_create_background_task(hass, start_broker(), f"{DOMAIN} start")
     return True
 
