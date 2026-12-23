@@ -108,11 +108,15 @@ If the test fails, the page tells you what to try. The usual reasons are Docker 
 
 Your machines look for a server called `common.lgthinq.com`. With one DNS record, that name leads to your Home Assistant.
 
-<img src="images/setup/dns.webp" width="720" alt="The step Add the DNS record. AdGuard Home was found at 192.168.1.2 and is selected, with fields for its address, user name, and password.">
+<img src="images/setup/dns.webp" width="720" alt="The step Add the DNS record, with the name common.lgthinq.com and the address 192.168.1.20 to copy, and the button Check the record.">
 
-1. Select what handles DNS in your home. If the app recognized it, you'll see **Found at** and its address.
-2. For AdGuard Home and Pi-hole, enter your login and select **Add the record**. For anything else, follow the instructions on
-   the page and select **Check the record**.
+1. Open the settings of your router or DNS server, and add the name and the address that the page shows.
+2. Come back to the page and select **Check the record**.
+
+If you don't know where to add it, select your DNS server under **Not sure where to add it?**, and the page shows you the way. For
+AdGuard Home and Pi-hole, you can also enter your login there, and the app adds the record for you:
+
+<img src="images/setup/dns-add.webp" width="720" alt="The steps for AdGuard Home, and below them fields for its address, user name, and password, with the button Add the record.">
 
 Wait for four check marks and the title **The DNS record works**. A new record can take a few minutes to reach your computer.
 

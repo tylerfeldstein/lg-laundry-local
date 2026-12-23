@@ -76,7 +76,6 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
             { key: 'off', logo: <Logo name="unknown" />, name: 'Don’t show them' },
           ]}
         />
-        <Failure of={['finish']} problem={problem || make.problem} />
         <Actions main>
           <Button
             kind="main"
@@ -97,6 +96,7 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
             </Button>
           )}
         </Actions>
+        <Failure of={['finish']} problem={problem || make.problem} />
       </Screen>
     )
 
@@ -145,13 +145,6 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
             options={phones.map((p) => [p.id, p.name] as const)}
             hint="This plays a sample cycle that takes about a minute. Lock the phone to see it."
           />
-          <Failure of={['preview']} problem={play.problem} />
-          {played && !play.busy && !error && (
-            <Notice
-              tone="good"
-              title="The sample cycle was sent. It should appear on the Lock Screen in a few seconds."
-            />
-          )}
           <Actions>
             <Button
               busy={play.busy}
@@ -164,6 +157,13 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
               Play a sample cycle
             </Button>
           </Actions>
+          <Failure of={['preview']} problem={play.problem} />
+          {played && !play.busy && !error && (
+            <Notice
+              tone="good"
+              title="The sample cycle was sent. It should appear on the Lock Screen in a few seconds."
+            />
+          )}
         </Section>
       )}
       {problem && <Notice tone="bad" title={problem} />}

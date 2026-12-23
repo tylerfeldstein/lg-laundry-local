@@ -36,7 +36,7 @@ const LOGOS: Record<System, LogoName> = {
 /** To choose from; `found`: the ones that were found, with their addresses. */
 export const systemTiles = (found: { kind: string; address: string }[] = []) =>
   SYSTEMS.map(([key, name]) => {
-    const at = key !== 'other' && found.find((s) => s.kind === key)
+    const at = found.find((s) => s.kind === key)
     return { key, name, logo: <Logo name={LOGOS[key]} />, ...(at ? { tag: `Found at ${at.address}` } : {}) }
   })
 

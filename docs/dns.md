@@ -17,10 +17,10 @@ This only changes what devices in your own network see. If you delete the record
 If you've never changed anything about DNS, it's your router. If you once installed AdGuard Home or Pi-hole to block ads, it's
 probably that. It can run on any system in your network, or as an app in Home Assistant.
 
-The fourth step of the [setup app](install.md#step-4-add-the-dns-record) looks for it and marks the one it recognizes. For AdGuard
-Home and Pi-hole, it can add the record for you. For the others, it shows you where to go and what to enter:
+In the fourth step of the [setup app](install.md#step-4-add-the-dns-record), select yours under **Not sure where to add it?**. The
+app marks the one it recognizes and shows you where to add the record. For AdGuard Home and Pi-hole, it can also add it for you:
 
-<img src="images/setup/dns-by-hand.webp" width="720" alt="The step Add the DNS record. UniFi was found and is selected, with instructions and the name and address to copy.">
+<img src="images/setup/dns-by-hand.webp" width="720" alt="Not sure where to add it? UniFi was found and is selected, with the steps to take there and the button Check the record.">
 
 ## Add it yourself
 

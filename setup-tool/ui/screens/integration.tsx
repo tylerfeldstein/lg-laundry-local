@@ -120,7 +120,6 @@ export function Integration({ go }: { go: Go }) {
               : 'LG Laundry is an integration for Home Assistant. Your washer and dryer will talk to it instead of to LG’s servers.'
       }
     >
-      <Failure of={['install']} problem={problem || install.problem} />
       <Form onSubmit={form}>
         {!ready && (
           <Choices
@@ -178,6 +177,7 @@ export function Integration({ go }: { go: Go }) {
             </Button>
           )}
         </Actions>
+        <Failure of={['install']} problem={problem || install.problem} />
       </Form>
     </Screen>
   )

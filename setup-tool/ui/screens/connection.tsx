@@ -23,7 +23,7 @@ import {
   Steps,
   TextField,
 } from '../components/basics.tsx'
-import { Failure } from '../components/failure.tsx'
+import { Failure, Result } from '../components/failure.tsx'
 import { Logo, type LogoName } from '../components/logo.tsx'
 import { PORTS } from '../help.tsx'
 import { download, useJob, useSetup } from '../setup.ts'
@@ -289,11 +289,6 @@ export function Connection({ go }: { go: Go }) {
         </Notice>
       )}
 
-      {started && !changed && <Rows rows={rows(connection.checks)} />}
-      <Failure
-        of={['connection', 'settings', 'trust']}
-        problem={problem || test.problem || save.problem || trust.problem}
-      />
       <Actions main>
         {state.untrusted?.here && !changed && (
           <Button kind="main" disabled={trust.blocked} onClick={() => trust.start()}>
@@ -322,6 +317,13 @@ export function Connection({ go }: { go: Go }) {
           </Button>
         )}
       </Actions>
+      <Result of={['connection']}>
+        {started && !changed && <Rows rows={rows(connection.checks)} />}
+        <Failure
+          of={['connection', 'settings', 'trust']}
+          problem={problem || test.problem || save.problem || trust.problem}
+        />
+      </Result>
 
       <Help>
         {!home?.supervised && (

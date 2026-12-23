@@ -32,8 +32,8 @@ export type State = {
   job: Job | null
   /** What the job is doing now. */
   doing: string
-  /** What went wrong in the latest job. `help` names an explanation in ui/help.ts. */
-  error: { job: Job; text: string; help: string } | null
+  /** What went wrong in the latest job, and when. `help` names an explanation in ui/help.ts. */
+  error: { job: Job; text: string; help: string; at: number } | null
   /** Where the integration is on this computer, to copy it by hand. */
   component: string
   homes: FoundHome[] | null

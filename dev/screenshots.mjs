@@ -92,7 +92,7 @@ try {
       await shot("connection", `rows(${TASK}.querySelector("h1"), by("main button", "Test it"))`);
       await direct(page); await shot("connection-works", TASK);
       await run(`await press("Continue"); await pick("AdGuard Home"); await fill("User name", "admin"); await fill("Password", "not-a-password");`);
-      await shot("window"); await shot("dns", `rows(${TASK}.querySelector("h1"), by("main button", "Add the record"))`);
+      await shot("window"); await shot("dns", `rows(${TASK}.querySelector("h1"), by("main button", "Check the record"))`); await shot("dns-add", `rows(by("main h2", "In AdGuard Home"), by("main button", "Add the record"))`);
       await run(`await press("Add the record"); await title("DNS record works");`); await shot("dns-works", TASK);
       await run(`await press("Continue"); await until(() => by("main label", "Network"), "networks"); await fill("Network", "Home Wi-Fi"); await fill("Password", "not-a-password");`); await shot("wifi", TASK);
       await run(`await press("Use this Wi-Fi"); await title("setup mode");`); await shot("setup-mode", TASK);
@@ -121,9 +121,9 @@ try {
       const { run, shot } = page;
       await signIn(page); await byHand(page); await direct(page);
       await run(`await press("Continue"); await pick("UniFi");`);
-      await shot("dns-by-hand", `rows(${TASK}.querySelector("h1"), by("main button", "Check the record"))`);
+      await shot("dns-by-hand", `rows(by("main legend", "Not sure"), [...document.querySelectorAll("main button")].filter((b) => b.textContent.trim() === "Check the record")[1])`);
       await run(`await press("Check the record"); await until(() => by("main h2, main p", "still leads to LG"), "the failure");`);
-      await shot("dns-failed", `rows(${TASK}.querySelector("h1"), by("main [role=alert]", "still leads to LG"))`);
+      await shot("dns-failed", `rows(by("main button", "Check the record"), by("main [role=alert]", "still leads to LG"))`);
     }),
     // The diagrams of the guide
     walk(browser, 5294, "", async (page) => {

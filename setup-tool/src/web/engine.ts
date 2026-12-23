@@ -128,7 +128,12 @@ export class Engine {
       this.change({
         job: null,
         doing: '',
-        error: { job, text: message, help: e instanceof Problem ? e.help : e instanceof Refused ? e.code : '' },
+        error: {
+          job,
+          text: message,
+          help: e instanceof Problem ? e.help : e instanceof Refused ? e.code : '',
+          at: Date.now(),
+        },
       })
     }
   }

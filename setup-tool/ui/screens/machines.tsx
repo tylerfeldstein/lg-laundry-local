@@ -266,7 +266,6 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
             </Notice>
           )}
         </Fields>
-        <Failure of={['networks']} problem={problem || scan.problem} />
         <Actions main>
           <Button kind="main" type="submit" disabled={scan.busy}>
             Use this Wi-Fi
@@ -287,6 +286,7 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
             </Button>
           )}
         </Actions>
+        <Failure of={['networks']} problem={problem || scan.problem} />
       </Form>
     </Screen>
   )
@@ -305,7 +305,6 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
       title="Put the machine in Wi-Fi setup mode"
       lead="Take this computer to the washer or dryer. The two have to be close to each other for about a minute."
     >
-      <Failure of={['machine', 'networks']} problem={start.problem || scan.problem} />
       <div className="rounded-field bg-frame p-4 sm:p-6">
         <Panel />
       </div>
@@ -389,6 +388,7 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
           </Button>
         )}
       </Actions>
+      <Failure of={['machine', 'networks']} problem={start.problem || scan.problem} />
     </Screen>
   )
 }
@@ -524,7 +524,6 @@ function Name({ machine, now, onDone }: { machine: NewMachine; now: string | nul
             </Fields>
           </div>
         </div>
-        <Failure of={['add']} problem={problem || add.problem} />
         <Actions main>
           <Button kind="main" type="submit" busy={add.busy}>
             {now ? 'Save the name' : 'Add it to Home Assistant'}
@@ -533,6 +532,7 @@ function Name({ machine, now, onDone }: { machine: NewMachine; now: string | nul
             {now ? 'Leave it as it is' : 'Not now'}
           </Button>
         </Actions>
+        <Failure of={['add']} problem={problem || add.problem} />
       </Form>
     </Screen>
   )

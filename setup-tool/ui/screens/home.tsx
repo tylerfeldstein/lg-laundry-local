@@ -43,7 +43,6 @@ export function Home({ go }: { go: Go }) {
             },
           ]}
         />
-        <Failure of={['sign-out']} problem={leave.problem} />
         <Actions main>
           <Button kind="main" onClick={() => go('integration')}>
             Continue
@@ -52,6 +51,7 @@ export function Home({ go }: { go: Go }) {
             Use another Home Assistant or user
           </Button>
         </Actions>
+        <Failure of={['sign-out']} problem={leave.problem} />
       </Screen>
     )
 
@@ -69,7 +69,6 @@ export function Home({ go }: { go: Go }) {
           </p>
         </Notice>
       )}
-      <Failure of={['sign-in', 'homes']} problem={problem || enter.problem} />
       <Form
         onSubmit={(e) => {
           e.preventDefault()
@@ -134,6 +133,7 @@ export function Home({ go }: { go: Go }) {
             Search again
           </Button>
         </Actions>
+        <Failure of={['sign-in', 'homes']} problem={problem || enter.problem} />
       </Form>
     </Screen>
   )

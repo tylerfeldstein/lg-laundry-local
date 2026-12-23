@@ -3,7 +3,7 @@
 Start with the [setup app](install.md#start-the-app), and open the step that doesn't work. It tests your setup the way a machine
 would use it, and tells you what to change. For example, this is what you see if the DNS record isn't used yet:
 
-<img src="images/setup/dns-failed.webp" width="720" alt="The step Add the DNS record. The first check failed, and below it are four things to try.">
+<img src="images/setup/dns-failed.webp" width="720" alt="The button Check the record. Below it, the first check failed, with four things to try.">
 
 This page covers the same problems, and a few that the app can't see. Pick the part that fits:
 
