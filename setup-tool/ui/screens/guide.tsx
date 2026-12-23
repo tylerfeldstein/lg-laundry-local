@@ -1,10 +1,10 @@
 // How it works and what to do, to read before, next to or after the setup. It has nothing that only works in the setup.
 import { type ReactNode, useState } from 'react'
-import adguard from '../../../docs/images/adguard-home.png'
 import cards from '../../../docs/images/card.png'
 import phoneDark from '../../../docs/images/live-activity/washer-and-dryer-dark.png'
 import phoneLight from '../../../docs/images/live-activity/washer-and-dryer-light.png'
-import pihole from '../../../docs/images/pi-hole.png'
+import adguard from '../../../docs/images/servers/adguard-home.webp'
+import pihole from '../../../docs/images/servers/pi-hole.webp'
 import type { Go } from '../app.tsx'
 import { Button, Choices, More, Picture, Snippet, Steps, Values } from '../components/basics.tsx'
 import { Contents } from '../components/contents.tsx'
