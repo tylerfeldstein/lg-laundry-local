@@ -30,11 +30,13 @@ Open the section for your DNS server. The examples use `192.168.1.20` for Home A
 <summary><b>AdGuard Home</b></summary>
 
 1. Open **Filters** > **DNS rewrites**.
-2. Select **Add DNS rewrite**, and enter the name and the address.
+2. Select **Add DNS rewrite**, enter the name and the address, and select **Add**.
 
-It looks like this afterwards:
+   <img src="images/servers/adguard-home-add.webp" width="460" alt="The dialog Add DNS rewrite, with common.lgthinq.com as the domain name and 192.168.1.20 as the result.">
 
-<img src="images/adguard-home.png" width="620" alt="DNS rewrites in AdGuard Home, with common.lgthinq.com leading to 192.168.1.20.">
+The record is then in the list, and it works right away:
+
+<img src="images/servers/adguard-home.webp" width="720" alt="DNS rewrites in AdGuard Home, with common.lgthinq.com leading to 192.168.1.20.">
 
 </details>
 
@@ -42,9 +44,13 @@ It looks like this afterwards:
 <summary><b>Pi-hole</b></summary>
 
 1. Open **Settings** > **Local DNS Records**.
-2. Enter the name and the address, and add it.
+2. Enter the name and the address, and select the green **+**.
 
-<img src="images/pi-hole.png" width="620" alt="Local DNS Records in Pi-hole, with common.lgthinq.com leading to 192.168.1.20.">
+   <img src="images/servers/pi-hole-add.webp" width="620" alt="Local DNS records in Pi-hole, with the name and the address filled in next to a green plus.">
+
+The record is then in the list:
+
+<img src="images/servers/pi-hole.webp" width="620" alt="Local DNS records in Pi-hole, with common.lgthinq.com leading to 192.168.1.20.">
 
 Then [give it a lifetime](#give-the-record-a-lifetime).
 
@@ -80,8 +86,14 @@ Then [give it a lifetime](#give-the-record-a-lifetime).
 <details>
 <summary><b>OpenWrt</b></summary>
 
-Connect to the router with SSH and run these commands. The one with `local_ttl` [gives the record a
-lifetime](#give-the-record-a-lifetime).
+1. Open **Network** > **DNS**. In older versions, it's **Network** > **DHCP and DNS**.
+2. On the **General** tab, find **Addresses**. Enter `/common.lgthinq.com/192.168.1.20`, and select the **+** next to it.
+3. Select **Save & Apply**.
+
+<img src="images/servers/openwrt.webp" width="720" alt="The DNS page of OpenWrt, with /common.lgthinq.com/192.168.1.20 under Addresses.">
+
+Then [give it a lifetime](#give-the-record-a-lifetime). That setting isn't on the page, so you need SSH for it. If you use SSH
+anyway, these commands do everything at once:
 
 ```bash
 uci add_list dhcp.@dnsmasq[0].address='/common.lgthinq.com/192.168.1.20'
@@ -108,6 +120,8 @@ Open the terminal in WinBox or connect with SSH, and run:
 
 1. Open **Zones** > **Add Zone**. Enter `common.lgthinq.com`, and choose **Primary Zone**.
 2. In that zone, select **Add Record**. Use the name `@`, the type **A**, a TTL of 300, and the address.
+
+<img src="images/servers/technitium.webp" width="560" alt="The dialog Add Record in Technitium, with the name @, the type A, a TTL of 300, and the address 192.168.1.20.">
 
 </details>
 

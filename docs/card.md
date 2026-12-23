@@ -41,6 +41,9 @@ a dashboard you already have:
 
 1. Edit the dashboard, and select the **+** in a section.
 2. Open the **By card** tab, and search for **Laundry machine**.
+
+   <img src="images/servers/add-card.webp" width="620" alt="The dialog for a new card in Home Assistant, with the By card tab open and a search for laundry.">
+
 3. Choose **Washer** or **Dryer**.
 4. If you gave the machine a different name, enter the prefix of its entities. For `sensor.my_washer_status`, that's `my_washer`.
 

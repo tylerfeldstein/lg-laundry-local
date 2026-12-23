@@ -103,5 +103,5 @@ When everything works, you'll find these events within a minute: `setup_route`, 
 ## Ask for help
 
 [Open an issue](https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=problem.yml), and add the log of the setup
-and the diagnostics file. You'll find **Copy the log** at the top of the setup app. Neither has your passwords, addresses, or the
+and the diagnostics file. You'll find **Copy the log** in the setup app, under **Options**. Neither has your passwords, addresses, or the
 name of your Wi-Fi. [The log](logs.md) explains what the lines mean.

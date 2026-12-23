@@ -123,7 +123,8 @@ To test with real ones in Docker, `tests/end-to-end/web.py` builds a whole home 
 if you want), goes through the setup, and ends with a simulated washer that reports to Home Assistant. The start of the file has
 the choices.
 
-After a change to the pages, `node dev/screenshots.mjs` in the folder above takes the pictures for the guides again.
+After a change to the pages, `node dev/screenshots.mjs` in the folder above takes the pictures for the guides
+again. The pictures of DNS servers, proxies, and Home Assistant come from `dev/screenshots-servers.mjs`.
 
 | File | Holds |
 |---|---|

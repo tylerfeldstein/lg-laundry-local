@@ -14,5 +14,5 @@ const child = spawn(process.execPath, ['--watch', '--watch-preserve-output', ent
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => child.kill(signal))
 child.on('exit', (code) => process.exit(code ?? 0))
-process.stdout.write(`\n  LG Laundry setup, with hot reload:\n\n  ${url}\n\n`)
+process.stdout.write(`\n  Laundry Setup, with hot reload:\n\n  ${url}\n\n`)
 if (!process.env.THINQ_NO_BROWSER) setTimeout(() => openBrowser(url), 1500)

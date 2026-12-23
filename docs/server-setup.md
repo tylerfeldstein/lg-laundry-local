@@ -45,6 +45,39 @@ You can also find the settings in this repository, for [nginx](../examples/own-s
 [Caddy](../examples/own-servers/Caddyfile), and [Traefik](../examples/own-servers/traefik.yaml).
 
 <details>
+<summary>Nginx Proxy Manager</summary>
+
+You can do everything on its pages, without a configuration file.
+
+1. Open **Certificates**, and select **Add Certificate** > **Custom Certificate**. Give it a name, choose `server.key` as the
+   **Certificate Key** and `server.crt` as the **Certificate**, and save it.
+
+   <img src="images/servers/nginx-proxy-manager-certificate.webp" width="400" alt="The dialog Add Custom Certificate, with server.key and server.crt chosen.">
+
+2. Open **Hosts** > **Proxy Hosts**, and select **Add Proxy Host**. Enter `common.lgthinq.com` as the domain name, and forward it to
+   the address of your Home Assistant on port 8123. Leave the options off.
+
+   <img src="images/servers/nginx-proxy-manager.webp" width="400" alt="The dialog Add Proxy Host, with common.lgthinq.com forwarded to http, 192.168.1.20, port 8123.">
+
+3. On the **SSL** tab, choose the certificate from step 1. Leave **Force SSL** off, and save the host.
+
+   <img src="images/servers/nginx-proxy-manager-ssl.webp" width="400" alt="The SSL tab of the proxy host, with the certificate LG Laundry chosen and the other options off.">
+
+Home Assistant has to trust Nginx Proxy Manager, which is the next step.
+
+</details>
+
+<details>
+<summary>Check it in the dashboard of Traefik</summary>
+
+If you have the dashboard turned on, open **HTTP** > **Routers** and select `lg-laundry@file`. It should show the status **Success**,
+your entry point for port 443, and the rule for `common.lgthinq.com`:
+
+<img src="images/servers/traefik.webp" width="720" alt="The router lg-laundry in the dashboard of Traefik. Port 443 leads through the rule for common.lgthinq.com to the service lg-laundry.">
+
+</details>
+
+<details>
 <summary>The NGINX app of Home Assistant OS</summary>
 
 1. In the settings of the app, turn on `customize`.
@@ -173,10 +206,30 @@ topic write lime/devices/#
 
 Restart Mosquitto. Both files are also in [examples/own-servers/mosquitto](../examples/own-servers/mosquitto/).
 
+If Home Assistant is still connected, **Settings** > **Devices & services** > **MQTT** > **MQTT settings** shows **Online** at the
+top. If it doesn't, look at the login and the new ACL first.
+
 ### 4. Test it
 
-Select **Test it** in the setup, and continue with [the DNS record](dns.md). The test can't check the ACL. If a machine joins your
-Wi-Fi later but doesn't appear in Home Assistant, the log of Mosquitto shows what it refused.
+Select **Test it** in the setup, and continue with [the DNS record](dns.md).
+
+The test can't check the ACL, so you'll only know for sure once a machine is connected. There are two places to look then.
+
+**In the log of Mosquitto,** a machine that gets in looks like this. The long number is its id, and it has no user name:
+
+```text
+New client connected from 192.168.1.51:41568 as 00000001-0000-4000-8000-000000001a2b (p3, c1, k60).
+```
+
+If a machine connects but doesn't appear in Home Assistant, add `log_type all` to `mosquitto.conf` and restart it. The log then also
+has a line that starts with `Denied PUBLISH` for each message that the ACL refused.
+
+**In Home Assistant,** you can watch the messages arrive. Open **Settings** > **Devices & services** > **MQTT** > **MQTT settings**.
+Under **Listen to a topic**, enter `$aws/rules/#`, select **Start listening**, and turn the machine on:
+
+<img src="images/servers/mqtt-listen.webp" width="620" alt="Listen to a topic in Home Assistant, listening to $aws/rules/#, with a message from a dryer.">
+
+These messages have the full id of your machine in them, so don't share them. The [log of LG Laundry](logs.md) is safe to share.
 
 ## Without the setup app
 
@@ -199,9 +252,16 @@ lg_laundry:
   https_port: 443   # leave this out if your proxy uses port 443
 ```
 
-To trust a proxy, open **Settings** > **System** > **Network** > **HTTP server** > **Reverse proxy**, turn on **Trust
-X-Forwarded-For**, and add its address. In versions without that page, add `use_x_forwarded_for: true` and `trusted_proxies` under
-`http:` in `configuration.yaml`. Home Assistant stops reading those in version 2027.2.
+To trust a proxy, open **Settings** > **System** > **Network**. Under **HTTP server** > **Reverse proxy**, turn on **Trust
+X-Forwarded-For**, and add the address of the proxy:
+
+<img src="images/servers/reverse-proxy.webp" width="620" alt="The HTTP server settings of Home Assistant. Trust X-Forwarded-For is on, and 192.168.1.30 is a trusted proxy.">
+
+Select **Save**. After the restart, Home Assistant asks you to confirm the change. Select **Confirm** within five minutes, or it goes
+back to the old settings.
+
+In versions without that page, add `use_x_forwarded_for: true` and `trusted_proxies` under `http:` in `configuration.yaml`. Home
+Assistant stops reading those in version 2027.2.
 
 ## The certificates
 

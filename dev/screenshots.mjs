@@ -4,10 +4,11 @@
 //     cd setup-tool && pnpm install && pnpm build && cd ..
 //     node dev/screenshots.mjs           needs Google Chrome (CHROME=/path/to/chrome for another place)
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { chrome } from "./chrome.mjs";
 
 const root = join(import.meta.dirname, ".."), out = join(root, "docs/images/setup");
 mkdirSync(out, { recursive: true });
@@ -27,25 +28,6 @@ const HELPERS = `
   // From one element to another, as wide as the task.
   window.rows = (first, last) => { const p = document.querySelector("main > div").getBoundingClientRect(), a = first.getBoundingClientRect(), b = last.getBoundingClientRect();
     return { getBoundingClientRect: () => new DOMRect(p.left + 16, a.top - 24, p.width - 32, b.bottom - a.top + 48) }; };`;
-
-async function chrome() {
-  const profile = mkdtempSync(join(tmpdir(), "laundry-screenshots-"));
-  const app = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  const closed = new Promise((done) => app.on("close", done));
-  const address = await new Promise((found, failed) => {
-    let said = ""; app.on("error", failed); closed.then(() => failed(new Error("Chrome ended")));
-    app.stderr.on("data", (text) => { const m = (said += text).match(/ws:\/\/\S+/); if (m) found(m[0]); });
-  });
-  const socket = new WebSocket(address), waiting = new Map(); let id = 0;
-  await new Promise((open) => { socket.onopen = open; });
-  socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m); waiting.delete(m.id); };
-  const send = (sessionId, method, params = {}) => new Promise((done, failed) => {
-    waiting.set(++id, (m) => (m.error ? failed(new Error(`${method}: ${m.error.message}`)) : done(m.result)));
-    socket.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-  return { send, close: async () => { app.kill(); await closed; rmSync(profile, { recursive: true, force: true }); } };
-}
 
 /** One walk through the setup, with its own server and page. */
 async function walk(browser, port, pretend, steps) {

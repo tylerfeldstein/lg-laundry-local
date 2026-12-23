@@ -7,7 +7,10 @@ safely share.
 
 - For LG Laundry, go to **Settings** > **Devices & services** > **LG Laundry**, open the three-dot menu, and select **Download
   diagnostics**. The file has the last 300 lines under `log`, and the messages and status of each machine.
-- For the setup app, select **Copy the log** at the top of the page.
+
+  <img src="images/servers/diagnostics.webp" width="720" alt="The page of LG Laundry in Home Assistant. The three-dot menu of the hub is open and has the entry Download diagnostics.">
+
+- For the setup app, open **Options** at the top of the page, and select **Copy the log**.
 - The tools for the terminal save theirs in `setup-tool/captures/`, as `setup-<time>.log` and `decode-<time>.log`.
 
 ## Share it

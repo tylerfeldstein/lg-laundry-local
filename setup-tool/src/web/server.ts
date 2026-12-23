@@ -159,7 +159,7 @@ export async function main(dev: boolean, parts: Parts = real): Promise<void> {
   const { engine, url } = await serve(Number(process.env.THINQ_PORT ?? 0), key, dev, parts)
   if (!process.env.THINQ_QUIET) {
     process.stdout.write(
-      `\n  LG Laundry setup is open in your browser. If it isn’t, open this address:\n\n  ${url}\n\n  Press Ctrl+C here when you are done.\n\n`,
+      `\n  Laundry Setup is open in your browser. If it isn’t, open this address:\n\n  ${url}\n\n  Press Ctrl+C here when you are done.\n\n`,
     )
     if (!process.env.THINQ_NO_BROWSER) openBrowser(url)
   }
