@@ -85,7 +85,7 @@ the appliance's certificate is self-signed and not checked):
 
 | Request | Data |
 |---|---|
-| `getDeviceInfo` | `publicKey` (the setup key, below), `apiServer: https://common.lgthinq.com`, `mqttServer` (`THINQ_MQTT_SERVER`, default `ssl://mqtt.home.arpa:8883`). The firmware ignores both servers and always asks `common.lgthinq.com/route`; they are sent as the values `/route` gives anyway |
+| `getDeviceInfo` | `publicKey` (the setup key, below), `apiServer: https://common.lgthinq.com`, `mqttServer` (`THINQ_MQTT_SERVER`, default `ssl://lg-mqtt.home.arpa:8883`). The firmware ignores both servers and always asks `common.lgthinq.com/route`, so a different name here does no harm: only `mqtt_server` in `lg_laundry` counts |
 | `setDeviceInit` | Only when `isReg=Y` or with `--init`: drops a stored key, certificate and registration |
 | `setCertInfo` | A random one-time `otp`, service code `SVC202`, phase `OP` |
 | `setApInfo` | SSID and password, base64, WPA2-PSK/AES. Never printed |

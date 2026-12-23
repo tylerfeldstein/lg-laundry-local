@@ -32,10 +32,40 @@ Use RSA keys. These Wi-Fi modules (Beken BK7234) were only seen using ECDHE-RSA.
 
 ```bash
 mkdir lg-ca && cd lg-ca
-openssl req -x509 -newkey rsa:2048 -nodes -keyout tls.key -out tls.crt -days 7300 \
-  -subj "/CN=LG ThinQ local CA" \
-  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+cat > ca.cnf <<'EOF'
+[req]
+distinguished_name = dn
+x509_extensions = v3_ca
+prompt = no
+[dn]
+CN = LG ThinQ local CA
+[v3_ca]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+EOF
+openssl req -x509 -newkey rsa:2048 -nodes -keyout tls.key -out tls.crt -days 7300 -config ca.cnf
 ```
+
+### If you made your CA before 2026-12-23
+
+This guide used to pass the extensions with `-addext`. OpenSSL 1.1.1 then writes `basicConstraints` into the
+certificate twice, which makes it invalid. Count it:
+
+```bash
+openssl x509 -in tls.crt -noout -text | grep -c "X509v3 Basic Constraints"
+```
+
+`1` is right. If it prints `2`, save the `ca.cnf` above next to your CA, with the `CN` your CA has now
+(`openssl x509 -in tls.crt -noout -subject`), and make the certificate again from the same key:
+
+```bash
+cp tls.crt tls.crt.old
+openssl req -x509 -new -key tls.key -config ca.cnf -days 7300 -out tls.crt
+```
+
+The key and name stay the same, so your server certificates stay valid. Copy the new `tls.crt` to `ca_dir`, restart
+Home Assistant, and set up again any appliance that didn't finish setup.
 
 ## 2. Make the two server certificates
 
@@ -49,7 +79,11 @@ for NAME in common.lgthinq.com "$MQTT_NAME"; do
   openssl x509 -req -in "$NAME.csr" -CA tls.crt -CAkey tls.key -CAcreateserial -days 3650 -out "$NAME.crt" \
     -extfile <(printf "subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment" "$NAME")
 done
+openssl verify -CAfile tls.crt common.lgthinq.com.crt "$MQTT_NAME.crt"
 ```
+
+The last command should print `OK` for both. Don't go on until it does: an appliance that can't verify these
+certificates never gets past setup.
 
 ## 3. Give the CA to Home Assistant
 
@@ -65,6 +99,15 @@ Add two records to your local DNS:
 |---|---|
 | `common.lgthinq.com` | the reverse proxy from step 5 |
 | `MQTT_NAME` | your Mosquitto broker |
+
+**The answers need a TTL above 0.** Some LG Wi-Fi modules ignore an answer with a TTL of 0, which is what dnsmasq (used
+in many routers) gives for local records unless you set, for example, `local-ttl=300`. The TTL is the number in the
+second column here:
+
+```bash
+dig +noall +answer common.lgthinq.com
+dig +noall +answer <MQTT_NAME>
+```
 
 `common.lgthinq.com` is LG's real server name. With this record, every device in the house that asks for it gets your
 server instead: other LG appliances, and the ThinQ app while your phone is on home Wi-Fi. If you want to keep those on

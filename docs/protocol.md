@@ -20,10 +20,12 @@ code".
 - **The servers sent at setup (`apiServer` / `mqttServer` in `getDeviceInfo`) are ignored.** After joining Wi-Fi the
   module always asks `https://common.lgthinq.com/route` (headers `x-service-code: SVC202`, `x-country-code`). It then
   uses the `apiServer` and `mqttServer` that `/route` returns.
-- It fetches the CA to trust from `/route/certificate`: first the list of names (`common-server`, `aws-iot`), then each
-  one by `?name=`. It then posts a certificate request to `/device/<uuid>/certificate`, as JSON `{"otp", "csr"}`, and
-  stores the signed certificate. The client certificate's subject is `*.clip.com, O=LGE, C=KR`. The dryer here skipped
-  this step and kept a certificate from LG, so the broker can't rely on client certificates.
+- It fetches the CAs to trust from `/route/certificate`: first the list of names (`common-server`, `aws-iot`), then one
+  by `?name=`. `common-server` is for the API server and `aws-iot` for the MQTT server. It doesn't fetch both at once;
+  see "The order of requests" below.
+- It posts a certificate request to `/device/<uuid>/certificate`, as JSON `{"otp", "csr"}`, and stores the signed
+  certificate. The client certificate's subject is `*.clip.com, O=LGE, C=KR`. The dryer here skipped this step and kept
+  a certificate from LG, so the broker can't rely on client certificates.
 - **MQTT 3.1 (`MQIsdp`) over TLS, with the 36-character uuid as the client id.** Brokers that enforce 3.1's 23-character
   limit reject it. Payloads are JSON C strings: strip the trailing NUL before parsing.
 - **Registration:** the appliance publishes `preDeploy` (first time) or `deploy` (every reconnect), and waits for
@@ -35,6 +37,29 @@ code".
   registering is reported `off`.
 - After `deploy` the washer asks for the time (`req_timesync`) every 10 s until answered. `lg_laundry` answers with
   UTC, as LG's cloud does.
+
+### The order of requests
+
+As logged on 2026-12-02, each step within about a second of the one before:
+
+| | Washer | Dryer |
+|---|---|---|
+| 1 | `GET /route` | `GET /route` |
+| 2 | `GET /route/certificate` | connects to MQTT, no registration |
+| 3 | `GET /route/certificate?name=common-server` | `GET /route/certificate` |
+| 4 | `POST /device/<uuid>/certificate` | `GET /route/certificate?name=aws-iot` |
+| 5 | connects to MQTT, no registration | connects to MQTT |
+| 6 | `GET /route/certificate` | |
+| 7 | `GET /route/certificate?name=aws-iot` | |
+| 8 | connects to MQTT | |
+
+It looks as if the module fetches a CA only once it needs it: when the certificate of the server it is connecting to
+doesn't verify against what it has stored. So:
+
+- No `aws-iot` request means that it hasn't tried MQTT yet, or that it already trusts the MQTT server.
+- No `POST` isn't a fault by itself: the dryer never sent one.
+- `common-server` requested over and over suggests that the module doesn't accept the CA, or that the API server's
+  certificate doesn't verify against it.
 
 | Topic | Direction | Carries |
 |---|---|---|

@@ -25,6 +25,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
+from .ca import ca_problems
+
 _LOGGER = logging.getLogger(__name__)
 
 DEVICE_CERT_DAYS = 7300  # the appliance keeps it; nothing checks its expiry
@@ -70,9 +72,11 @@ class TrustView(_View):
     async def get(self, request: web.Request) -> web.Response:
         if not self.ours(request):
             raise web.HTTPNotFound
-        # Without ?name= the appliance asks which roots exist; it then fetches each. Both are our CA: "common-server"
+        # Without ?name= the appliance asks which roots exist; it then fetches the one it needs. Both are our CA: "common-server"
         # signs this host's certificate, "aws-iot" Mosquitto's.
-        if request.query.get("name"):
+        name = request.query.get("name")
+        _LOGGER.info("Setup: %s asked for %s", request.headers.get("x-device-id"), f"the CA {name!r}" if name else "the list of CAs")
+        if name:
             return _ok({"certificatePem": self.ca_pem})
         return _ok(["common-server", "aws-iot"])
 
@@ -137,6 +141,8 @@ def register_views(hass: HomeAssistant, api_server: str, mqtt_server: str, ca_ce
     # tls.crt is the CA certificate itself (cert-manager's name for it, kept for the CA folder).
     ca_cert = x509.load_pem_x509_certificate(ca_cert_pem)
     ca_key = serialization.load_pem_private_key(ca_key_pem, password=None)
+    for problem in ca_problems(ca_cert, ca_key):
+        _LOGGER.error("Appliance setup won't work: your CA (tls.crt) %s. See docs/server-setup.md, step 1", problem)
     hass.http.register_view(RouteView(host, api_server, mqtt_server))
     hass.http.register_view(TrustView(host, ca_cert.public_bytes(serialization.Encoding.PEM).decode()))
     hass.http.register_view(DeviceCertificateView(host, ca_cert, ca_key))

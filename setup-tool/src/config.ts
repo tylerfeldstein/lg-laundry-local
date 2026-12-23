@@ -11,7 +11,7 @@ export const config = {
   // Sent in getDeviceInfo. The firmware ignores both and always asks https://common.lgthinq.com/route
   // (Home Assistant's lg_laundry answers it) and takes its servers from there, so these are informational only.
   apiServer: process.env.THINQ_API_SERVER ?? 'https://common.lgthinq.com',
-  mqttServer: process.env.THINQ_MQTT_SERVER ?? 'ssl://mqtt.home.arpa:8883',
+  mqttServer: process.env.THINQ_MQTT_SERVER ?? 'ssl://lg-mqtt.home.arpa:8883',
   // Mac Wi-Fi interface the tool rejoins the home network on after setup.
   wifiInterface: process.env.THINQ_WIFI_INTERFACE ?? 'en0',
   // Local only, never committed (.gitignore): the setup RSA key pair and the run transcripts.
