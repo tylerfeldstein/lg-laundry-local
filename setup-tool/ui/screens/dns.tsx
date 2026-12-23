@@ -62,8 +62,8 @@ export function Dns({ go }: { go: Go }) {
   if (checked && !again)
     return (
       <Screen
-        title="The name leads home"
-        lead="This computer now finds your Home Assistant where your machines look for LG."
+        title="The DNS record works"
+        lead="From this computer, common.lgthinq.com now leads to your Home Assistant, and everything a machine needs answers there."
       >
         {status}
         <Actions main>
@@ -79,15 +79,16 @@ export function Dns({ go }: { go: Go }) {
         </Actions>
         <More title="Will the machines use the same DNS server?">
           <p>
-            They ask the one that your router’s DHCP gives them. That is the same as this computer’s if both are on the
-            same network, and no other DNS server is set by hand here. If your router hands out a second DNS server, it
-            needs the record too.
+            They use whatever your router’s DHCP hands out. If this computer is on the same network and you haven’t set
+            a DNS server by hand, they get the same one. If your router hands out a second DNS server, add the record
+            there as well.
           </p>
         </More>
         <More title="I have other LG appliances">
           <p>
-            This record sends them to Home Assistant too, and the ThinQ app while your phone is on this Wi-Fi. When the
-            setup is done, limit the record to the washer and dryer with your DNS server’s rules for single clients.
+            They use the same name, so they’ll be sent to Home Assistant too, and so will the ThinQ app while your phone
+            is on this Wi-Fi. When you’re done here, you can limit the record to the washer and dryer if your DNS server
+            has rules for single clients.
           </p>
         </More>
       </Screen>
@@ -95,8 +96,8 @@ export function Dns({ go }: { go: Go }) {
 
   return (
     <Screen
-      title={again ? 'Add the record somewhere else' : 'Send the machines home'}
-      lead="An LG machine always asks for common.lgthinq.com. One record in your DNS server makes that name lead to your Home Assistant, only inside your network."
+      title={again ? 'Change the DNS record' : 'Add the DNS record'}
+      lead="LG’s machines look for a server called common.lgthinq.com. With one record in your DNS server, that name leads to your Home Assistant for every device in your network."
     >
       {status}
       <Failure of={['record', 'check', 'dns-servers']} problem={add.problem || check.problem} />
@@ -127,8 +128,8 @@ export function Dns({ go }: { go: Go }) {
           label="What handles DNS in your network?"
           hint={
             dnsServers.length > 0
-              ? `Your network’s DNS server is at ${dnsServers.map((s) => (s.kind === 'other' ? s.address : `${s.address}, and looks like ${NAMES[s.kind]}`)).join(', and another at ')}. It can run on any computer in your network, or on your router.`
-              : 'No DNS server was found from here. It can run on any computer in your network, or on your router.'
+              ? `Your network uses the DNS server at ${dnsServers.map((s) => (s.kind === 'other' ? s.address : `${s.address}, which looks like ${NAMES[s.kind]}`)).join(', and another at ')}. Choose the one you manage. It can be on your router or on any system in your network.`
+              : 'The setup couldn’t find your DNS server from here. It may be on your router or on another system in your network.'
           }
           value={system}
           onPick={(s) => {
@@ -151,8 +152,8 @@ export function Dns({ go }: { go: Go }) {
             label={`Address of ${NAMES[system]}`}
             hint={
               found?.url && url === null
-                ? 'Found on your network. Change it if yours is another one.'
-                : 'The page you manage it on, such as http://192.168.1.2'
+                ? 'Found on your network. Change it if you use a different one.'
+                : 'The address of the page where you manage it, such as http://192.168.1.2'
             }
             code
             required
@@ -169,8 +170,8 @@ export function Dns({ go }: { go: Go }) {
             required
             hint={
               system === 'pihole'
-                ? 'With two-factor sign-in, use an app password. It goes only to your Pi-hole and isn’t saved.'
-                : 'It goes only to your AdGuard Home and isn’t saved.'
+                ? 'If you use two-factor sign-in, enter an app password. The setup signs in to Pi-hole with it and doesn’t save it.'
+                : 'The setup signs in to AdGuard Home with it and doesn’t save it.'
             }
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -220,9 +221,9 @@ export function Dns({ go }: { go: Go }) {
         </Actions>
       )}
 
-      <More title="The machines will use another DNS server than the one found here">
+      <More title="My machines use a different DNS server">
         <p>
-          Enter its address. If the check fails, the setup asks that server too, and tells you which of them is missing
+          Enter its address. If the check fails, the setup asks that server as well and shows you which one is missing
           the record.
         </p>
         <TextField
@@ -233,8 +234,11 @@ export function Dns({ go }: { go: Go }) {
           onChange={(e) => setServer(e.target.value.trim())}
         />
       </More>
-      <Notice title="Only this name changes">
-        <p>Everything else in your network keeps working as before. Take the record out to go back to LG.</p>
+      <Notice title="What this changes">
+        <p>
+          The record only affects common.lgthinq.com, which LG’s appliances and the ThinQ app use. If you want to go
+          back to LG’s servers, delete it.
+        </p>
       </Notice>
     </Screen>
   )

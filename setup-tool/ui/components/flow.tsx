@@ -125,7 +125,7 @@ export const Flow = ({
   ways: Way[]
   /** What goes to LG, outside of the home; `cut` when that is over. */
   lg?: { words: string; cut?: boolean }
-  /** Each on a computer of its own, with an example of its address. */
+  /** Each on a system of its own, with an example of its address. */
   apart?: boolean
 }) => (
   <figure className="grid gap-3">

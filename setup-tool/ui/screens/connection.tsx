@@ -119,7 +119,7 @@ export function Connection({ go }: { go: Go }) {
     return (
       <Screen
         title="Saving in Home Assistant"
-        lead="It restarts once, which takes a minute or two. Leave this page open."
+        lead="Home Assistant restarts once to use the new settings. That takes a minute or two, so keep this page open."
       >
         <Rows rows={[{ state: 'running', name: `${state.doing}…` }]} />
       </Screen>
@@ -128,8 +128,8 @@ export function Connection({ go }: { go: Go }) {
   if (ok)
     return (
       <Screen
-        title="Your machines can get in"
-        lead="This computer connected like a washer or dryer does: to port 443 for its setup, then to the MQTT broker."
+        title="The connection works"
+        lead="This computer went through the same steps as a washer or dryer would. It asked on port 443, and then connected to the MQTT broker."
       >
         <Rows rows={rows(connection.checks)} />
         <Actions main>
@@ -148,8 +148,8 @@ export function Connection({ go }: { go: Go }) {
 
   return (
     <Screen
-      title="How your machines get in"
-      lead="A washer or dryer connects like it would to LG: to port 443 for its setup, then to an MQTT broker. Say what they find there, and the setup tests it."
+      title="Choose what your machines connect to"
+      lead="A washer or dryer first asks a server on port 443 where its MQTT broker is, and then connects to that broker. Choose what should answer in your home. The setup tests it afterwards."
     >
       <Choices
         label="What should your machines connect to?"
@@ -161,20 +161,21 @@ export function Connection({ go }: { go: Go }) {
             logo: <Logo name="home" />,
             name: 'Home Assistant itself',
             about:
-              'LG Laundry brings its own MQTT server for them. It works without a broker, and next to the Mosquitto app or any other. Port 443 has to be free on Home Assistant’s computer.',
+              'LG Laundry has an MQTT server built in, so you don’t need a broker, and one you already have can stay as it is. Port 443 has to be free on the system that runs Home Assistant. If you don’t know whether it is, choose this and the test will tell you.',
           },
           {
             key: 'proxy',
             logo: <Logo name="server" />,
             name: 'A reverse proxy',
-            about: 'If nginx, Caddy, Traefik or the like already has port 443. MQTT still goes to Home Assistant.',
+            about:
+              'Choose this if nginx, Caddy, Traefik, or something similar already uses port 443. MQTT still goes to Home Assistant.',
           },
           {
             key: 'broker',
             logo: <Logo name="mosquitto" />,
             name: 'My own MQTT broker',
             about:
-              'Only one whose configuration you can change. The Mosquitto app of Home Assistant can’t be used for this.',
+              'You need to be able to change its configuration. The Mosquitto app of Home Assistant won’t work, because it refuses clients without a user name.',
           },
         ]}
       />
@@ -183,9 +184,8 @@ export function Connection({ go }: { go: Go }) {
           {home?.supervised && (
             <Notice title="The Mosquitto app of Home Assistant doesn’t work for this">
               <p>
-                It turns away anything without a user name, and the machines have none. Choose{' '}
-                <b className="font-strong">Home Assistant itself</b> instead: LG Laundry takes the machines, and the app
-                stays as it is for your other devices.
+                It only accepts clients with a user name, and LG’s machines don’t send one. Choose{' '}
+                <b className="font-strong">Home Assistant itself</b> instead. Your other devices can keep using the app.
               </p>
             </Notice>
           )}
@@ -196,14 +196,14 @@ export function Connection({ go }: { go: Go }) {
           )}
           <TextField
             label="Name and port of the broker"
-            hint={`A name, not an address, such as ${MQTT_NAME}:8883. It can be a new one: it gets a DNS record in the next step.`}
+            hint={`This has to be a name, such as ${MQTT_NAME}:8883. You can make one up, because you’ll add a DNS record for it in the next step.`}
             code
             value={broker}
             onChange={(e) => setBroker(e.target.value.trim())}
           />
           <TextField
             label="Address of the broker"
-            hint="The IP address of the computer it runs on. That can be another one than Home Assistant’s."
+            hint="The IP address of the system it runs on, which doesn’t have to be the one that runs Home Assistant."
             code
             inputMode="decimal"
             value={brokerAddress}
@@ -223,7 +223,7 @@ export function Connection({ go }: { go: Go }) {
       {isProxy && (
         <TextField
           label="Address of the proxy"
-          hint="The IP address of the computer it runs on. That can be another one than Home Assistant’s."
+          hint="The IP address of the system it runs on, which doesn’t have to be the one that runs Home Assistant."
           code
           inputMode="decimal"
           value={front}
@@ -244,7 +244,7 @@ export function Connection({ go }: { go: Go }) {
       {way && (candidates.length === 0 || picked === OTHER) && (
         <TextField
           label={candidates.length > 0 ? 'The other address' : 'Address of Home Assistant'}
-          hint="The IP address of the computer it runs on."
+          hint="The IP address of the system it runs on."
           code
           inputMode="decimal"
           value={typed}
@@ -312,16 +312,16 @@ export function Connection({ go }: { go: Go }) {
         {!home?.supervised && (
           <More title="Home Assistant runs in Docker">
             <p>
-              With <span className="font-code">network_mode: host</span> there is nothing to do. With a network of its
-              own, the container has to publish two more ports. Add them, and create the container again.
+              With <span className="font-code">network_mode: host</span> you can skip this. Otherwise the container has
+              to publish two more ports. Add them to your compose file and recreate the container.
             </p>
             <Snippet about="compose.yaml, without network_mode: host" text={PORTS} />
           </More>
         )}
         <More title="The address has to stay the same">
           <p>
-            Reserve it in your router’s DHCP settings. If it changes, the machines don’t find Home Assistant any more
-            until the DNS record is corrected.
+            Reserve it in your router’s DHCP settings. If it ever changes, your machines can’t find Home Assistant until
+            you correct the DNS record.
           </p>
         </More>
         <More title="My machines are on a separate network">
@@ -331,8 +331,8 @@ export function Connection({ go }: { go: Go }) {
             {way === 'broker'
               ? `your broker on ${broker.split(':')[1] || 'its port'}`
               : `${own || 'Home Assistant'} on port 8886`}
-            . They also need your DNS server, on port 53. They need nothing else, not even the internet. This computer
-            can’t test that from here: it shows when the first machine appears.
+            . They also need your DNS server, on port 53. They don’t need internet access. The setup can’t test that
+            firewall from this computer, so you’ll find out when you set up the first machine.
           </p>
         </More>
       </div>
@@ -354,15 +354,16 @@ function OwnServer({
   own: string
 }) {
   return (
-    <Section title="Now your own server">
+    <Section title="Set up your own server">
       <p className="max-w-text">
-        This part is on a system that the setup can’t reach. Do these steps there, then test it.
+        The setup can’t change your own server, so you’ll do this part there. Come back and test it when you’re done.
       </p>
       <Steps>
         <li>
           Copy <span className="font-code">server.crt</span> and <span className="font-code">server.key</span> from the
-          folder <span className="font-code">lg_laundry_ca</span>, next to configuration.yaml. Do it after the restart,
-          because they are made for the names you chose. The key is a secret, so keep it readable for that server only.
+          folder <span className="font-code">lg_laundry_ca</span>, next to configuration.yaml. Wait until Home Assistant
+          has restarted, because the certificate is made for the names you chose. Keep the key private, and let only
+          that server read it.
         </li>
         <li>Add the settings below, with your own paths.</li>
         <li>Restart or reload that server.</li>
@@ -382,7 +383,7 @@ function OwnServer({
       )}
       {isProxy && proxy === 'other' && (
         <div className="grid max-w-text gap-2">
-          <p>It has to do this:</p>
+          <p>Your proxy needs to do the following:</p>
           <ul className="grid list-disc gap-2 pl-5">
             <li>
               Answer https://common.lgthinq.com on port 443, with TLS 1.2 allowed and with those two certificate files.
@@ -412,13 +413,13 @@ function OwnServer({
           <Snippet about="Mosquitto’s ACL file" text={acl} />
           <Notice title="No ACL file yet?">
             <p>
-              With one, every user loses all topics that aren’t listed in it. First add{' '}
-              <span className="font-code">user</span> and <span className="font-code">topic readwrite #</span> for each
-              user you have.
+              Once you add one, your existing users can only use the topics listed in it. To keep them working, first
+              add <span className="font-code">user</span> and <span className="font-code">topic readwrite #</span> for
+              each user you have.
             </p>
           </Notice>
           <p className="max-w-text text-small text-ink-soft">
-            The test can’t see the ACL. Whether it is right shows when the first machine appears in Home Assistant.
+            The test can’t check the ACL, so you’ll find out whether it’s right when you set up the first machine.
           </p>
         </>
       )}

@@ -19,12 +19,12 @@ export const HELP: Record<string, Help> = {
     title: 'This computer doesn’t get the record',
     body: () => (
       <Steps>
-        <li>Look whether the record is saved and turned on in your DNS server.</li>
+        <li>Check that the record is saved and turned on in your DNS server.</li>
         <li>
-          Turn off a VPN, iCloud Private Relay, and private or secure DNS on this computer. They go around your DNS
+          Turn off a VPN, iCloud Private Relay, and private or secure DNS on this computer. These can bypass your DNS
           server.
         </li>
-        <li>Check again. An old answer can stay for up to five minutes.</li>
+        <li>Check again. Your computer may remember the old answer for up to five minutes.</li>
       </Steps>
     ),
   },
@@ -32,13 +32,13 @@ export const HELP: Record<string, Help> = {
     title: 'The name still leads to LG',
     body: () => (
       <Steps>
-        <li>Look whether the record is saved and turned on in your DNS server.</li>
+        <li>Check that the record is saved and turned on in your DNS server.</li>
         <li>
-          Turn off a VPN, iCloud Private Relay, and private or secure DNS on this computer. They go around your DNS
+          Turn off a VPN, iCloud Private Relay, and private or secure DNS on this computer. These can bypass your DNS
           server.
         </li>
         <li>If your router hands out two DNS servers, both need the record. A device may ask either of them.</li>
-        <li>Check again. An old answer can stay for up to five minutes.</li>
+        <li>Check again. Your computer may remember the old answer for up to five minutes.</li>
       </Steps>
     ),
   },
@@ -57,8 +57,8 @@ export const HELP: Record<string, Help> = {
     body: () => (
       <>
         <p>
-          Some machines ignore such an answer, others don’t. Pi-hole, dnsmasq and OpenWrt give it by default. Set a
-          lifetime and check again, or go on and come back here if the machine doesn’t appear.
+          Some machines ignore a record without a lifetime. Pi-hole, dnsmasq, and OpenWrt create them that way by
+          default. You can set a lifetime and check again, or continue and come back here if the machine doesn’t appear.
         </p>
         <Snippet
           about="Pi-hole, in a terminal on it. In Docker, put docker exec and the container’s name in front"
@@ -77,8 +77,8 @@ export const HELP: Record<string, Help> = {
     body: (s) => (
       <>
         <p>
-          Your machines always use port 443. Look at <span className="font-code">{address(s)}</span>: it has to be the
-          computer that runs Home Assistant, or your proxy.
+          Your machines always use port 443. Check <span className="font-code">{address(s)}</span>: it has to be the
+          system that runs Home Assistant, or your proxy.
         </p>
         {s.home?.supervised ? (
           <p>
@@ -95,7 +95,7 @@ export const HELP: Record<string, Help> = {
             <Snippet about="compose.yaml, without network_mode: host" text={PORTS} />
           </>
         )}
-        <p>A firewall between this computer and Home Assistant can also be the reason.</p>
+        <p>A firewall between this computer and Home Assistant can also cause this.</p>
       </>
     ),
   },
@@ -123,8 +123,8 @@ export const HELP: Record<string, Help> = {
     title: 'Something else answers on port 443',
     body: () => (
       <p>
-        That is probably a reverse proxy or a web page of its own. Choose <b className="font-strong">A reverse proxy</b>{' '}
-        on this page to get the settings for it. If you did already, it doesn’t pass the name common.lgthinq.com on yet.
+        This is probably a reverse proxy or another website. Choose <b className="font-strong">A reverse proxy</b> on
+        this page to get the settings for it. If you did already, it doesn’t pass the name common.lgthinq.com on yet.
       </p>
     ),
   },
@@ -133,15 +133,16 @@ export const HELP: Record<string, Help> = {
     body: ({ untrusted }) =>
       untrusted?.here ? (
         <p>
-          Your proxy says for whom it asks, with X-Forwarded-For. Home Assistant accepts that only from proxies on its
-          list, and <span className="font-code">{untrusted.address}</span> isn’t on it. If that is your proxy, the setup
-          can add it.
+          Your proxy adds an X-Forwarded-For header. Home Assistant only accepts that from proxies on its list, and{' '}
+          <span className="font-code">{untrusted.address}</span> isn’t on it. If that is your proxy, the setup can add
+          it.
         </p>
       ) : (
         <>
           <p>
-            Your proxy says for whom it asks, with X-Forwarded-For. Home Assistant accepts that only from proxies on its
-            list. Add this, restart Home Assistant, and test again. Or let the proxy leave that header out.
+            Your proxy adds an X-Forwarded-For header. Home Assistant only accepts that from proxies on its list. Add
+            yours as shown below, restart Home Assistant, and test again. You can also configure the proxy to leave the
+            header out.
           </p>
           <Snippet
             about="configuration.yaml"
@@ -155,8 +156,9 @@ export const HELP: Record<string, Help> = {
     body: (s) =>
       s.home?.settings?.mqtt_server ? (
         <p>
-          Look whether your broker listens on that port with TLS, and with <span className="font-code">server.crt</span>{' '}
-          and <span className="font-code">server.key</span> from the folder lg_laundry_ca.
+          Check that your broker listens on that port with TLS, and that it uses{' '}
+          <span className="font-code">server.crt</span> and <span className="font-code">server.key</span> from the
+          folder lg_laundry_ca.
         </p>
       ) : (
         <>
@@ -166,11 +168,11 @@ export const HELP: Record<string, Help> = {
       ),
   },
   'mqtt-refused': {
-    title: 'The broker turns your machines away',
+    title: 'The broker refused the connection',
     body: () => (
       <p>
-        They connect without a user name, so the listener for them has to allow that. The settings for it are on this
-        page. The Mosquitto app of Home Assistant can’t be set that way: with it, choose{' '}
+        Your machines connect without a user name, so their listener has to allow that. The settings for it are on this
+        page. The Mosquitto app of Home Assistant doesn’t have this option. If that’s your broker, choose{' '}
         <b className="font-strong">Home Assistant itself</b>.
       </p>
     ),
@@ -179,7 +181,7 @@ export const HELP: Record<string, Help> = {
     title: 'The machine hasn’t reached Home Assistant',
     body: (s) => (
       <>
-        <p>Look at the Wi-Fi symbol on the machine.</p>
+        <p>The Wi-Fi symbol on the machine tells you where to look.</p>
         <Steps>
           <li>
             <b className="font-strong">It still blinks, or it is off:</b> the machine isn’t on your Wi-Fi. Check the
@@ -202,13 +204,13 @@ export const HELP: Record<string, Help> = {
             </li>
           )}
         </Steps>
-        <p>It appears here by itself as soon as it arrives.</p>
+        <p>You can leave this page open. The machine appears here when it connects.</p>
       </>
     ),
   },
   offline: {
     title: 'This computer isn’t back on your network',
-    body: () => <p>Join your own Wi-Fi again. The machine then appears here by itself.</p>,
+    body: () => <p>Join your own Wi-Fi again, and the machine will appear here.</p>,
   },
   'signed-out': {
     title: 'Home Assistant ended the sign-in',
@@ -216,7 +218,12 @@ export const HELP: Record<string, Help> = {
   },
   config: {
     title: 'Home Assistant’s configuration has an error',
-    body: () => <p>It wasn’t restarted, so it keeps running. Correct the file, then try again.</p>,
+    body: () => (
+      <p>
+        Home Assistant is still running, because the setup checks the configuration before a restart. Correct the file,
+        then try again.
+      </p>
+    ),
   },
   'not-started': {
     title: 'LG Laundry didn’t start',

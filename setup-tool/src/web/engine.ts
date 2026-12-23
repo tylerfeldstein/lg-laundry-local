@@ -163,7 +163,7 @@ export class Engine {
     },
     connection: (input) => {
       const { front, own, broker } = this.addresses(input)
-      return this.run('connection', 'Testing the way in for your machines', () => this.connection(front, own, broker))
+      return this.run('connection', 'Testing the connection', () => this.connection(front, own, broker))
     },
     settings: (input) => {
       const name = text(input, 'broker').trim()
@@ -202,7 +202,7 @@ export class Engine {
       return this.run('trust', 'Restarting Home Assistant', async (signal) => {
         await this.signedIn().trustProxy(untrusted.address, signal)
         await this.running(signal)
-        this.change({ untrusted: null, doing: 'Testing the way in for your machines' })
+        this.change({ untrusted: null, doing: 'Testing the connection' })
         const [front, second] = this.state.records
         await this.connection(front?.address ?? '', address, second?.address ?? '')
       })

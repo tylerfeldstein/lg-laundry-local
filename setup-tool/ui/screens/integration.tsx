@@ -24,14 +24,14 @@ const LOGOS: Record<Choice, LogoName> = { marketplace: 'home', hacs: 'github', f
 const WAYS: Record<Choice, { name: string; about: string }> = {
   marketplace: {
     name: 'Home Assistant’s Marketplace',
-    about: 'Updates then show up in Home Assistant. Needs a GitHub account.',
+    about: 'You’ll see updates in Home Assistant. You need a GitHub account.',
   },
-  hacs: { name: 'HACS', about: 'Updates then show up in Home Assistant.' },
+  hacs: { name: 'HACS', about: 'You’ll see updates in Home Assistant.' },
   folder: {
     name: 'Into its configuration folder',
-    about: 'If you can open that folder from the computer you are using now, directly or as a shared folder.',
+    about: 'This works if you can open that folder on this computer, for example as a network share.',
   },
-  hand: { name: 'I copy it myself', about: 'With SSH, Samba, or however you get to your server.' },
+  hand: { name: 'I copy it myself', about: 'Use SSH, Samba, or whatever you normally use to reach your server.' },
 }
 
 export function Integration({ go }: { go: Go }) {
@@ -47,7 +47,10 @@ export function Integration({ go }: { go: Go }) {
 
   if (now === 'on' && !again && !install.busy)
     return (
-      <Screen title="LG Laundry is installed" lead="Home Assistant can now talk to LG washers and dryers by itself.">
+      <Screen
+        title="LG Laundry is installed"
+        lead="Home Assistant now has the integration that your washer and dryer will talk to."
+      >
         <Rows rows={[{ state: 'ok', name: 'LG Laundry is running', about: home?.url ?? '' }]} />
         <Actions main>
           <Button kind="main" onClick={() => go('connection')}>
@@ -64,13 +67,14 @@ export function Integration({ go }: { go: Go }) {
     return (
       <Screen
         title="Installing LG Laundry"
-        lead="Leave this page open. Home Assistant is away for a minute or two while it restarts."
+        lead="Keep this page open. Home Assistant restarts along the way, so it won’t be available for a minute or two."
       >
         <Rows rows={[{ state: 'running', name: `${doing}…` }]} />
         {github && (
           <Section title="Allow it on GitHub">
             <p className="max-w-text">
-              The Marketplace gets its files from GitHub. Open the page, sign in there and enter this code.
+              The Marketplace downloads from GitHub and needs your permission for that. Open GitHub, sign in, and enter
+              this code.
             </p>
             <Values rows={[{ name: 'Code', value: github.code }]} />
             <Actions>
@@ -87,7 +91,7 @@ export function Integration({ go }: { go: Go }) {
   const ready = now === 'waiting' || now === 'off'
   const form = (e: { preventDefault: () => void }) => {
     e.preventDefault()
-    setProblem(ready || way ? '' : 'Choose how it should get there.')
+    setProblem(ready || way ? '' : 'Choose how you want to install it.')
     if (!ready && !way) return
     setAgain(false)
     void install.start({ way: ready || way === 'hand' ? 'restart' : way, folder })
@@ -105,19 +109,19 @@ export function Integration({ go }: { go: Go }) {
       }
       lead={
         now === 'waiting'
-          ? 'It is installed. Home Assistant has to restart once to load it.'
+          ? 'The files are in place. Home Assistant needs one restart to load them.'
           : now === 'off'
-            ? 'It is installed, but not turned on yet.'
+            ? 'The files are loaded, and now the integration has to be turned on.'
             : again
-              ? 'This puts the latest files in place. Your machines, settings and history stay.'
-              : 'This is the part inside Home Assistant that your machines will talk to, instead of LG.'
+              ? 'This replaces the files with the latest version. You keep your machines, settings, and history.'
+              : 'LG Laundry is an integration for Home Assistant. Your washer and dryer will talk to it instead of to LG’s servers.'
       }
     >
       <Failure of={['install']} problem={problem || install.problem} />
       <form className="grid gap-6" onSubmit={form}>
         {!ready && (
           <Choices
-            label="How should it get there?"
+            label="How do you want to install it?"
             value={way}
             onPick={setPicked}
             options={ways.map((key) => ({ key, logo: <Logo name={LOGOS[key]} />, ...WAYS[key] }))}
@@ -126,8 +130,8 @@ export function Integration({ go }: { go: Go }) {
         {!ready && way === 'marketplace' && (
           <Notice title="Marketplace integrations aren’t checked by Home Assistant">
             <p>
-              They run with full access to it. By installing you accept that. The code is open, and also on this
-              computer.
+              Community integrations run with full access to Home Assistant, and installing one means you accept that.
+              If you’d like to read the code first, it’s in the folder you downloaded.
             </p>
           </Notice>
         )}
@@ -166,7 +170,11 @@ export function Integration({ go }: { go: Go }) {
               Leave it as it is
             </Button>
           )}
-          {now !== 'off' && <p className="text-small text-ink-soft">Your automations pause for a minute or two.</p>}
+          {now !== 'off' && (
+            <p className="text-small text-ink-soft">
+              Automations don’t run while Home Assistant restarts, which takes a minute or two.
+            </p>
+          )}
         </Actions>
       </form>
     </Screen>

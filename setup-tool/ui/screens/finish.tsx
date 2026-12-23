@@ -36,8 +36,8 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
   if (!finished || again)
     return (
       <Screen
-        title="Where do you want to see them?"
-        lead="Each machine has a card that shows what it is doing. On an iPhone, a running cycle can also be on the Lock Screen."
+        title="Choose where to see your machines"
+        lead="Each machine has a card that shows what it’s doing. If you have an iPhone, you can also follow a running cycle on its Lock Screen."
       >
         <Choices
           label="On a dashboard"
@@ -48,13 +48,13 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
               key: 'page',
               logo: <Logo name="home" />,
               name: 'Make a page called Laundry',
-              about: 'In the side bar, with a card for each machine. Your other dashboards stay as they are.',
+              about: 'It appears in the sidebar and has a card for each machine. Your other dashboards aren’t changed.',
             },
             {
               key: 'own',
               logo: <Logo name="terminal" />,
-              name: 'I add the cards to a dashboard of mine',
-              about: 'You get the text for them.',
+              name: 'I’ll add the cards to my own dashboard',
+              about: 'The next page has the YAML for each card.',
             },
           ]}
         />
@@ -70,7 +70,7 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
               about:
                 phones.length > 0
                   ? `On every iPhone with the Home Assistant app: ${phones.map((p) => p.name).join(', ')}.`
-                  : 'No iPhone with the Home Assistant app was found. One that you add later gets them too.',
+                  : 'Home Assistant doesn’t know an iPhone yet. If you add one later, it works there too.',
             },
             { key: 'off', logo: <Logo name="unknown" />, name: 'Don’t show them' },
           ]}
@@ -101,8 +101,8 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
 
   return (
     <Screen
-      title="Your laundry is at home"
-      lead="Your machines talk to Home Assistant only, and keep doing so when this setup is closed."
+      title="Setup is complete"
+      lead="Your machines now report to Home Assistant. You can close this app, and come back to it when you want to change something."
     >
       <Rows
         rows={[
@@ -138,11 +138,14 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
             value={phone}
             onPick={setPhone}
             options={phones.map((p) => [p.id, p.name] as const)}
-            hint="It plays a made-up cycle of about a minute. Lock the phone to see it."
+            hint="This plays a sample cycle that takes about a minute. Lock the phone to see it."
           />
           <Failure of={['preview']} problem={play.problem} />
           {played && !play.busy && !error && (
-            <Notice tone="good" title="Sent. The card is on the phone’s Lock Screen in a few seconds." />
+            <Notice
+              tone="good"
+              title="The sample cycle was sent. It should appear on the Lock Screen in a few seconds."
+            />
           )}
           <Actions>
             <Button
@@ -153,28 +156,28 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
                 setPlayed(true)
               }}
             >
-              Play a cycle
+              Play a sample cycle
             </Button>
           </Actions>
         </Section>
       )}
-      <Section title="So that it stays this way">
+      <Section title="Keep it working">
         <More title="Keep Home Assistant’s address">
           <p>
-            Reserve {address || 'it'} in your router’s DHCP settings. If it changes, the machines don’t find Home
-            Assistant any more until the DNS record is corrected.
+            Reserve {address || 'it'} in your router’s DHCP settings. If the address ever changes, your machines can’t
+            find Home Assistant until you correct the DNS record.
           </p>
         </More>
         <More title="Keep the folder lg_laundry_ca">
           <p>
-            It is next to configuration.yaml, and has the certificates that your machines now trust. Without it, each
-            machine has to be set up again.
+            It’s next to configuration.yaml and holds the certificates your machines now trust. If you lose it, you have
+            to set up each machine again.
           </p>
         </More>
         <More title="When to run this setup again">
           <p>
-            After you change your Wi-Fi’s name or password, or after a machine was reset. Its history in Home Assistant
-            stays.
+            Run it again after you change your Wi-Fi’s name or password, or after you reset a machine. You keep the
+            history in Home Assistant.
           </p>
         </More>
       </Section>
@@ -193,7 +196,7 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
         <Button kind="quiet" onClick={() => go('machines')}>
           Set up another machine
         </Button>
-        <p className="text-small text-ink-soft">Closing also signs the setup out of Home Assistant.</p>
+        <p className="text-small text-ink-soft">This also signs the app out of Home Assistant.</p>
       </Actions>
     </Screen>
   )

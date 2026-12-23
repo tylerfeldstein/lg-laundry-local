@@ -55,7 +55,7 @@ Archivo, one family. Titles are set a little wide (`font-wide`), as names on app
 - Logos are in `logos/`, with where they are from. They are never recoloured beyond their maker's own colours, and always
   have the name beside them. LG's logo isn't used: `pictures/maker-cloud.svg` is a mark of our own for LG's cloud.
 - Diagrams are `components/flow.tsx`, HTML and not images, so they can be read aloud, scale, and work in the dark. Who asks is
-  on the left and who answers on the right, with the port on the way. Don't draw everything on one computer: most homes
+  on the left and who answers on the right, with the port on the way. Don't draw everything on one system: most homes
   have the DNS server, and often more, on another.
 - No example is shown as if it were the user's: an address that isn't theirs is said to be an example.
 
@@ -68,6 +68,10 @@ With _reduce motion_ on, it is still and only its level changes.
 
 - Nothing is chosen for the user. What was found is said where it is ("Found at 192.168.1.2"), and they choose.
 - Buttons say what happens: _Add the record_, not _Next_. The name stays the same through the whole step.
+- Write the way you'd explain it to a friend who is standing next to you: full sentences that say why, not a row of short
+  verdicts. No slogans (_Send the machines home_), no praise for the setup, no "simply" or "just".
+- A title says what this step is about: _Add the DNS record_, _Setup is complete_.
+- _System_ is what Home Assistant, a DNS server, a proxy or a broker runs on. _This computer_ is only the one the setup runs on.
 - _Washer_, _dryer_ or _machine_; not _appliance_, _device_ or _client_. _Home Assistant_, never _HA_.
 - Say what is wrong and what to do. No apologies, no exclamation marks, no emoji.
 - No label above a title, no words in capitals, no arrows in buttons.

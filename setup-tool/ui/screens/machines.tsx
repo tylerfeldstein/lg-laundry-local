@@ -84,15 +84,15 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
     <Screen
       title={
         machines.length === 0
-          ? 'A machine is waiting'
+          ? 'A machine is ready to be added'
           : machines.length === 1
             ? `${machines[0]?.name} is in Home Assistant`
             : 'Your machines are in Home Assistant'
       }
       lead={
         machines.length === 0
-          ? 'It has reached Home Assistant, but isn’t added yet.'
-          : 'This is what they report now. Turn a dial, and it changes here.'
+          ? 'It’s connected to Home Assistant. Add it to see what it’s doing.'
+          : 'This is what Home Assistant knows about them right now. If you want to see it change, turn on a machine and move the dial.'
       }
     >
       <ul className="divide-y divide-line">
@@ -108,7 +108,7 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
                 </p>
               ) : sure === m.id ? (
                 <div className="flex flex-wrap items-center gap-x-5">
-                  <p className="text-small">Take it out of Home Assistant, with its entities?</p>
+                  <p className="text-small">Remove it and its entities from Home Assistant?</p>
                   <Button
                     kind="quiet"
                     busy={remove.busy}
@@ -158,12 +158,12 @@ function Overview({ onMore, onName, go }: { onMore: () => void; onName: (id: str
             Continue
           </Button>
         )}
-        <Button onClick={onMore}>Set up another machine, or one again</Button>
+        <Button onClick={onMore}>Set up another machine</Button>
       </Actions>
-      <More title="Many values are missing">
+      <More title="Some values are missing">
         <p>
-          Then your model isn’t fully known yet. It still works, and you can teach it the rest: docs/new-model.md says
-          how.
+          Your model may not be on the list of known models yet. docs/other-models.md, in the folder you downloaded,
+          explains how to work out its values.
         </p>
       </More>
     </Screen>
@@ -190,8 +190,8 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
 
   return (
     <Screen
-      title="Your Wi-Fi"
-      lead="The machine joins it to reach Home Assistant. Washers and dryers use 2.4 GHz only."
+      title="Choose your Wi-Fi"
+      lead="This is the network your washer or dryer will join. It has to be a 2.4 GHz network, because the machines can’t use 5 GHz."
     >
       <form
         className="grid gap-5"
@@ -224,7 +224,7 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
         {other && !scan.busy && (
           <TextField
             label="Name of your Wi-Fi"
-            hint="Exactly as it is written, with capitals."
+            hint="Type it exactly as it’s written, including capitals."
             required
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
@@ -240,19 +240,21 @@ function HomeWifi({ onDone, onBack }: { onDone: (wifi: Wifi) => void; onBack: ((
             label="Password"
             secret
             value={password}
-            hint="It goes straight to the machine and isn’t saved."
+            hint="The setup sends it to the machine and doesn’t save it."
             onChange={(e) => setPassword(e.target.value)}
           />
         )}
         <SelectField
           label="Security"
-          hint={!chosen && network?.security ? 'This is what the network says.' : 'Your router shows it.'}
+          hint={
+            !chosen && network?.security ? 'Detected from the network.' : 'You can find this in your router’s settings.'
+          }
           value={security}
           onPick={setChosen}
           options={SECURITY}
         />
         {security === 'WPA3_SAE' && (
-          <Notice title="Many machines can’t do WPA3">
+          <Notice title="Many machines don’t support WPA3">
             <p>If yours doesn’t connect, set this Wi-Fi to WPA2 and WPA3 in your router.</p>
           </Notice>
         )}
@@ -292,8 +294,8 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
   const network = picked && found.includes(picked) ? picked : ''
   return (
     <Screen
-      title="Wake up the machine’s Wi-Fi"
-      lead="Go to the washer or dryer and take this computer along. It has to be close to the machine for a minute."
+      title="Put the machine in Wi-Fi setup mode"
+      lead="Take this computer to the washer or dryer. The two have to be close to each other for about a minute."
     >
       <Failure of={['machine', 'networks']} problem={start.problem || scan.problem} />
       <Panel />
@@ -307,17 +309,18 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
       {looked && !scan.busy && found.length > 0 && (
         <>
           <Choices
-            label={found.length > 1 ? 'More than one was found. Which is it?' : 'Is this the one?'}
+            label={found.length > 1 ? 'Which machine do you want to set up?' : 'Is this your machine?'}
             value={network}
             onPick={setPicked}
             options={found.map((name) => ({
               key: name,
               name,
-              about: 'An LG machine in setup mode. It can be a neighbour’s, so look at the name.',
+              about: 'An LG machine in setup mode. It could be a neighbor’s, so check the name.',
             }))}
           />
           <p className="max-w-text text-small text-ink-soft">
-            This computer leaves your Wi-Fi for a moment, joins the machine’s, and comes back. This page keeps working.
+            Your computer leaves your Wi-Fi for a moment to join the machine’s, and then switches back. You can keep
+            this page open.
           </p>
         </>
       )}
@@ -327,11 +330,11 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
         >
           {networks ? (
             <p>
-              Is the symbol still blinking? It stops after a few minutes, then hold the button again. Then search again,
-              or join its network yourself.
+              Check that the symbol is still blinking. Setup mode ends after a few minutes, and holding the button
+              starts it again. Then search again, or join the machine’s network yourself.
             </p>
           ) : (
-            <p>Join the machine’s network yourself. The setup notices when you’re on it.</p>
+            <p>You can join the machine’s network yourself, and the setup continues when you’re connected.</p>
           )}
         </Notice>
       )}
@@ -350,11 +353,11 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
               setLooked(true)
             }}
           >
-            {looked ? 'Search again' : 'It blinks, look for it'}
+            {looked ? 'Search again' : 'It’s blinking, search for it'}
           </Button>
         )}
         {(looked || error?.job === 'machine') && !scan.busy && (
-          <Button onClick={() => start.start({ ...wifi, network: '' })}>I join its network myself</Button>
+          <Button onClick={() => start.start({ ...wifi, network: '' })}>I’ll join its network myself</Button>
         )}
         {onBack && (
           <Button kind="quiet" onClick={onBack}>
@@ -363,7 +366,7 @@ function Connect({ wifi, onWifi, onBack }: { wifi: Wifi; onWifi: () => void; onB
         )}
       </Actions>
       <p className="text-small text-ink-soft">
-        It will join <b className="font-strong text-ink">{wifi.ssid}</b>.{' '}
+        The machine will join <b className="font-strong text-ink">{wifi.ssid}</b>.{' '}
         <button type="button" onClick={onWifi} className="font-strong text-ink underline underline-offset-4">
           Change the Wi-Fi
         </button>
@@ -389,13 +392,13 @@ function Progress({ state }: { state: State }) {
         stage === 'waiting'
           ? 'Join the machine’s Wi-Fi'
           : at >= ORDER.indexOf('arriving')
-            ? 'The machine is on its way'
+            ? 'Waiting for the machine'
             : 'Setting the machine up'
       }
       lead={
         stage === 'waiting'
-          ? 'Choose it in this computer’s Wi-Fi menu. The setup goes on by itself as soon as you’re on it.'
-          : 'Leave this page open and the machine on.'
+          ? 'Choose it in this computer’s Wi-Fi menu. The setup continues when you’re connected.'
+          : 'Keep this page open, and leave the machine turned on.'
       }
     >
       {stage === 'waiting' && (
@@ -416,7 +419,9 @@ function Progress({ state }: { state: State }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <p className="max-w-text">Your computer may warn that this network has no internet. Stay on it.</p>
+          <p className="max-w-text">
+            Your computer may warn you that this network has no internet. That’s expected, so stay connected.
+          </p>
         </>
       )}
       <Rows
@@ -462,11 +467,11 @@ function Name({ machine, now, onDone }: { machine: NewMachine; now: string | nul
   const [problem, setProblem] = useState('')
   return (
     <Screen
-      title={now ? `Rename ${now}` : 'Your machine is here'}
+      title={now ? `Rename ${now}` : 'Name your machine'}
       lead={
         now
-          ? 'Its entities keep their ids and their history.'
-          : `It has reached Home Assistant${machine.model ? ` and says that it is a ${machine.model}` : ''}. Give it a name.`
+          ? 'The entities keep their ids and history.'
+          : `It’s connected to Home Assistant${machine.model ? `, and its model is ${machine.model}` : ''}. What do you want to call it?`
       }
     >
       {machine.type && <MachinePicture kind={machine.type} className="h-48 w-auto justify-self-start" />}
@@ -480,7 +485,9 @@ function Name({ machine, now, onDone }: { machine: NewMachine; now: string | nul
       >
         <TextField
           label="Name"
-          hint={now ? undefined : 'Such as Washer. Its entities start with it: sensor.washer_status.'}
+          hint={
+            now ? undefined : 'The entities are named after it. Washer, for example, gives you sensor.washer_status.'
+          }
           required
           maxLength={40}
           value={name}
@@ -489,7 +496,7 @@ function Name({ machine, now, onDone }: { machine: NewMachine; now: string | nul
         {!machine.type && (
           <SelectField
             label="What is it?"
-            hint="It doesn’t say so itself."
+            hint="The machine didn’t say."
             value={type}
             onPick={setType}
             options={[

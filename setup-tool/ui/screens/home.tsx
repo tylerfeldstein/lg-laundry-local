@@ -30,7 +30,10 @@ export function Home({ go }: { go: Go }) {
 
   if (home?.admin)
     return (
-      <Screen title="You’re signed in" lead="The setup now makes its changes in this Home Assistant.">
+      <Screen
+        title="You’re signed in"
+        lead="Everything from here on happens in this Home Assistant. If it’s the wrong one, you can switch below."
+      >
         <Rows
           rows={[
             {
@@ -56,11 +59,14 @@ export function Home({ go }: { go: Go }) {
   return (
     <Screen
       title="Sign in to Home Assistant"
-      lead="This setup takes your washer or dryer off LG’s cloud and puts it in Home Assistant. It takes about 15 minutes."
+      lead="By the end of this setup, your LG washer or dryer reports to Home Assistant without going through LG’s cloud. Plan about 15 minutes."
     >
       {home && (
         <Notice tone="bad" title="That user can’t change settings">
-          <p>Sign in again with an administrator’s account.</p>
+          <p>
+            The setup changes settings in Home Assistant, which only administrators can do. Sign in again with an
+            administrator’s account.
+          </p>
         </Notice>
       )}
       <Failure of={['sign-in', 'homes']} problem={problem || enter.problem} />
@@ -74,8 +80,11 @@ export function Home({ go }: { go: Go }) {
         {find.busy || homes === null ? (
           <Rows rows={[{ state: 'running', name: 'Looking for Home Assistant on your network…' }]} />
         ) : none ? (
-          <Notice title="No Home Assistant answered">
-            <p>It may be on another network, or in a container that can’t announce itself. Enter its address.</p>
+          <Notice title="Home Assistant wasn’t found on your network">
+            <p>
+              This happens when it’s on another network, or in a container that can’t announce itself. You can type its
+              address instead.
+            </p>
           </Notice>
         ) : (
           <Choices
@@ -93,7 +102,7 @@ export function Home({ go }: { go: Go }) {
                 key: OTHER,
                 logo: <Logo name="unknown" />,
                 name: 'Another one',
-                about: 'Enter the address you open it with.',
+                about: 'You can type its address.',
               },
             ]}
           />
@@ -101,7 +110,7 @@ export function Home({ go }: { go: Go }) {
         {homes !== null && !find.busy && (none || picked === OTHER) && (
           <TextField
             label="Home Assistant’s address"
-            hint="The one you open it with, such as http://192.168.1.20:8123"
+            hint="The address you use in your browser, such as http://192.168.1.20:8123"
             name="address"
             inputMode="url"
             code
@@ -120,8 +129,8 @@ export function Home({ go }: { go: Go }) {
         </Actions>
       </form>
       <p className="max-w-text text-small text-ink-soft">
-        You sign in on Home Assistant’s own page, so this setup never sees your password. No Home Assistant yet?{' '}
-        <Link href="https://www.home-assistant.io/installation/">Install it first</Link>
+        You sign in on Home Assistant’s own login page. Don’t have Home Assistant yet?{' '}
+        <Link href="https://www.home-assistant.io/installation/">See how to install it</Link>
       </p>
     </Screen>
   )

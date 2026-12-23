@@ -90,8 +90,8 @@ export function whereToAdd(system: System, records: DnsRecord[]): string[] {
       return ['Add the lines below to its configuration.', 'Reload Unbound.']
     case 'none':
       return [
-        'In Home Assistant OS, install the AdGuard Home app. Elsewhere, run AdGuard Home or Pi-hole on a computer that is always on.',
-        'In your router’s DHCP settings, enter that computer’s address as the only DNS server.',
+        'If you use Home Assistant OS, install the AdGuard Home app. Otherwise, run AdGuard Home or Pi-hole on a system that’s always on.',
+        'In your router’s DHCP settings, enter that system’s address as the only DNS server.',
         'Disconnect this computer from the network and connect it again, so that it gets the new setting.',
         'Then choose AdGuard Home or Pi-hole here.',
       ]

@@ -55,12 +55,13 @@ const NEEDS: { name: string; about: string; logos: LogoName[] }[] = [
   },
   {
     name: 'A way to add a DNS record',
-    about: 'In your router, or in a DNS server on any computer in your network.',
+    about: 'In your router, or in a DNS server on any system in your network.',
     logos: ['adguard', 'pihole', 'unifi'],
   },
   {
     name: 'Ports 443 and 8886',
-    about: 'Free on the computer that runs Home Assistant. A reverse proxy can take 443, there or on another computer.',
+    about:
+      'Free on the system that runs Home Assistant. If you have a reverse proxy, it can use 443, on that system or on another.',
     logos: ['nginx', 'caddy', 'traefik'],
   },
   {
@@ -69,8 +70,8 @@ const NEEDS: { name: string; about: string; logos: LogoName[] }[] = [
     logos: ['wifi'],
   },
   {
-    name: 'This computer near the machine',
-    about: 'For a few minutes, with Wi-Fi of its own.',
+    name: 'A laptop',
+    about: 'The setup has to run close to the machine for a few minutes, on a computer with Wi-Fi.',
     logos: ['computer'],
   },
 ]
@@ -78,19 +79,19 @@ const NEEDS: { name: string; about: string; logos: LogoName[] }[] = [
 const WHAT: Record<Step, [you: string, setup: string]> = {
   home: [
     'Choose your Home Assistant and sign in as an administrator.',
-    'Looks for it on your network. It never sees your password.',
+    'Looks for it on your network and opens its login page.',
   ],
   integration: [
     'Choose how LG Laundry gets into Home Assistant.',
     'Installs it, restarts Home Assistant and turns it on.',
   ],
   connection: [
-    'Say whether your machines connect to Home Assistant, a reverse proxy or your own broker.',
-    'Saves that, then connects like a machine does. For a proxy or a broker you get the settings to paste.',
+    'Choose whether your machines connect to Home Assistant, a reverse proxy, or your own broker.',
+    'Saves your choice and tests it by connecting the way a machine does. For a proxy or broker, it gives you the settings to paste.',
   ],
   dns: [
-    'Say what handles DNS in your network.',
-    'Adds the record in AdGuard Home and Pi-hole. For others it shows where, and then checks it.',
+    'Choose what handles DNS in your network.',
+    'Adds the record for you in AdGuard Home and Pi-hole. For other systems it shows you where to add it, and then checks it.',
   ],
   machines: [
     'Enter your Wi-Fi’s password, and hold the Wi-Fi button on the machine.',
@@ -98,7 +99,7 @@ const WHAT: Record<Step, [you: string, setup: string]> = {
   ],
   finish: [
     'Choose whether you want a page with the machines, and cycles on the Lock Screen.',
-    'Makes the page. You can play a made-up cycle on your iPhone.',
+    'Creates the page, and can play a sample cycle on your iPhone.',
   ],
 }
 
@@ -110,7 +111,7 @@ const HOMES: { key: HomeKind; name: string; logo: LogoName; show: () => ReactNod
     logo: 'home',
     show: () => (
       <Flow
-        about="The simplest one. It is the same for Home Assistant OS and for Home Assistant in Docker with the host’s network."
+        about="The machines connect straight to Home Assistant. This is the same for Home Assistant OS and for Docker with the host’s network."
         ways={[[['Ports 443 and 8886', 'home']]]}
       />
     ),
@@ -135,7 +136,7 @@ const HOMES: { key: HomeKind; name: string; logo: LogoName; show: () => ReactNod
     logo: 'mosquitto',
     show: () => (
       <Flow
-        about="The app turns away everything that has no user name, and the machines have none. So they use the MQTT server that LG Laundry brings, and the app stays as it is for your other devices."
+        about="The app only accepts clients with a user name, and LG’s machines don’t send one. They use the MQTT server built into LG Laundry instead, and your other devices can keep using the app."
         ways={[[['Port 8886, without a user name', 'home']]]}
       />
     ),
@@ -146,7 +147,7 @@ const HOMES: { key: HomeKind; name: string; logo: LogoName; show: () => ReactNod
     logo: 'server',
     show: () => (
       <Flow
-        about="The proxy uses the certificate that LG Laundry made, only for this one name. If it is on another computer than Home Assistant, MQTT gets a name and a record of its own."
+        about="The proxy uses the certificate that LG Laundry made, only for this one name. If the proxy runs on a different system from Home Assistant, MQTT gets a name and a DNS record of its own."
         ways={[
           [
             ['Port 443', 'proxy'],
@@ -245,12 +246,14 @@ function Record() {
       )}
       <div>
         <More title="Your router gives out two DNS servers">
-          <p>A machine may ask either of them, so both need the record. Or let the router give out only one.</p>
+          <p>
+            A machine may ask either of them, so add the record to both, or set up your router to hand out only one.
+          </p>
         </More>
         <More title="You have other LG appliances">
           <p>
-            The record sends them to Home Assistant too, and the ThinQ app while your phone is on this Wi-Fi. AdGuard
-            Home, Pi-hole and others can limit a record to single devices.
+            They use the same name, so they’ll be sent to Home Assistant too, and so will the ThinQ app while your phone
+            is on this Wi-Fi. AdGuard Home, Pi-hole and others can limit a record to single devices.
           </p>
         </More>
       </div>
@@ -272,10 +275,11 @@ export function Guide({ go }: { go: Go }) {
       <header className="mb-10 grid items-center gap-6 rounded-panel bg-surface p-6 ring-1 ring-line wide:mb-14 wide:flex wide:gap-12 wide:p-10">
         <div className="grid flex-1 justify-items-start gap-4">
           <h1 tabIndex={-1} className="font-wide text-display font-strong outline-none">
-            Your washer and dryer, without LG’s cloud
+            Connect your LG washer and dryer to Home Assistant
           </h1>
           <p className="max-w-text text-lead text-ink-soft">
-            What happens in your network, what you do for it, and where. The setup does most of it, and checks the rest.
+            This guide explains what the setup changes in your network, what you need, and what to try when something
+            doesn’t work. Read it first, or keep it open while you go.
           </p>
           {start}
         </div>
@@ -286,21 +290,21 @@ export function Guide({ go }: { go: Go }) {
         <article className="min-w-0 max-w-article flex-1">
           <Part
             id="how"
-            lead="A ThinQ machine finds LG by a name: common.lgthinq.com. That name is all that has to change."
+            lead="LG’s machines look for a server called common.lgthinq.com. The setup makes that name lead to your Home Assistant, which then answers in LG’s place."
           >
             <h3 className="text-title font-strong">Before</h3>
             <Flow
-              about="The machine tells LG everything it does, over the internet. Home Assistant only gets what LG passes on."
+              about="A new machine reports to LG’s servers over the internet, and Home Assistant gets whatever LG passes on."
               ways={[]}
-              lg={{ words: 'All it does' }}
+              lg={{ words: 'Its status' }}
             />
             <h3 className="pt-2 text-title font-strong">After</h3>
             <Flow
-              about="In your network, the name now leads to Home Assistant. LG Laundry answers there the way LG does. The machine doesn’t need the internet any more, and nothing leaves your home."
+              about="With the DNS record in place, the same name leads to Home Assistant. LG Laundry answers there, and from then on the machine reports to it over your own network. It doesn’t need internet access any more."
               ways={[
                 [['1. Where is common.lgthinq.com?', 'dns']],
-                [['2. How do I connect? Port 443', 'home']],
-                [['3. All it does. Port 8886', 'home']],
+                [['2. Where is my broker? Port 443', 'home']],
+                [['3. Its status, on port 8886', 'home']],
               ]}
               lg={{ words: 'Nothing', cut: true }}
             />
@@ -309,7 +313,7 @@ export function Guide({ go }: { go: Go }) {
               src={cards}
               alt="The cards of a washer that is washing and a dryer that is drying in Home Assistant"
             >
-              A card for each machine in Home Assistant, and an entity for everything its panel shows.
+              Each machine gets a card in Home Assistant, along with entities for the settings on its panel.
             </Picture>
             <div className="wide:w-96">
               <Picture
@@ -317,14 +321,14 @@ export function Guide({ go }: { go: Go }) {
                 dark={phoneDark}
                 alt="A washer and a dryer on an iPhone’s Lock Screen, each with the time that is left"
               >
-                Running cycles on the Lock Screen of an iPhone, if you want.
+                On an iPhone, you can follow a running cycle on the Lock Screen.
               </Picture>
             </div>
           </Part>
 
           <Part
             id="need"
-            lead="Five things. The setup checks what it can see from this computer, and tells you what it can’t."
+            lead="Have these ready before you start. The setup tests what it can reach from this computer, and tells you when you need to check something yourself."
           >
             <ul className="divide-y divide-line rounded-panel bg-surface px-5 ring-1 ring-line">
               {NEEDS.map(({ name, about, logos }) => (
@@ -343,7 +347,7 @@ export function Guide({ go }: { go: Go }) {
             </ul>
           </Part>
 
-          <Part id="steps" lead="About 15 minutes. You can go back to any step later and change it.">
+          <Part id="steps" lead="Plan about 15 minutes. You can return to a finished step at any time and change it.">
             <ol className="grid">
               {STEPS.map((step, i) => (
                 <li key={step} className="flex gap-4">
@@ -371,12 +375,12 @@ export function Guide({ go }: { go: Go }) {
 
           <Part
             id="homes"
-            lead="Where the machines connect depends on what else you run. Choose what is like yours to see the way they take."
+            lead="Where your machines connect depends on what else you run. Choose the home that’s most like yours to see a diagram of it."
           >
-            <h3 className="text-title font-strong">Everything can be on a computer of its own</h3>
+            <h3 className="text-title font-strong">When everything runs on its own system</h3>
             <Flow
               apart
-              about="DNS server, reverse proxy, MQTT broker and Home Assistant can each run on another computer, share one, or not be there at all. The setup asks for the address of each one that you use. These addresses are examples."
+              about="Your DNS server, reverse proxy, MQTT broker, and Home Assistant can each run on a different system, or share one. The setup asks for the address of each one you use. The addresses here are examples."
               ways={[
                 [['DNS', 'dns']],
                 [
@@ -391,7 +395,7 @@ export function Guide({ go }: { go: Go }) {
             />
             <Choices
               tiles
-              label="What is it like at your place?"
+              label="Which one is most like yours?"
               value={kind}
               onPick={setKind}
               options={HOMES.map(({ key, name, logo }) => ({ key, name, logo: <Logo name={logo} /> }))}
@@ -401,14 +405,14 @@ export function Guide({ go }: { go: Go }) {
 
           <Part
             id="dns"
-            lead="One record makes common.lgthinq.com lead to Home Assistant, or to your reverse proxy. Add it where your network’s DNS is handled."
+            lead="You need one record that makes common.lgthinq.com lead to Home Assistant, or to your reverse proxy if you use one. Add it wherever your network’s DNS is handled."
           >
             <Record />
           </Part>
 
           <Part
             id="machine"
-            lead="The machine has a Wi-Fi of its own while it is set up. Through it, it learns the name and password of yours."
+            lead="While it’s in setup mode, the machine has a Wi-Fi network of its own. The setup joins it to pass on the name and password of yours."
           >
             <Panel />
             <Steps>
@@ -424,7 +428,7 @@ export function Guide({ go }: { go: Go }) {
               <li>The symbol stops blinking and stays lit. A minute or two later the machine is in Home Assistant.</li>
             </Steps>
             <Flow
-              about="For these few seconds this computer talks to the machine alone. Then it goes back to your Wi-Fi."
+              about="Your computer talks directly to the machine for a few seconds, and then goes back to your Wi-Fi."
               from="computer"
               ways={[[['Your Wi-Fi’s name and password', 'machine']]]}
             />
@@ -432,7 +436,7 @@ export function Guide({ go }: { go: Go }) {
 
           <Part
             id="wrong"
-            lead="The setup says what is wrong at the step where it happens. These are the ones that you see at the machine or in your network."
+            lead="When a step fails, the setup shows the reason and what to try. The problems below are ones it can’t always see from this computer."
           >
             <div>
               <More title="The Wi-Fi symbol keeps blinking, or goes off">
@@ -449,8 +453,8 @@ export function Guide({ go }: { go: Go }) {
               </More>
               <More title="The check says that the name still leads to LG">
                 <p>
-                  Look whether the record is saved, and turn off a VPN, iCloud Private Relay, and private or secure DNS
-                  on this computer. An old answer can stay for up to five minutes.
+                  Check that the record is saved, and turn off a VPN, iCloud Private Relay, and private or secure DNS on
+                  this computer. An old answer can stay for up to five minutes.
                 </p>
               </More>
               <More title="Port 443 doesn’t answer">
@@ -474,9 +478,9 @@ export function Guide({ go }: { go: Go }) {
             </div>
           </Part>
 
-          <Part id="back" lead="Nothing in the machine changes for good.">
+          <Part id="back" lead="You can go back to the LG ThinQ app at any time.">
             <Steps>
-              <li>Take the DNS record out.</li>
+              <li>Delete the DNS record.</li>
               <li>Set the machine up again with the LG ThinQ app.</li>
               <li>
                 In Home Assistant, delete LG Laundry under Settings &gt; Devices &amp; services, if you don’t need its
@@ -488,7 +492,7 @@ export function Guide({ go }: { go: Go }) {
       </div>
       <footer className="border-t border-line pt-6 text-small text-ink-soft">
         <p className="max-w-text">
-          Product names and logos belong to their owners. None of them has anything to do with this project.
+          Product names and logos belong to their owners. This project isn’t affiliated with any of them.
         </p>
       </footer>
     </>
