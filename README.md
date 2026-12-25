@@ -30,24 +30,33 @@ The cards show your machines in 3D, and they move the way the real ones do. The 
 drains, and the light around the window fills as the cycle goes on. You also see the course, its settings, and the time that's left.
 [The laundry card](docs/card.md) tells you how to add one and change how it looks.
 
-### Your laundry on the Lock Screen
+### Your laundry on your phone
 
-If you turn it on in the setup, a running cycle appears on the Lock Screen of your iPhone or iPad, and in the Dynamic Island. Each stage
-is a checkpoint, so you can see how far the load is without opening an app. The card turns green when it's done.
+If you turn it on in the setup, a running cycle appears on your phone, and you can see how far the load is without opening an app. On an
+iPhone it's on the Lock Screen and in the Dynamic Island, with a countdown and the time it will be done:
 
 <table>
   <tr>
-    <td><img src="docs/images/live-activity/washer-rinsing.png" width="390" alt="Washer done at 6:42 PM. Wash is finished, Rinse is the current stage, and Spin is still to come."></td>
-    <td><img src="docs/images/live-activity/dryer-drying.png" width="390" alt="Dryer done at 7:35 PM. Dry is the current stage, and Cool is still to come."></td>
+    <td><img src="docs/images/live-activity/washer-running.png" width="390" alt="The washer has 41:59 left and is done at 6:42 PM. The bar is blue."></td>
+    <td><img src="docs/images/live-activity/dryer-running.png" width="390" alt="The dryer has 1:34:59 left and is done at 7:35 PM. The bar is amber."></td>
   </tr>
   <tr>
-    <td><img src="docs/images/live-activity/washer-paused.png" width="390" alt="The washer is paused at Rinse."></td>
-    <td><img src="docs/images/live-activity/washer-done.png" width="390" alt="Washer done, 6:42 PM. The card is green."></td>
+    <td><img src="docs/images/live-activity/washer-paused.png" width="390" alt="The washer is paused, with 42 minutes left. The bar is gray."></td>
+    <td><img src="docs/images/live-activity/washer-done.png" width="390" alt="The washer is done. It finished at 6:42 PM, and the bar is green."></td>
+  </tr>
+</table>
+
+On Android the bar also has the stages, each in its own color, and the small washer or dryer shows where the cycle is now:
+
+<table>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/live-update/washer-rinsing.dark.webp"><img src="docs/images/live-update/washer-rinsing.webp" width="390" alt="Washer: rinsing, done at 2:36 PM. The bar has a blue, a teal and a violet part, and the marker is in the teal one."></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/live-update/dryer-drying.dark.webp"><img src="docs/images/live-update/dryer-drying.webp" width="390" alt="Dryer: drying, done at 2:34 PM. The bar has a long orange part and a short blue one."></picture></td>
   </tr>
 </table>
 
 This needs the free Home Assistant app. If you'd like a notification with a picture when a load is done, there's an automation you can
-copy, and it works on Android too. Both are in [Lock Screen and notifications](docs/iphone.md).
+copy. Both are in [Your laundry on your phone](docs/phones.md).
 
 ### Everything on the display, for your automations
 
@@ -108,7 +117,7 @@ a tool that [works them out with you](docs/other-models.md), and you don't have 
 | [Find the setup that fits your home](docs/homes.md) | Docker, a reverse proxy, your own broker, or a separate network |
 | [Add the DNS record](docs/dns.md) | Instructions for each router and DNS server |
 | [The laundry card](docs/card.md) | Adding the cards to a dashboard, and changing how they look |
-| [Lock Screen and notifications](docs/iphone.md) | Following a cycle on your phone |
+| [Your laundry on your phone](docs/phones.md) | Following a cycle on your phone |
 | [Look after your setup](docs/maintenance.md) | Updates, changes in your home, and going back to LG |
 | [Troubleshooting](docs/troubleshooting.md) | When something doesn't work |
 

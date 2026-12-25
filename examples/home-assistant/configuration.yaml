@@ -8,7 +8,7 @@ lg_laundry:
     - id: fedcba98-7654-3210-fedc-ba9876543210
       name: Dryer
       type: dryer
-  # Optional: the running cycle on your iPhone's Lock Screen (docs/iphone.md). A tap opens this page.
+  # Optional: the running cycle on your phones (docs/phones.md). A tap opens this page.
   # live_activity:
   #   open: /lovelace/laundry
 

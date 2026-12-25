@@ -1,13 +1,14 @@
-"""iPhone Live Activities: a card on the Lock Screen and in the Dynamic Island while a machine runs. See live_card.py.
+"""A card on the phones while a machine runs: iPhones' Live Activities and Android's Live Updates. See live_card.py.
 
 A card starts with the cycle, which iOS announces once. After that every change is silent. At the end it stays a while as
 finished; the notification that the load is done is an automation's.
 
-Each cycle's card has a tag of its own. The app handles the end of a card by its tag, perhaps only when the next card wakes
+Each cycle's card has a tag of its own. The iOS app handles the end of a card by its tag, perhaps only when the next card wakes
 it, so with one tag for all of a machine's cycles that could end the next one's.
 
-The phones and the tokens for their cards are Home Assistant's own (mobile_app), but its notify action isn't used: when a
-phone has no card (swiped away, or not reported yet), that action starts a new one, and so alerts again in mid-cycle.
+The phones, and the tokens for the iPhones' cards, are Home Assistant's own (mobile_app). For iPhones its notify action isn't
+used: when a phone has no card (swiped away, or not reported yet), that action starts a new one, and so alerts again in mid-cycle.
+On Android the card is a notification, so there it is used, but not for a phone that says its card was swiped away.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from homeassistant.components.mobile_app.const import (
     ATTR_APP_ID,
     ATTR_APP_VERSION,
     ATTR_LIVE_ACTIVITY_EVENT,
+    ATTR_OS_NAME,
     ATTR_OS_VERSION,
     ATTR_PUSH_TOKEN,
     ATTR_PUSH_URL,
@@ -34,9 +36,10 @@ from homeassistant.components.mobile_app.const import (
     DOMAIN as MOBILE_APP,
 )
 from homeassistant.components.mobile_app.live_activity import LiveActivityEvent, prepare_live_activity_remote_push
+from homeassistant.components.mobile_app.util import get_notify_service, supports_push
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DEVICE_ID
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -57,7 +60,10 @@ START, UPDATE, END = LiveActivityEvent.START, LiveActivityEvent.UPDATE, LiveActi
 SETTLE = 3  # seconds for a machine's first reports: they don't have the time yet
 KEEP = timedelta(minutes=15)  # how long a finished card stays
 LOST = timedelta(minutes=30)  # past its finish without a report, a card says nothing true any more
+UNSURE = timedelta(hours=8)  # as long as iOS keeps one
 PREFIX = "lg-laundry-"
+CHANNEL = "Laundry"  # Android's name for these cards in its settings, where they can be turned off
+CLEARED = "mobile_app_notification_cleared"  # what the Android app says when a notification is swiped away
 CURRENT = f"{DOMAIN}_live_activity_tags"  # in hass.data: the tags of the cards that are running
 
 
@@ -68,32 +74,38 @@ class Card:
         self.hass, self.name, self.open_page, self.only = hass, name, open_page, only
         self.tag = ""
         self.shown: dict[str, Cycle] = {}  # by phone, what it was last sent
+        self.away: set[str] = set()  # the Android phones it was swiped away on
 
-    def phones(self) -> list[ConfigEntry]:
-        """Phones that can show a card; the app gives a token for that."""
-        entries = self.hass.data.get(MOBILE_APP, {}).get(DATA_CONFIG_ENTRIES, {})
+    def iphones(self) -> list[ConfigEntry]:
+        """iPhones that can show a card; the app gives a token for that."""
         return [
-            e for e in entries.values()
+            e for e in self._registered()
             if e.data[ATTR_APP_DATA].get(ATTR_START_LIVE_ACTIVITY_TOKEN) and ATTR_PUSH_URL in e.data[ATTR_APP_DATA]
-            and self.only in (None, e.entry_id)
         ]
+
+    def androids(self) -> list[ConfigEntry]:
+        return [e for e in self._registered() if e.data.get(ATTR_OS_NAME) == "Android" and supports_push(self.hass, e.data[ATTR_WEBHOOK_ID])]
+
+    def _registered(self) -> list[ConfigEntry]:
+        entries = self.hass.data.get(MOBILE_APP, {}).get(DATA_CONFIG_ENTRIES, {})
+        return [e for e in entries.values() if self.only in (None, e.entry_id)]
 
     async def start(self, cycle: Cycle, save: Callable[[], None] = lambda: None) -> None:
         self.use(f"{PREFIX}{slugify(self.name)[:30]}-{int(dt_util.utcnow().timestamp())}")
         self.shown.clear()
+        self.away.clear()
         save()  # with the tag, before the push
         content = self._content(cycle)
         done_at = content["data"].get("critical_text") if cycle.finish and not cycle.held else None
         content["data"]["alert"] = {"title": f"{self.name} started", "body": f"Done at {done_at}" if done_at else ""}
-        await self._send(START, content, cycle)
+        await asyncio.gather(self._send(START, content, cycle), self._notify(cycle))
 
     def use(self, tag: str) -> None:
         self.tag = tag
         self.hass.data.setdefault(CURRENT, set()).add(tag)
 
     async def update(self, cycle: Cycle) -> None:
-        content = self._content(cycle)
-        await self._send(UPDATE, content, cycle)
+        await asyncio.gather(self._send(UPDATE, self._content(cycle), cycle), self._notify(cycle))
 
     async def end(self, cycle: Cycle | None) -> None:
         """End it: as finished, or, without a cycle, away at once."""
@@ -105,10 +117,10 @@ class Card:
             "alert": {"title": ""},  # or iOS would announce the end too
         }
         self.hass.data.setdefault(CURRENT, set()).discard(self.tag)
-        await self._send(END, {**content, "message": "clear_notification"}, cycle)
+        await asyncio.gather(self._send(END, {**content, "message": "clear_notification"}, cycle), self._notify(cycle, over=True))
 
     def _content(self, cycle: Cycle) -> dict:
-        return cycle.content(self.name, self.hass.config.country, dt_util.now())
+        return cycle.iphone(self.name, self.hass.config.country, dt_util.now())
 
     async def _send(self, event: LiveActivityEvent, content: dict, cycle: Cycle | None) -> None:
         data = {"tag": self.tag, "live_update": event is not END, "silent": event is UPDATE, **content["data"]}
@@ -131,7 +143,52 @@ class Card:
             if cycle:
                 self.shown[webhook_id] = cycle
 
-        await asyncio.gather(*(send(phone) for phone in self.phones()))
+        await asyncio.gather(*(send(phone) for phone in self.iphones()))
+
+    async def _notify(self, cycle: Cycle | None, over: bool = False) -> None:
+        """The same on Android: a notification that each change replaces."""
+        if cycle:
+            content = cycle.android(self.name, self.hass.config.country)
+            content["data"] |= {
+                "tag": self.tag,
+                "group": self.tag,  # or Android puts the washer's and the dryer's together, without their bars
+                "channel": CHANNEL,
+                "importance": "low",  # no sound
+                "alert_once": True,
+                "live_update": not over,
+                "persistent": not over,
+                "sticky": True,  # a tap opens the page, and the card stays
+                "priority": "high",  # or Android holds it back while the phone isn't in use
+                "ttl": 900_000,  # for a phone that is offline: later than these 15 minutes (in ms) it says nothing true any more
+                "timeout": int((KEEP if over else self._lasts(cycle)).total_seconds()),
+            }
+            if self.open_page:
+                content["data"]["clickAction"] = self.open_page
+        else:
+            content = {"message": "clear_notification", "data": {"tag": self.tag, "priority": "high"}}
+
+        async def notify(phone: ConfigEntry) -> None:
+            webhook_id = phone.data[ATTR_WEBHOOK_ID]
+            if webhook_id in self.away or (cycle and not over and not cycle.moved(self.shown.get(webhook_id))):
+                return
+            if (service := get_notify_service(self.hass, webhook_id)) is None:
+                return
+            try:
+                await self.hass.services.async_call("notify", service, content, blocking=True)
+            except HomeAssistantError as err:
+                log.warning("push_failed", "A Live Update could not be sent", change="end" if over else "update", reason=type(err).__name__)
+                return
+            if cycle:
+                self.shown[webhook_id] = cycle
+
+        await asyncio.gather(*(notify(phone) for phone in self.androids()))
+
+    @staticmethod
+    def _lasts(cycle: Cycle) -> timedelta:
+        """After this long without a change, an Android phone removes the card itself: Home Assistant may be off."""
+        if cycle.finish is None or cycle.held:
+            return UNSURE
+        return max(cycle.finish - dt_util.now(), timedelta()) + LOST
 
     async def _push(self, phone: ConfigEntry, push: dict) -> str | None:
         """Send it as mobile_app does, to the push server the app gave. Returns what went wrong."""
@@ -145,18 +202,18 @@ class Card:
             return f"the push server can't be reached ({type(err).__name__})"
 
     def reported(self) -> bool:
-        """Whether a phone has told Home Assistant about its card, which updates need."""
+        """Whether it can be changed: an iPhone has to tell Home Assistant about its card first."""
         probe = {"message": "", "data": {"tag": self.tag, "live_update": True}}
-        return any(
+        return bool(self.androids()) or any(
             prepare_live_activity_remote_push(self.hass, p.data, probe)[0]["data"].get(ATTR_LIVE_ACTIVITY_EVENT) == UPDATE
-            for p in self.phones()
+            for p in self.iphones()
         )
 
 
 async def clear_left(hass: HomeAssistant) -> None:
     """End cards that belong to no cycle any more: a phone may report its card only after the cycle has ended."""
     tokens = hass.data.get(MOBILE_APP, {}).get(DATA_LIVE_ACTIVITY_TOKENS, {})
-    for phone in Card(hass, "Laundry", None).phones():
+    for phone in Card(hass, "Laundry", None).iphones():
         for tag in tuple(tokens.get(phone.data[ATTR_WEBHOOK_ID], {})):
             if tag.startswith(PREFIX) and tag not in hass.data.get(CURRENT, ()):
                 card = Card(hass, "Laundry", None, phone.entry_id)
@@ -174,6 +231,7 @@ class Follower:
         if known:
             self.first = known["first"]
             card.use(known["tag"])
+            card.away.update(known.get("away", ()))
         self.cycle: Cycle | None = None
         self.finished = False  # it said done; some switch off right after
         self._lock = asyncio.Lock()
@@ -234,7 +292,7 @@ async def async_follow(hass: HomeAssistant, hub: Hub, conf: dict) -> Callable[[]
 
     @callback
     def save() -> None:
-        store.async_delay_save(lambda: {f.appliance.did: {"first": f.first, "tag": f.card.tag} for f in followers if f.announced}, 0)
+        store.async_delay_save(lambda: {f.appliance.did: {"first": f.first, "tag": f.card.tag, "away": sorted(f.card.away)} for f in followers if f.announced}, 0)
 
     for appliance in hub.appliances.values():
         card = Card(hass, appliance.name, conf.get(CONF_OPEN))
@@ -249,6 +307,15 @@ async def async_follow(hass: HomeAssistant, hub: Hub, conf: dict) -> Callable[[]
         await asyncio.gather(*(f.check() for f in followers if f.announced and f.cycle))
         await clear_left(hass)
 
+    @callback
+    def cleared(event: Event) -> None:
+        """Swiped away on an Android phone, it stays away until the next cycle."""
+        for f in followers:
+            if f.announced and event.data.get("tag") == f.card.tag and (webhook_id := event.data.get("webhook_id")):
+                f.card.away.add(webhook_id)
+                save()
+
+    ends.append(hass.bus.async_listen(CLEARED, cleared))
     ends.append(async_track_time_interval(hass, each_minute, timedelta(minutes=1)))
 
     @callback
@@ -275,9 +342,9 @@ class Preview:
         phone = next((e for e in entries if device and (MOBILE_APP, e.data[ATTR_DEVICE_ID]) in device.identifiers), None)
         self.hass, self.kind, self.steps = hass, kind, SAMPLE[kind]
         self.card = Card(hass, kind.title(), conf.get(CONF_OPEN), phone.entry_id if phone else "")
-        if not self.card.phones():
+        if not self.card.iphones() and not self.card.androids():
             raise ServiceValidationError(
-                "This device can't show Live Activities, or its app hasn't told Home Assistant yet. Open the app on it once"
+                "This device can't show running cycles, or its app hasn't told Home Assistant yet. Open the app on it once"
             )
         self.at = 0
         self.cycle: Cycle | None = None

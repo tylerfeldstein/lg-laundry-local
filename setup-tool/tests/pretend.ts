@@ -147,7 +147,7 @@ const home = (address: string, client: string) =>
     },
     startSample: async (_: string, appliance: Kind) => {
       if (has('old-sample')) throw new Refused('Not found', '404')
-      if (has('no-card')) throw new Refused("This device can't show Live Activities", '400')
+      if (has('no-card')) throw new Refused("This device can't show running cycles", '400')
       const steps = [
         { state: 'washing', left: 42 },
         { state: 'rinsing', left: 22 },

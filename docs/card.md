@@ -65,4 +65,4 @@ preview: washing      # optional, for trying it out: show this state whatever th
 The card leaves out what your machine doesn't report. For a page with both machines, you can copy
 [dashboard.yaml](../examples/home-assistant/dashboard.yaml).
 
-To see a cycle on your iOS device, or get a notification when it's done, see [Lock Screen and notifications](iphone.md).
+To see a cycle on your phone, or get a notification when it's done, see [Your laundry on your phone](phones.md).

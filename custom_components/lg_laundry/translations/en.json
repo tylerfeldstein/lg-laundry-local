@@ -520,12 +520,12 @@
   },
   "services": {
     "preview_live_activity": {
-      "name": "Preview the Live Activity",
-      "description": "Plays a whole cycle on one iOS device in under two minutes, without running a machine.",
+      "name": "Preview a cycle on a phone",
+      "description": "Plays a whole cycle on one phone in under two minutes, without running a machine.",
       "fields": {
         "device_id": {
-          "name": "iOS device",
-          "description": "An iPhone or iPad with the Home Assistant app."
+          "name": "Phone or tablet",
+          "description": "A device with the Home Assistant app."
         },
         "appliance": {
           "name": "Appliance",

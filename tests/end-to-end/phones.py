@@ -1,4 +1,4 @@
-"""The iPhones' Live Activities in a real Home Assistant (Docker), with simulated appliances, phones and push server:
+"""The cards on iPhones and Android phones in a real Home Assistant (Docker), with simulated appliances, phones and push server:
 
     python3 tests/end-to-end/phones.py cycle    a wash, swiped away on one phone, with a restart in the middle
     python3 tests/end-to-end/phones.py after    a late phone, a restart after the end, the next wash, a cancelled cycle
@@ -69,9 +69,14 @@ def started(kind: str = CARD) -> str:
     return next(p["data"]["tag"] for p in reversed(pushes) if p["data"].get("event") == "start" and p["data"]["tag"].startswith(kind))
 
 
+def event(push: dict) -> str:
+    """What was sent: start, update or end to an iPhone, android for the card there, or a notification."""
+    return push["data"].get("event") or ("android" if push["data"].get("tag", "").startswith("lg-laundry-") else "notification")
+
+
 def events(since: int = 0, phone: str | None = None, tag: str | None = None) -> list[str]:
     return [
-        p["data"].get("event", "notification") for p in pushes[since:]
+        event(p) for p in pushes[since:]
         if phone in (None, p["push_token"]) and (tag is None or p["data"].get("tag", "").startswith(tag))
     ]
 
@@ -109,9 +114,12 @@ async def cycle(home: Home, phones: Phones, wash: list[str]) -> None:
     half = len(wash) // 2
     playing = asyncio.create_task(play(washer, wash[:half], 0.25))
     await asyncio.to_thread(run.until, lambda: "start" in events(phone="Holder"), 20, "the card to start")
-    first = pushes[0]["data"]
+    first = next(p for p in pushes if event(p) == "start")["data"]
     ok(first["critical_text"] in first["alert"]["body"] and first["url"] == "/lovelace/laundry", "it starts with the finish time")
-    ok(first["background_color"] and "◉╌" in pushes[0]["message"], "it has the washer's color and its checkpoints")
+    ok(first["chronometer"] and first["when"] > time.time() and "progress_segments" not in first, "an iPhone gets a countdown and one bar")
+    await asyncio.to_thread(run.until, lambda: events(phone="Droid"), 10, "the card on Android")
+    droid = next(p for p in pushes if event(p) == "android")
+    ok(len(droid["data"]["progress_segments"]) == 3 and droid["data"]["live_update"] and droid["data"]["alert_once"], "Android gets the stages in the bar")
     await asyncio.sleep(4)
     ok("update" not in events(), "no change before a phone has told of its card")
     phones.has_card("Holder", started())
@@ -123,6 +131,7 @@ async def cycle(home: Home, phones: Phones, wash: list[str]) -> None:
     await playing
     await asyncio.sleep(4)
     ok("update" in events(swiped, "Holder") and not events(swiped, "Swiper"), "swiped away, it stays away")
+    ok("android" in events(swiped, "Droid"), "it goes on on Android")
 
     before = len(pushes)
     washer.task.cancel()
@@ -130,7 +139,13 @@ async def cycle(home: Home, phones: Phones, wash: list[str]) -> None:
     washer = await connect(home, "washer", WASHER, "FATIU21019")
     await play(washer, wash[half:-14], 0.2)
     await asyncio.sleep(4)
-    ok(set(events(before)) == {"update"} and "Wash" in pushes[before]["message"], "after a restart it goes on, with all its stages")
+    ok(set(events(before)) == {"update", "android"}, "after a restart it goes on")
+    droid = next(p for p in pushes[before:] if event(p) == "android")
+    ok(len(droid["data"]["progress_segments"]) == 3, "with all its stages")
+    # What the Android app says about a notification that was swiped away.
+    phones.tell("Droid", "fire_event", event_type="mobile_app_notification_cleared", event_data={"tag": started(), "webhook_id": phones.webhooks["Droid"]})
+    await asyncio.sleep(0.5)
+    swiped = len(pushes)
 
     dryer = await connect(home, "dryer", DRYER)
     await play(dryer, recording("dryer-normal.jsonl")[:2], 1)
@@ -138,8 +153,9 @@ async def cycle(home: Home, phones: Phones, wash: list[str]) -> None:
     await asyncio.sleep(5)
     ok(events(phone="Holder", tag=DRYER_CARD) == ["start"], "the dryer has a card of its own")
     end = next(p for p in pushes[before:] if p["data"].get("event") == "end")
-    ok(end["title"] == "Washer done" and end["data"]["progress"] == 100 and end["data"]["alert"] == {"title": ""}, "it ends as done, silently")
-    ok(sorted(p["push_token"] for p in pushes if "event" not in p["data"]) == ["Droid", "Holder", "Swiper"], "one notification for each phone")
+    ok(end["data"]["critical_text"] == "Done" and end["data"]["progress"] == 100 and end["data"]["alert"] == {"title": ""}, "it ends as done, silently")
+    ok(not events(swiped, "Droid", CARD) and "android" in events(swiped, "Droid", DRYER_CARD), "swiped away on Android, only that one stays away")
+    ok(sorted(p["push_token"] for p in pushes if event(p) == "notification") == ["Droid", "Holder", "Swiper"], "one notification for each phone")
     ok(all(p["data"]["silent"] is True for p in pushes if p["data"].get("event") == "update"), "every change was silent")
     ok([events(phone=x, tag=CARD).count("start") for x in ("Holder", "Swiper", "Droid")] == [1, 1, 0], "one start for each iPhone")
     washer.task.cancel()
@@ -194,18 +210,22 @@ async def preview(home: Home, phones: Phones, wash: list[str]) -> None:
 async def steps(home: Home, phones: Phones, wash: list[str]) -> None:
     phones.add("Holder")
     phones.add("Droid", iphone=False)
+    phones.home.api("POST", "/api/mobile_app/registrations", {
+        "app_id": "app", "app_name": "Home Assistant", "app_version": "1", "device_name": "Mute", "device_id": "Mute", "manufacturer": "Google",
+        "model": "phone", "os_name": "Android", "os_version": "36", "supports_encryption": False, "app_data": {},
+    })
     path, there = "/api/lg_laundry/preview", {"appliance": "washer"}
 
     async def call(method: str, body: dict | None = None) -> dict:
         return await asyncio.to_thread(home.api, method, path, body)
 
     assert await call("GET") is None, "no sample yet"
-    droid = post(home, "/api/template", {"template": "{{ device_id('Droid') }}"})
-    for device in ("nothing", droid):
+    droid, mute = (post(home, "/api/template", {"template": f"{{{{ device_id('{name}') }}}}"}) for name in ("Droid", "Mute"))
+    for device in ("nothing", mute):
         try:
             await call("POST", {**there, "device_id": device})
         except RuntimeError as err:
-            assert "show Live Activities" in str(err), err
+            assert "show running cycles" in str(err), err
         else:
             raise AssertionError("a device that can't show cards was accepted")
     device = post(home, "/api/template", {"template": "{{ device_id('Holder') }}"})
@@ -218,7 +238,7 @@ async def steps(home: Home, phones: Phones, wash: list[str]) -> None:
     ok(events() == ["start", "update"], "one step at a time, also when it is asked twice")
     said = await call("PUT", {"step": 6})
     end = pushes[-1]
-    ok(said["over"] and events()[-1] == "end" and end["title"] == "Washer done", "it is finished when the user says so")
+    ok(said["over"] and events()[-1] == "end" and end["data"]["critical_text"] == "Done", "it is finished when the user says so")
 
     first, said = started(), len(pushes)
     await asyncio.sleep(1.1)  # the tag has the second in it
@@ -226,6 +246,18 @@ async def steps(home: Home, phones: Phones, wash: list[str]) -> None:
     phones.has_card("Holder", started())
     await call("POST", {"appliance": "dryer", "device_id": device})
     ok(started() != first and events(said) == ["start", "end", "start"], "another sample takes the place of the one before")
+
+    said = len(pushes)
+    ok((await call("POST", {**there, "device_id": droid}))["reported"], "an Android phone can go on at once")
+    await call("PUT", {"step": 2})
+    await call("PUT", {"step": 6})
+    cards = [p for p in pushes[said:] if p["push_token"] == "Droid"]
+    ok([p["title"] for p in cards] == ["Washer: washing", "Washer: rinsing", "Washer: done"], "it plays there too")
+    ok(not cards[-1]["data"]["live_update"] and cards[-1]["data"]["timeout"] == 900, "at the end it can be swiped away, and goes by itself")
+    await call("POST", {**there, "device_id": droid})
+    said = len(pushes)
+    await call("POST", {"appliance": "dryer", "device_id": droid})
+    ok([p["message"] == "clear_notification" for p in pushes[said:]] == [True, False], "stopped, the card there goes away")
 
 
 def post(home: Home, path: str, body: dict) -> str:
@@ -251,7 +283,7 @@ def main() -> None:
         asyncio.run(part(home, Phones(home, server.server_port), recording("washer-towels-extra-rinse.jsonl")))
         problems = [x for x in home.logs().splitlines() if re.search(r"ERROR|Traceback|blocking call|Detected that custom integration|\| push_failed \|", x)]
         ok(not problems, "no errors in the log" + "".join(f"\n{x}" for x in problems[-10:]))
-        print(f"PASSED: iPhones, {sys.argv[1]}")
+        print(f"PASSED: phones, {sys.argv[1]}")
     except BaseException:
         print(home.logs()[-4000:])
         raise

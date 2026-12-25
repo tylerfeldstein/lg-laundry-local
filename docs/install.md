@@ -163,15 +163,15 @@ Turn the dial once and see whether the values are right. If one is wrong or miss
 
 ## Step 6: Choose where to see it
 
-<img src="images/setup/finish.webp" width="720" alt="The step Choose where to see your machines, with a dashboard page and the Lock Screen selected.">
+<img src="images/setup/finish.webp" width="720" alt="The step Choose where to see your machines, with a dashboard page and running cycles on phones selected.">
 
 1. Choose whether you want a new dashboard page called **Laundry**, or would rather add the cards to a dashboard you already have.
-2. Choose whether running cycles should appear on the Lock Screen of your iOS devices.
+2. Choose whether running cycles should appear on your phones.
 3. Select **Finish**.
 
 <img src="images/setup/complete.webp" width="720" alt="Setup is complete. The washer is connected, and there is a link to its dashboard page.">
 
-If you chose the Lock Screen, you can try it here. Choose your iPhone or iPad, select **Play a sample cycle**, and lock the device. Your
+If you chose your phones, you can try it here. Choose one, select **Play a sample cycle**, and lock the device. Your
 machines don't do anything, and you decide when the sample goes on to the next stage and when it's done.
 
 <img src="images/setup/sample.webp" width="720" alt="A sample cycle on My iPhone, with its four stages. The buttons say Go to the next stage and Finish the cycle.">
@@ -183,5 +183,5 @@ something.
 
 - [Look after your setup](maintenance.md) covers updates and explains which folder in Home Assistant you should keep.
 - [The laundry card](card.md) shows how to change the look of the cards.
-- [Lock Screen and notifications](iphone.md) has an automation that tells you when a load is done.
+- [Your laundry on your phone](phones.md) explains what your phone shows, and has an automation that tells you when a load is done.
 - [Troubleshooting](troubleshooting.md) can help if the machine doesn't show up.

@@ -1,4 +1,4 @@
-"""What the iPhone's Live Activity shows, over the recorded cycles."""
+"""What the cards on iPhones and Android phones show, over the recorded cycles."""
 
 from datetime import datetime, timedelta
 import json
@@ -8,15 +8,15 @@ import pytest
 
 from lg_laundry import appliances
 from lg_laundry.appliances import Library, Status
-from lg_laundry.live_card import Cycle, clock, stage_line
+from lg_laundry.live_card import CARD, STAGES, Cycle, clock
 
 RECORDINGS = Path(__file__).resolve().parents[1] / "recordings"
 MODELS = Library()
 NOON = datetime(2026, 1, 2, 12, 0)
 
 
-def cards(name: str) -> list[dict]:
-    """Every card a phone would have been sent, a cycle after the other."""
+def cards(name: str) -> list[tuple[dict, dict]]:
+    """Every card that phones would have been sent, on an iPhone and on Android, a cycle after the other."""
     out, cycle, shown = [], None, None
     for line in (RECORDINGS / name).read_text().splitlines():
         entry = json.loads(line)
@@ -31,55 +31,74 @@ def cards(name: str) -> list[dict]:
             cycle = cycle.follow(status, now) if cycle else Cycle.start(kind, status, now)
             if cycle.moved(shown):
                 shown = cycle
-                out.append(cycle.content(kind.title(), "US", now))
+                out.append(both(cycle, now, kind.title()))
         elif cycle:
-            out.append(cycle.ended(now).content(kind.title(), "US", now))
+            out.append(both(cycle.ended(now), now, kind.title()))
             cycle = shown = None
     return out
 
 
-def dots(card: dict) -> str:
-    return "".join(c for c in card["message"] if c in "●◉○")
+def both(cycle: Cycle, now: datetime = NOON, name: str = "Washer") -> tuple[dict, dict]:
+    return cycle.iphone(name, "US", now), cycle.android(name, "US")
 
 
-def test_a_wash_goes_through_its_stages():
-    sent = cards("washer-towels-extra-rinse.jsonl")
-    assert list(dict.fromkeys(dots(c) for c in sent)) == ["◉○○", "●◉○", "●●◉", "●●●"]
+def lengths(card: dict) -> list[int]:
+    return [segment["length"] for segment in card["data"]["progress_segments"]]
+
+
+def test_an_iphone_shows_one_bar_and_a_countdown():
+    sent = [iphone for iphone, _ in cards("washer-towels-extra-rinse.jsonl")]
     assert len(sent) < 25, "iOS holds back a card that changes often"
     bar = [c["data"]["progress"] for c in sent]
     assert bar == sorted(bar) and bar[-1] == 100, "the bar never goes back"
-    assert sent[0]["title"] == "Washer done at" and sent[0]["data"]["critical_text"].endswith("PM")
-    assert sent[-1]["title"] == "Washer done"
+    assert {c["title"] for c in sent} == {"Washer"} and "progress_segments" not in sent[0]["data"]
+    first, last = sent[0], sent[-1]
+    assert first["message"] == f"Done at {first['data']['critical_text']}" and first["data"]["chronometer"]
+    assert datetime.fromtimestamp(first["data"]["when"]).strftime("%-I:%M %p") == first["data"]["critical_text"]
+    assert last["message"].startswith("Finished at") and last["data"]["critical_text"] == "Done" and "chronometer" not in last["data"]
+
+
+def test_android_has_each_stage_in_the_bar():
+    sent = [android for _, android in cards("washer-towels-extra-rinse.jsonl")]
+    assert list(dict.fromkeys(c["title"] for c in sent)) == [f"Washer: {x}" for x in ("washing", "rinsing", "spinning", "done")]
+    for card in sent:
+        assert sum(lengths(card)) == card["data"]["progress_max"] == 100
+        assert [s["color"] for s in card["data"]["progress_segments"]] == [color for *_, color in STAGES["washer"]]
+    for stage, first in (("rinsing", 1), ("spinning", 2)):
+        start = next(c for c in sent if c["title"].endswith(stage))
+        assert sum(lengths(start)[:first]) == start["data"]["progress"], "a stage begins where the cycle is"
+
+
+def test_the_guess_is_close_and_never_behind_the_machine():
+    """The bar has the stages before they start. The machine is in the stage that the bar says, all the time."""
+    for name in ("washer-towels-extra-rinse.jsonl", "washer-normal-then-spin-only.jsonl", "dryer-normal.jsonl"):
+        for _, card in cards(name):
+            names = [stage for stage, *_ in STAGES["dryer" if name.startswith("dryer") else "washer"]]
+            if (now := card["title"].split(": ")[1]) not in names or len(lengths(card)) != len(names):
+                continue
+            begins = sum(lengths(card)[:names.index(now)])
+            assert begins <= card["data"]["progress"] < begins + lengths(card)[names.index(now)]
+    assert lengths(cards("washer-towels-extra-rinse.jsonl")[1][1])[-1] == lengths(cards("washer-towels-extra-rinse.jsonl")[-1][1])[-1], "spin"
 
 
 def test_a_cycle_that_only_spins_has_one_stage():
-    sent = cards("washer-normal-then-spin-only.jsonl")
-    assert sent[-1]["message"] == "◉ Spin"
-    assert dots(sent[0]) == "◉○○"
+    _, last = cards("washer-normal-then-spin-only.jsonl")[-1]
+    assert last["title"] == "Washer: spinning" and lengths(last) == [100]
 
 
-def test_dryer():
-    assert {dots(c) for c in cards("dryer-normal.jsonl")} == {"◉○"}
-    assert cards("dryer-normal.jsonl")[0]["message"].split("\n")[1].split() == ["Dry", "Cool"]
+def test_a_stage_that_is_skipped_is_not_in_the_bar():
+    cycle = Cycle.start("washer", Status("washing", 0, 30, 60), NOON).follow(Status("spinning", 0, 12, 60), NOON)
+    assert lengths(cycle.android("Washer", "US")) == [80, 20]
 
 
-def test_the_track_fits_a_small_phone():
-    """Solid up to the current stage and dashed from there on. A line that is too wide would lose the names."""
-    for names, solid in ((["Wash", "Rinse", "Spin"], 3), (["Dry", "Cool"], 6)):
-        for now in range(len(names) + 1):
-            line, labels = stage_line(names, now).split("\n")
-            assert line.count("━") == solid * min(now, len(names) - 1)
-            assert ("╌" in line) == (now < len(names) - 1)
-            assert sum({"━": 17, "╌": 10.5}.get(c, 15.3) for c in line) <= 152
-            assert labels.split() == names and labels.startswith(names[0]) and not line.startswith(" ")
-
-
-def test_each_machine_has_its_color_and_done_is_green():
-    data = [Cycle.start(kind, Status(state, 0, 40, 48), NOON).content(kind, "US", NOON)["data"] for kind, state in (("washer", "washing"), ("dryer", "drying"))]
-    done = Cycle.start("washer", Status("spinning", 0, 4, 48), NOON).ended(NOON).content("Washer", "US", NOON)["data"]
-    assert len({d["background_color"] for d in (*data, done)}) == 3
-    for d in (*data, done):  # white text on it, and the bar, are easy to read (WCAG)
-        assert contrast("#FFFFFF", d["background_color"]) > 10 and contrast(d["notification_icon_color"], d["background_color"]) > 6
+def test_colors_are_easy_to_see():
+    """WCAG: 3 for parts of a picture, 4.5 for text."""
+    running = [Cycle.start(kind, Status(state, 0, 40, 48), NOON) for kind, state in (("washer", "washing"), ("dryer", "drying"))]
+    looks = [c.iphone("", "US", NOON)["data"] for c in (*running, running[0].ended(NOON), running[0].follow(Status("paused", 0, 40, 48), NOON))]
+    assert len({d["notification_icon_color"] for d in looks}) == 4
+    assert contrast("#FFFFFF", CARD) > 15 and all(contrast(d["notification_icon_color"], CARD) > 6 for d in looks)
+    for *_, color in (*STAGES["washer"], *STAGES["dryer"]):  # Android's notification follows the phone, light or dark
+        assert contrast(color, "#FFFFFF") > 3 and contrast(color, "#1B1B1F") > 3, color
 
 
 def contrast(one: str, other: str) -> float:
@@ -93,9 +112,22 @@ def contrast(one: str, other: str) -> float:
 def test_a_pause_keeps_the_stage_and_gives_no_time():
     cycle = Cycle.start("washer", Status("washing", 0, 40, 48), NOON).follow(Status("rinsing", 0, 20, 48), NOON)
     paused = cycle.follow(Status("paused", 0, 20, 48), NOON)
-    card = paused.content("Washer", "US", NOON)
-    assert paused.moved(cycle) and dots(card) == "●◉○"
-    assert (card["title"], card["data"]["critical_text"]) == ("Washer", "Paused")
+    iphone, android = both(paused)
+    assert paused.moved(cycle)
+    assert (iphone["title"], iphone["message"], iphone["data"]["critical_text"]) == ("Washer", "20 min left", "Paused")
+    assert (android["title"], lengths(android)) == ("Washer: paused", lengths(cycle.android("Washer", "US")))
+    assert not {"chronometer", "when"} & (iphone["data"].keys() | android["data"].keys())
+    later = NOON + timedelta(minutes=10)
+    assert not paused.follow(Status("paused", 0, 20, 48), later).moved(paused), "a long pause sends nothing"
+    assert paused.follow(Status("rinsing", 0, 20, 48), later).finish == later + timedelta(minutes=20)
+
+
+def test_when_it_takes_longer_than_it_said():
+    cycle = Cycle.start("washer", Status("spinning", 0, 1, 48), NOON)
+    late = cycle.follow(Status("spinning", 0, 1, 48), NOON + timedelta(minutes=2))
+    assert late.moved(cycle) and late.finish == cycle.finish
+    for card in both(late):
+        assert card["message"] == "Almost done" and not {"chronometer", "critical_text"} & card["data"].keys()
 
 
 def test_it_changes_in_steps():
@@ -107,16 +139,18 @@ def test_it_changes_in_steps():
 
 def test_after_a_restart_it_still_has_the_stages_before():
     cycle = Cycle.start("washer", Status("spinning", 0, 5, 48), NOON, first=0)
-    assert dots(cycle.content("Washer", "US", NOON)) == "●●◉"
+    assert len(lengths(cycle.android("Washer", "US"))) == 3
 
 
 def test_without_a_time_it_shows_only_what_it_knows():
-    card = Cycle.start("washer", Status("detecting", 0, 0, 0), NOON).content("Washer", None, NOON)
-    assert card["title"] == "Washer" and not {"critical_text", "progress"} & card["data"].keys()
+    iphone, android = both(Cycle.start("washer", Status("detecting", 0, 0, 0), NOON))
+    assert iphone["message"] == android["message"] == "Working out the time"
+    assert not {"critical_text", "chronometer", "progress"} & iphone["data"].keys()
+    assert android["data"]["progress"] == 0 and sum(lengths(android)) == 100
 
 
 def test_the_machine_that_finishes_first_is_in_front():
-    soon, late = (Cycle.start("dryer", Status("drying", 0, left, 60), NOON).content("Dryer", "US", NOON) for left in (5, 50))
+    soon, late = (Cycle.start("dryer", Status("drying", 0, left, 60), NOON).iphone("Dryer", "US", NOON) for left in (5, 50))
     assert soon["data"]["relevance_score"] > late["data"]["relevance_score"]
 
 

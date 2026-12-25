@@ -210,13 +210,13 @@ async def _live_activity(hass: HomeAssistant) -> ModuleType | None:
     try:
         module = await async_import_module(hass, f"{__package__}.live_activity")
     except ImportError as err:
-        log.error("live_activity_off", "Live Activities don't work with this version of Home Assistant. Everything else does", reason=err)
+        log.error("live_activity_off", "Running cycles on phones don't work with this version of Home Assistant. Everything else does", reason=err)
         return None
     return module
 
 
 async def async_show_cycles(hass: HomeAssistant, entry: ConfigEntry, conf: ConfigType | None) -> None:
-    """Cycles on the Lock Screen: on, with another page, or off (None). The appliances stay connected."""
+    """Running cycles on phones: on, with another page, or off (None). The appliances stay connected."""
     settings: _Settings = hass.data[DOMAIN]
     hub: Hub = entry.runtime_data
     if hub.unfollow:

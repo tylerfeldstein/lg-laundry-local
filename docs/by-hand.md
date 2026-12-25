@@ -147,6 +147,6 @@ If the status stays **Unknown** or most entities are missing, see
 ## What's next
 
 - [Add the cards to a dashboard](card.md#add-it-to-a-dashboard).
-- [Show running cycles on your iOS device](iphone.md), and get a notification when a load is done.
+- [Show running cycles on your phone](phones.md), and get a notification when a load is done.
 - [Look after your setup](maintenance.md) covers updates and what to do when something changes.
 - [Options, entities, and states](reference.md) lists everything you can set or use in an automation.

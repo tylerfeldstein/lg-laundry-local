@@ -107,8 +107,8 @@ use `docker logs`.
 | `ca_unusable`, `https_port_taken`, `not_started` | error | The servers can't run; `reason` says why |
 | `refused`, `closed`, `wrong_topic` | warning | Something connected or was sent that an appliance wouldn't |
 | `reconnect_failed` | warning | Your own broker didn't take the message that makes an appliance reconnect |
-| `push_failed` | warning | A change of the Live Activity on an iOS device wasn't taken; `reason` says why |
-| `live_activity_off` | error | Live Activities don't work with this version of Home Assistant; `reason` says why |
+| `push_failed` | warning | A change couldn't be sent to a phone; `reason` says why |
+| `live_activity_off` | error | Running cycles on phones don't work with this version of Home Assistant; `reason` says why |
 | `failed` | error | A bug. Please report it, with the lines below it |
 | `message`, `frame`, `not_json`, `not_sent`, `other_topic` | debug | Each message |
 

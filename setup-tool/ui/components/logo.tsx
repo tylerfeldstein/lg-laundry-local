@@ -1,5 +1,15 @@
 // The products' own logos, on white in light and dark, because that is what they are drawn for.
-import { CircleHelp, FolderInput, Laptop, type LucideIcon, Router, Server, Terminal, Wifi } from 'lucide-react'
+import {
+  CircleHelp,
+  FolderInput,
+  Laptop,
+  type LucideIcon,
+  Router,
+  Server,
+  Smartphone,
+  Terminal,
+  Wifi,
+} from 'lucide-react'
 import adguard from '../logos/adguard-home.svg'
 import apple from '../logos/apple.svg'
 import caddy from '../logos/caddy.svg'
@@ -45,6 +55,7 @@ const LOGOS = {
 const ICONS = {
   computer: Laptop,
   folder: FolderInput,
+  phone: Smartphone,
   router: Router,
   server: Server,
   terminal: Terminal,

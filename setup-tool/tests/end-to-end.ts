@@ -275,7 +275,7 @@ for (const liveActivity of [true, false, true]) {
   assert.notEqual(now().machines[0]?.connected, false, 'the washer stays connected')
 }
 await washes()
-ok('made the dashboard and turned the Lock Screen on')
+ok('made the dashboard and turned running cycles on phones on')
 
 if (plain && where === 'direct') {
   // Going back and changing things.
@@ -300,7 +300,7 @@ if (plain && where === 'direct') {
   assert.equal(now().home?.integration, 'on')
   await until(() => now().machines[0]?.state === 'washing', 60, 'the washer after signing in again')
   await good('finish', { dashboard: true, liveActivity: false })
-  ok('installed it again, signed out and in again, and turned the Lock Screen off')
+  ok('installed it again, signed out and in again, and turned them off')
 }
 
 const log = (await (await fetch(`${base}/api/log`, { headers: { 'x-key': 'the-key' } })).json()) as string

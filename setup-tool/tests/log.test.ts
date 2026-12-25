@@ -99,7 +99,7 @@ it('has every step, how it ended, and what changed, in one form and without anyt
     expect(l.split(' | ')).toHaveLength(5)
   }
   for (const wanted of [
-    '| signed_in | Signed in to Home Assistant | address=https://<server> ios_devices=1 own_addresses=x.x.x.20',
+    '| signed_in | Signed in to Home Assistant | address=https://<server> phones=1 own_addresses=x.x.x.20',
     '| done | Signing in | job=sign-in seconds=',
     'washer-00ab | machine | The machine, as Home Assistant has it | type=washer model=F3P2 connected=yes state=idle',
     'washer-00ab | machine | The machine isn’t connected | ',

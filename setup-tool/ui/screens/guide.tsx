@@ -1,7 +1,7 @@
 // How it works and what to do, to read before, next to or after the setup. It has nothing that only works in the setup.
 import { type ReactNode, useState } from 'react'
 import cards from '../../../docs/images/card.png'
-import phone from '../../../docs/images/live-activity/washer-and-dryer.png'
+import iphone from '../../../docs/images/live-activity/washer-and-dryer.png'
 import adguard from '../../../docs/images/servers/adguard-home.webp'
 import pihole from '../../../docs/images/servers/pi-hole.webp'
 import type { Go } from '../app.tsx'
@@ -97,8 +97,8 @@ const WHAT: Record<Step, [you: string, setup: string]> = {
     'Joins the machine’s own Wi-Fi, gives it yours, comes back and waits for it in Home Assistant.',
   ],
   finish: [
-    'Choose whether you want a page with the machines, and cycles on the Lock Screen.',
-    'Creates the page, and can play a sample cycle on your iOS device.',
+    'Choose whether you want a page with the machines, and running cycles on your phone.',
+    'Creates the page, and can play a sample cycle on your phone.',
   ],
 }
 
@@ -316,10 +316,10 @@ export function Guide({ go }: { go: Go }) {
             </Picture>
             <div className="wide:w-96">
               <Picture
-                src={phone}
-                alt="A washer and a dryer on a Lock Screen, each with the time it will be done and its stages"
+                src={iphone}
+                alt="A washer and a dryer on an iPhone, each with a countdown, the time it will be done, and a bar"
               >
-                On an iOS device, you can follow a running cycle on the Lock Screen.
+                You can follow a running cycle on your phone. This is how it looks on an iPhone.
               </Picture>
             </div>
           </Part>

@@ -371,7 +371,7 @@ export class Engine {
         const ha = this.signedIn()
         await this.refresh()
         const dashboard = input.dashboard === true ? await ha.dashboard(this.state.machines) : null
-        // Where the Lock Screen's card leads to: that page, or the one that Home Assistant opens with.
+        // Where a tap on the phone's card leads to: that page, or the one that Home Assistant opens with.
         await ha.liveActivity(input.liveActivity !== true ? null : dashboard ? '/lg-laundry' : '/')
         this.change({ dashboard, liveActivity: input.liveActivity === true, finished: true })
       }),
@@ -606,7 +606,7 @@ export class Engine {
       for (const phone of overview.phones) addPrivate(phone.name)
       event('INFO', 'signed_in', 'Signed in to Home Assistant', {
         address: this.ha.origin,
-        ios_devices: overview.phones.length,
+        phones: overview.phones.length,
         own_addresses: overview.own.join(','),
       })
       this.change({

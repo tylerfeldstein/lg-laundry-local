@@ -23,7 +23,7 @@ Your machines stay connected to the same setup, so you don't have to set them up
   Laundry, remove `mqtt_server`, point the DNS record at Home Assistant, and set up each machine again.
 - If your certificates are in `/etc/lg-laundry-ca`, they're still used from there.
 - If you copied the card into `config/www/laundry/`, [remove that copy](card.md#install).
-- If you use the automation _Laundry Live Activity_, [replace it](iphone.md#coming-from-the-automation-of-version-10).
+- If you use the automation _Laundry Live Activity_, [replace it](phones.md#coming-from-the-automation-of-version-10).
 
 </details>
 

@@ -293,10 +293,10 @@ export class HomeAssistant {
     ])
     const ways: Way[] = [...(['marketplace', 'hacs'] as const).filter((w) => config.components.includes(w)), 'folder']
     const phones = devices
-      .filter((d) => d.manufacturer === 'Apple' && d.identifiers.some(([domain]) => domain === 'mobile_app'))
-      // The app for the Mac is one of these too, and has no Lock Screen cards.
+      .filter((d) => d.identifiers.some(([domain]) => domain === 'mobile_app'))
+      // The app for the Mac is one of these too, and doesn't show running cycles.
       .filter((d) => !/mac/i.test(d.model ?? ''))
-      .map((d) => ({ id: d.id, name: d.name_by_user ?? d.name ?? 'iOS device' }))
+      .map((d) => ({ id: d.id, name: d.name_by_user ?? d.name ?? 'Phone' }))
     const adapters = user.is_admin
       ? await this.ask<{ adapters: { enabled: boolean; ipv4: { address: string }[] }[] }>('network').then(
           (n) => n.adapters,
@@ -515,7 +515,7 @@ export class HomeAssistant {
   forgetModel = (model: string) => this.api('DELETE', `${COMPONENT}/model?model=${encodeURIComponent(model)}`)
   /** null: off */
   liveActivity = (open: string | null) => this.api('PUT', `${COMPONENT}/live_activity`, { open })
-  /** A made-up cycle on an iOS device. Throws Refused '404' if this version only has the one below. */
+  /** A made-up cycle on a phone. Throws Refused '404' if this version only has the one below. */
   startSample = (phone: string, appliance: Kind) =>
     this.api<Sample>('POST', `${COMPONENT}/preview`, { device_id: phone, appliance })
   sample = () => this.api<Sample>('GET', `${COMPONENT}/preview`)

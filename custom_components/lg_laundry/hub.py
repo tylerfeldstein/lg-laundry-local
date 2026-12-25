@@ -87,7 +87,7 @@ class Hub:
     ignored: set[str] = field(default_factory=set)  # other appliances
     timers: set = field(default_factory=set)
     stop_poll: object = None
-    unfollow: Callable[[], None] | None = None  # ends the cycles on the Lock Screen
+    unfollow: Callable[[], None] | None = None  # ends the cycles on phones
 
     async def async_start(self) -> None:
         """Raises OSError if the transport can't start."""

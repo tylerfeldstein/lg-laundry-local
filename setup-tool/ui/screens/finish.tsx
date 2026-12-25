@@ -1,6 +1,10 @@
 import { useState } from 'react'
-import dryerLock from '../../../docs/images/live-activity/dryer-drying.png'
-import washerLock from '../../../docs/images/live-activity/washer-rinsing.png'
+import dryerPhone from '../../../docs/images/live-activity/dryer-running.png'
+import washerPhone from '../../../docs/images/live-activity/washer-running.png'
+import dryerAndroidDark from '../../../docs/images/live-update/dryer-drying.dark.webp'
+import dryerAndroid from '../../../docs/images/live-update/dryer-drying.webp'
+import washerAndroidDark from '../../../docs/images/live-update/washer-rinsing.dark.webp'
+import washerAndroid from '../../../docs/images/live-update/washer-rinsing.webp'
 import type { Kind, Machine } from '../../src/web/home.ts'
 import type { Sample } from '../../src/web/state.ts'
 import type { Go } from '../app.tsx'
@@ -31,9 +35,10 @@ const card = (m: Machine) =>
   `type: custom:laundry-machine-card\nkind: ${m.type}\nprefix: ${m.prefix}\nname: ${JSON.stringify(m.name)}`
 
 type Pictures = Record<Kind, readonly [light: string, dark?: string]>
-// Taken from the card and from an iPhone, so this is what the user gets.
+// Taken from the card and from the phones, so this is what the user gets.
 const CARDS: Pictures = { washer: [washerLight, washerDark], dryer: [dryerLight, dryerDark] }
-const LOCK_SCREEN: Pictures = { washer: [washerLock], dryer: [dryerLock] }
+const IPHONE: Pictures = { washer: [washerPhone], dryer: [dryerPhone] }
+const ANDROID: Pictures = { washer: [washerAndroid, washerAndroidDark], dryer: [dryerAndroid, dryerAndroidDark] }
 
 /** What it looks like for the machines the user has. */
 const Look = ({ of, kinds, about }: { of: Pictures; kinds: Kind[]; about: string }) => (
@@ -47,7 +52,7 @@ const Look = ({ of, kinds, about }: { of: Pictures; kinds: Kind[]; about: string
 const label = ({ state, left }: Sample['steps'][number]) =>
   `${state.charAt(0).toUpperCase()}${state.slice(1)}, ${left} min left`
 
-/** A made-up cycle on an iOS device, which goes on when the user says so. */
+/** A made-up cycle on a phone, which goes on when the user says so. */
 function Try({ phones, kinds }: { phones: { id: string; name: string }[]; kinds: Kind[] }) {
   const { sample, error } = useSetup()
   const play = useJob('preview')
@@ -64,14 +69,14 @@ function Try({ phones, kinds }: { phones: { id: string; name: string }[]; kinds:
   const name = phones.find((p) => p.id === phone)?.name ?? 'the device'
 
   return (
-    <Section title="Try it on an iOS device">
+    <Section title="Try it on your phone">
       {!running && (
         <>
           <p className="max-w-text">
-            This shows the card of a made-up cycle on the device you choose. Your machines don’t do anything.
+            This shows a made-up cycle on the device you choose. Your machines don’t do anything.
           </p>
           <SelectField
-            label="iOS device"
+            label="Phone or tablet"
             value={phone}
             onPick={setPhone}
             options={phones.map((p) => [p.id, p.name] as const)}
@@ -130,7 +135,8 @@ function Try({ phones, kinds }: { phones: { id: string; name: string }[]; kinds:
             <Notice title={`${name} hasn’t told Home Assistant about the card`}>
               <p>
                 Without that, the card can’t change. Open the Home Assistant app on the device once, check that it
-                reaches Home Assistant from where it is, and that Live Activities are on for it in the iOS settings.
+                reaches Home Assistant from where it is, and that Live Activities are on for the app in the device’s
+                settings.
               </p>
             </Notice>
           )}
@@ -178,7 +184,7 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
     return (
       <Screen
         title="Choose where to see your machines"
-        lead="Each machine has a card that shows what it’s doing. If you have an iOS device, you can also follow a running cycle on its Lock Screen."
+        lead="Each machine has a card that shows what it’s doing. You can also follow a running cycle on your phone."
       >
         <Choices
           label="On a dashboard"
@@ -203,19 +209,24 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
           ]}
         />
         <Choices
-          label="On the Lock Screen of iOS devices"
-          picture={<Look of={LOCK_SCREEN} kinds={kinds} about="on the Lock Screen, with its finish time and stages" />}
+          label="On your phones"
+          picture={
+            <div className="grid gap-3">
+              <Look of={IPHONE} kinds={kinds} about="on an iPhone, with a countdown, its finish time, and a bar" />
+              <Look of={ANDROID} kinds={kinds} about="on an Android phone, with a bar that has its stages" />
+            </div>
+          }
           value={live}
           onPick={setLive}
           options={[
             {
               key: 'on',
-              logo: <Logo name="apple" />,
+              logo: <Logo name="phone" />,
               name: 'Show running cycles',
               about:
                 phones.length > 0
-                  ? `On every iOS device with the Home Assistant app: ${phones.map((p) => p.name).join(', ')}.`
-                  : 'Home Assistant doesn’t know an iOS device yet. If you add one later, it works there too.',
+                  ? `On every phone and tablet with the Home Assistant app: ${phones.map((p) => p.name).join(', ')}.`
+                  : 'Home Assistant doesn’t know a phone yet. If you add one later, it works there too.',
             },
             { key: 'off', logo: <Logo name="unknown" />, name: 'Don’t show them' },
           ]}
@@ -226,7 +237,7 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
             busy={make.busy}
             disabled={make.blocked}
             onClick={async () => {
-              setProblem(page && live ? '' : 'Choose one for the dashboard and one for the Lock Screen.')
+              setProblem(page && live ? '' : 'Choose one for the dashboard and one for your phones.')
               if (!page || !live) return
               const answer = await make.start({ dashboard: page === 'page', liveActivity: live === 'on' })
               if (answer.ok) setAgain(false)
@@ -265,7 +276,7 @@ export function Finish({ go, onClose }: { go: Go; onClose: () => void }) {
                 : 'Connecting again. This usually takes a minute or two.',
           })),
           ...(dashboard ? [{ state: 'ok' as const, name: 'The page Laundry', about: dashboard }] : []),
-          ...(liveActivity ? [{ state: 'ok' as const, name: 'Cycles on the Lock Screen' }] : []),
+          ...(liveActivity ? [{ state: 'ok' as const, name: 'Running cycles on your phones' }] : []),
         ]}
       />
       <Actions>

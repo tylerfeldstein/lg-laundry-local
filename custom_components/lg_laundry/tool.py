@@ -150,7 +150,7 @@ class ApplianceView(HomeAssistantView):
 
 
 class LiveActivityView(HomeAssistantView):
-    """Turns the cycle on the iPhones' Lock Screen on (`open` is a page), or off (null). `live_activity:` in configuration.yaml
+    """Turns running cycles on phones on (`open` is a page), or off (null). `live_activity:` in configuration.yaml
     wins over it."""
 
     url = "/api/lg_laundry/live_activity"
@@ -170,7 +170,7 @@ class LiveActivityView(HomeAssistantView):
             return self.json_message("It needs a page of Home Assistant, such as /lg-laundry", HTTPStatus.BAD_REQUEST)
         chosen = None if page is None else {CONF_OPEN: page}
         if entry.options.get(CONF_LIVE_ACTIVITY) != chosen:
-            log.info("lock_screen", "The setup turned the cycle on the Lock Screen on or off", on=chosen is not None)
+            log.info("lock_screen", "The setup turned running cycles on phones on or off", on=chosen is not None)
             hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_LIVE_ACTIVITY: chosen})
             if not in_yaml and entry.state is ConfigEntryState.LOADED:
                 from . import async_show_cycles  # it imports this module
@@ -180,7 +180,7 @@ class LiveActivityView(HomeAssistantView):
 
 
 class PreviewView(HomeAssistantView):
-    """A sample cycle on one iOS device, for trying it. post starts it, and put goes on to a step; after the last one it is
+    """A sample cycle on one phone, for trying it. post starts it, and put goes on to a step; after the last one it is
     done. get says whether the device has the card, which it needs to have before it can change."""
 
     url = "/api/lg_laundry/preview"
@@ -196,7 +196,7 @@ class PreviewView(HomeAssistantView):
         _entry(request)
         now = hass.data[DOMAIN]
         if now.live_activity is None or now.showing is None:
-            return self.json_message("Cycles on the Lock Screen are off", HTTPStatus.CONFLICT)
+            return self.json_message("Running cycles on phones are off", HTTPStatus.CONFLICT)
         try:
             data = vol.Schema({vol.Required("device_id"): str, vol.Required("appliance"): vol.In(["washer", "dryer"])})(await request.json())
             sample = now.live_activity.Preview(hass, now.showing, data["device_id"], data["appliance"])
@@ -206,7 +206,7 @@ class PreviewView(HomeAssistantView):
             await now.preview.stop()
         now.preview = sample
         await sample.start()
-        log.info("sample", "A sample of the Lock Screen's card started", type=data["appliance"])
+        log.info("sample", "A sample cycle on a phone started", type=data["appliance"])
         return self.json(sample.state())
 
     @require_admin
