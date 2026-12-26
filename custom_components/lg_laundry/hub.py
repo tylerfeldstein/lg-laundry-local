@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections import deque
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
+from pathlib import Path
 import time
 
 from homeassistant.components import persistent_notification
@@ -17,6 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from . import appliances
 from .appliances import protocol, settings
+from .appliances.messages import ANSWER, Messages
 from .const import DOMAIN, layout_signal, signal
 from .log import Log, know
 from .transport import BuiltIn, Broker
@@ -61,21 +63,38 @@ class Appliance:
     status_at: float = 0.0  # time.monotonic() of the latest status record
     record_at: float = 0.0  # the same, whether or not it could be read
     asked_at: float = 0.0  # time.monotonic() of the latest status request
+    pushes: bool = False  # it says by itself when something changes
+    unanswered: bool = False  # the request before the latest one had no answer
+    unasked: int = 0  # changes it reported after such requests, since it last answered one
     request: int = 0  # which of protocol.STATUS_REQUESTS it is asked with, if its model file doesn't say
     layout: appliances.Layout | None = None  # how its status is read
     read_with: appliances.Layout | None = None  # the same, once a record was
     deploy_tries: int = 0  # reconnects forced since the last deploy
     thinq_model: str | None = None  # what it says it is
     info: dict = field(default_factory=dict)  # appInfo of the latest registration, for diagnostics
-    frames: deque[tuple[datetime, str]] = field(default_factory=lambda: deque(maxlen=200))  # the latest different ones
-    records: deque[tuple[int, datetime, bytes]] = field(default_factory=lambda: deque(maxlen=500))  # numbered from 1
+    settled: bool = False  # it is certain which settings it has: those of a file for its model, which fits
+    fits: bool = False  # a record was read with that file since it registered
+    heard: Messages = field(default_factory=Messages)  # everything it sent
     warned: set[str] = field(default_factory=set)
-    unread: str = ""  # the latest status record while it isn't configured
 
     def warn_once(self, key: str, event: str, message: str, **details) -> None:
         if key not in self.warned:
             self.warned.add(key)
             log.warning(event, message, self.did, model=self.thinq_model, **details)
+
+    def notice(self, rec: bytes, now: float) -> None:
+        """Find out whether it reports by itself. A change that comes when nothing was asked says so, and so do two of them
+        from one that doesn't answer. It may also have been off while it was asked, which is why one isn't enough."""
+        asked = self.record_at < self.asked_at and now - self.asked_at < ANSWER
+        if self.heard.records and self.heard.records[-1][2] != rec:
+            self.unasked += self.unanswered
+            self.pushes = self.pushes or not asked or self.unasked > 1
+        elif asked:
+            self.unasked = 0
+        self.record_at, self.unanswered = now, False
+
+    def hear(self, data: str) -> bool:
+        return self.heard.hear(data, dt_util.utcnow(), time.monotonic(), self.asked_at)
 
 
 @dataclass(eq=False)
@@ -89,9 +108,14 @@ class Hub:
     timers: set = field(default_factory=set)
     stop_poll: object = None
     unfollow: Callable[[], None] | None = None  # ends the cycles on phones
+    saving: asyncio.Lock = field(default_factory=asyncio.Lock)  # one change of the user's model files after the other
 
     async def async_start(self) -> None:
         """Raises OSError if the transport can't start."""
+        for model, left_out in self.models.partly.items():
+            log.warning(
+                "model_file_partly", "A part of your model file can't be used. The rest is", file=f"{model}.json", reason="; ".join(left_out),
+            )
         for appliance in self.appliances.values():
             self._prepare(appliance)
         await self.transport.async_start(self.async_message)
@@ -112,6 +136,7 @@ class Hub:
     def async_configure(self, configured: dict[str, Appliance]) -> None:
         """Another list of appliances, or other names for them, while all of them stay connected."""
         known = {**self.strangers, **self.appliances}
+        before = set(self.appliances)
         self.strangers = {
             did: a for did, a in known.items() if did not in configured and a.registration and self.transport.connected(did) is not False
         }
@@ -121,15 +146,16 @@ class Hub:
             if appliance is new:
                 self._prepare(new)
                 continue
+            new_here = did not in before
             if appliance.type != new.type:
-                appliance.layout = appliance.status = None
-                appliance.records.clear()
+                appliance.layout = appliance.read_with = appliance.status = None
+                appliance.fits = False
+                appliance.heard.forget_records()
+                appliance.warned.clear()
             appliance.name, appliance.type, appliance.model = new.name, new.type, new.model
             know(did, appliance.type)
-            self._expect_layout(appliance)
-            if appliance.unread:  # what it said before it was configured
-                data, appliance.unread = appliance.unread, ""
-                self._frame(appliance, data)
+            self._expect_layout(appliance)  # also from what it said before it was configured
+            if new_here:
                 self._request_status(appliance)
 
     async def async_stop(self) -> None:
@@ -160,15 +186,14 @@ class Hub:
         appliance = self.appliances.get(did)
         if appliance is None:
             # A new one gets its registration answered too: until then its Wi-Fi light keeps blinking, as if the setup
-            # had failed. Its latest status is kept until it is configured, because some report only when it changes.
+            # had failed. What it says is kept until it is configured, because some report only when something changes.
             appliance = self.strangers.get(did)
             if appliance is None and cmd in ("preDeploy", "deploy"):
                 appliance = self._stranger(did, msg)
             if appliance is None:
                 return
             if cmd == "device_packet":
-                if appliances.record(data := str(msg.get("data", ""))) is not None:
-                    appliance.unread = data
+                appliance.hear(str(msg.get("data", "")))
                 return
         if cmd in ("preDeploy", "deploy"):
             self._registered(appliance, cmd, msg)
@@ -185,7 +210,7 @@ class Hub:
     def _registered(self, appliance: Appliance, cmd: str, msg: dict) -> None:
         kind, device_type, appliance.info = protocol.identity(msg)
         appliance.thinq_model = kind or appliance.thinq_model
-        appliance.registration, appliance.registered_at = cmd, time.monotonic()
+        appliance.registration, appliance.registered_at, appliance.fits = cmd, time.monotonic(), False
         if cmd == "deploy":
             appliance.deploy_tries = 0
         log.info(
@@ -228,33 +253,58 @@ class Hub:
         return appliance
 
     def _frame(self, appliance: Appliance, data: str) -> None:
-        if not appliance.frames or appliance.frames[-1][1] != data:
-            appliance.frames.append((dt_util.utcnow(), data))
+        if appliance.hear(data):
             log.debug("frame", "The appliance sent a frame", appliance.did, data=data)
-        if (found := appliances.record(data)) is None or found[0] != appliance.type:
+        self._status(appliance, data)
+
+    def _status(self, appliance: Appliance, data: str) -> None:
+        if (rec := appliances.record_for(self._file(appliance), appliance.type, data)) is None:
             return
-        rec = found[1]
-        appliance.record_at = time.monotonic()
-        if not appliance.records or appliance.records[-1][2] != rec:
-            appliance.records.append((appliance.records[-1][0] + 1 if appliance.records else 1, dt_util.utcnow(), rec))
+        appliance.notice(rec, time.monotonic())
+        appliance.heard.keep(rec, dt_util.utcnow())
         self._read(appliance, rec)
+
+    def _file(self, appliance: Appliance) -> appliances.Layout | None:
+        """The model file for its model, the user's or the integration's, whether or not it fits."""
+        file = self.models.find(appliance.thinq_model)
+        return file if file is not None and file.kind == appliance.type else None
+
+    def file_problem(self, appliance: Appliance) -> str | None:
+        """Why the user's file for its model isn't used, or not all of it."""
+        model = appliance.thinq_model or ""
+        if model in self.models.broken:
+            return self.models.broken[model]
+        file = self._file(appliance)
+        if file is not None and file.own and appliance.heard.records and file.size != (size := len(appliance.heard.records[-1][2])):
+            return f"it is for a status of {file.size} bytes, and the machine sends {size}"
+        return "; ".join(self.models.partly.get(model, [])) or None
 
     def _read(self, appliance: Appliance, rec: bytes) -> None:
         layout = appliances.layout_for(self.models, appliance.type, appliance.thinq_model, rec)
         file = self.models.find(appliance.thinq_model)
+        if (reason := self.models.broken.get(appliance.thinq_model or "")) is not None:
+            appliance.warn_once(
+                "broken", "model_file_skipped", "Your model file for this model can't be used, so the appliance is read without it. "
+                f"The setup app can make a new one: {HELP}", reason=reason, like=layout.id if layout else None,
+            )
         if file is not None and file is not layout and file.kind == appliance.type:
             appliance.warn_once(
                 "size", "model_file_unfit", "This model has a model file, but it is for a status of another length, so it isn't used. "
                 f"The decoding tool can make one that fits: {HELP}", file=file.id, own=file.own, file_size=file.size, size=len(rec),
                 like=layout.id if layout else None, record=rec.hex(),
             )
+            if appliance.fits:
+                return  # something else that only looks like a status
             if layout is None:
+                self._unreadable(appliance)
                 return
         elif layout is None:
             appliance.warn_once(
                 "layout", "unknown_layout", "No model file describes this appliance's status, so its entities stay unknown. The "
                 f"decoding tool can make one: {HELP}", size=len(rec), record=rec.hex(),
             )
+            if appliance.read_with is None:
+                self._unreadable(appliance)
             return
         elif appliance.thinq_model and appliance.thinq_model not in layout.models:
             appliance.warn_once(
@@ -262,7 +312,8 @@ class Hub:
                 f"is wrong or missing, the decoding tool can make a file for it: {HELP}",
                 like=layout.id, reads="everything" if layout.fields else "state and times", size=len(rec),
             )
-        self._set_layout(appliance, layout)
+        appliance.fits = any(layout is own for own in self.models.files(appliance.thinq_model))
+        self._set_layout(appliance, layout, appliance.fits)
         if layout is not appliance.read_with:
             appliance.read_with = layout
             log.info(
@@ -272,6 +323,7 @@ class Hub:
         status = appliances.decode(layout, rec)
         if status is None:
             return
+        status = status.after(appliance.status)
         appliance.status_at = appliance.record_at
         if status.state is None:
             appliance.warn_once(
@@ -284,7 +336,7 @@ class Hub:
                     f"{key} {reading.code}", "unknown_value", f"The appliance reported a value its model file doesn't list. {HELP}",
                     setting=key, code=f"0x{reading.code:02X}", record=rec.hex(),
                 )
-        if status != appliance.status:
+        if status != appliance.status or appliance.status.layout is not layout:
             if appliance.status is None or status.state != appliance.status.state:
                 log.info(
                     "state", "The appliance's state changed", appliance.did, state=status.state, code=f"0x{status.code:02X}",
@@ -295,15 +347,25 @@ class Hub:
 
     def _expect_layout(self, appliance: Appliance) -> None:
         """The settings of its model are there before its first record, which then tells whether the file fits."""
-        if appliance.records:
-            self._read(appliance, appliance.records[-1][2])
-        else:
-            self._set_layout(appliance, self.models.find(appliance.thinq_model))
+        file = self._file(appliance)
+        if (at := appliance.heard.collect(file, appliance.type)) is not None:
+            appliance.record_at = time.monotonic() - (dt_util.utcnow() - at).total_seconds()
+        if appliance.heard.records:
+            self._read(appliance, appliance.heard.records[-1][2])
+        elif file is not None:
+            self._set_layout(appliance, file, False)
 
-    def _set_layout(self, appliance: Appliance, layout: appliances.Layout | None) -> None:
-        if layout is not None and layout is not appliance.layout and layout.kind == appliance.type:
-            appliance.layout = layout
+    def _set_layout(self, appliance: Appliance, layout: appliances.Layout | None, settled: bool) -> None:
+        settled = settled and appliance.thinq_model not in self.models.broken
+        if layout is not appliance.layout or settled != appliance.settled:
+            appliance.layout, appliance.settled = layout, settled
             async_dispatcher_send(self.hass, layout_signal(appliance.did))
+
+    def _unreadable(self, appliance: Appliance) -> None:
+        """Nothing says any more how to read it, so what it said last isn't its status."""
+        if appliance.layout is not None:
+            appliance.status = appliance.read_with = None
+            self._set_layout(appliance, None, False)
 
     def _remember_model(self, appliance: Appliance) -> None:
         """Keep the ThinQ model with the device: shown on its page, and known at the next start."""
@@ -315,15 +377,27 @@ class Hub:
             registry.async_update_device(device.id, model_id=appliance.thinq_model)
         self._expect_layout(appliance)
 
-    @callback
-    def async_models_changed(self) -> None:
-        """Read the latest record of each appliance again, with the model files as they are now."""
+    async def async_reload_models(self, folder: Path) -> None:
+        """Read the user's model files again, as they are now, and the latest record of the appliances they are about."""
+        before = {a.did: self.models.files(a.thinq_model) for a in self.appliances.values()}
+        await self.hass.async_add_executor_job(self.models.load_own, folder)
         for appliance in self.appliances.values():
-            appliance.warned.clear()
-            if appliance.layout is not None and appliance.layout.own and self.models.find(appliance.thinq_model) is not appliance.layout:
-                appliance.layout = appliance.status = None  # that file is gone or was replaced
-            if appliance.records:
-                self._read(appliance, appliance.records[-1][2])
+            files, old = self.models.files(appliance.thinq_model), before.get(appliance.did, [])
+            if len(files) == len(old) and all(a is b for a, b in zip(files, old)):
+                continue
+            appliance.warned -= {"size", "layout", "model", "broken", "status"}
+            appliance.fits = False
+            layout = appliance.layout
+            if layout is not None and layout.own and not any(layout is file for file in files):
+                # That file is gone or was replaced. An appliance that is off without having said so stays off.
+                appliance.layout = appliance.read_with = None
+                if appliance.status is not None and appliance.status.layout is not None:
+                    appliance.status = None
+            self._expect_layout(appliance)
+            if layout is not None and layout is not appliance.layout:
+                # The user did this, so settings that are no longer in the file go.
+                appliance.settled = appliance.thinq_model not in self.models.broken
+                async_dispatcher_send(self.hass, layout_signal(appliance.did))
 
     def _silent_when_off(self, appliance: Appliance) -> bool:
         layout = self.models.find(appliance.thinq_model)
@@ -335,18 +409,24 @@ class Hub:
             return  # it reports by itself
         layout = self.models.find(appliance.thinq_model)
         if layout is None or layout.own:
+            # What the file it extends asks with comes first, but that may be a similar model's.
+            requests = list(dict.fromkeys([*([layout.request] if layout and layout.request else []), *protocol.STATUS_REQUESTS]))
             if appliance.asked_at and appliance.record_at < appliance.asked_at:
-                appliance.request = (appliance.request + 1) % len(protocol.STATUS_REQUESTS)  # no answer: try the next one
-            request = protocol.STATUS_REQUESTS[appliance.request]
+                appliance.request += 1  # no answer: try the next one
+            request = requests[appliance.request % len(requests)]
         else:
             request = layout.request or protocol.STATUS_REQUEST
+        appliance.unanswered = appliance.record_at < appliance.asked_at
         appliance.asked_at = time.monotonic()
         self.transport.publish(appliance.did, protocol.packet(appliance.did, request, _mid()))
 
     @callback
-    def async_ask(self, appliance: Appliance) -> None:
-        """For the decoding tool, which looks every second."""
-        if time.monotonic() - appliance.asked_at >= 2 and time.monotonic() - appliance.record_at >= 1:
+    def async_ask(self, appliance: Appliance, fresh: bool = False) -> None:
+        """For the decoding tool, which looks every second. `fresh`: someone has just said what the appliance shows, so it is
+        asked again, unless an answer is on its way."""
+        now = time.monotonic()
+        rested = fresh and appliance.record_at >= appliance.asked_at
+        if rested or (now - appliance.asked_at >= 2 and now - appliance.record_at >= 1):
             self._request_status(appliance)
 
     @callback
@@ -355,6 +435,22 @@ class Hub:
             # Washers push every change; they are asked only once, when they register.
             if appliance.type == protocol.DRYER or (appliance.registration and appliance.record_at < appliance.registered_at):
                 self._request_status(appliance)
+            self._check_heard(appliance)
+
+    @callback
+    def _check_heard(self, appliance: Appliance) -> None:
+        """Say so when it sends messages, and none of them is known as a status."""
+        if (
+            appliance.heard.records or not appliance.registration or self._silent_when_off(appliance)
+            or time.monotonic() - appliance.registered_at < STATUS_TIMEOUT
+        ):
+            return
+        if (forms := appliance.heard.likely(appliance.type)) and len(forms[0].body) >= appliances.SMALLEST:
+            appliance.warn_once(
+                "status", "no_status", "The appliance sends messages, but none that is known to be its status, so its entities stay "
+                f"unknown. It may be off. If it is on, the setup app can find the status: {HELP}",
+                forms=len(forms), likely=forms[0].starts, length=forms[0].length,
+            )
 
     @callback
     def _ask_deploy(self, appliance: Appliance, registered_at: float) -> None:

@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from . import appliances
 from .appliances import protocol
 from .appliances.settings import NUMBER, TEXT
-from .entity import LaundryEntity, add_settings
+from .entity import LaundryEntity, SettingEntity, async_add_settings
 
 ICONS = {
     "downloaded_course": "mdi:download-box-outline",
@@ -51,17 +51,21 @@ async def async_setup_entry(hass, entry, async_add_entities):
     for appliance in entry.runtime_data.appliances.values():
         entities += [Status(appliance), Remaining(appliance), CycleTime(appliance), Progress(appliance), FinishesAt(appliance)]
     async_add_entities(entities)
-    add_settings(hass, entry, async_add_entities, "sensor", (TEXT,), TextSetting)
-    add_settings(hass, entry, async_add_entities, "sensor", (NUMBER,), _number)
+    await async_add_settings(hass, entry, {TEXT: TextSetting, NUMBER: _number})
 
 
 class _Sensor(LaundryEntity, RestoreSensor):
     async def async_restore(self) -> None:
-        if (last := await self.async_get_last_sensor_data()) is not None:
-            options = getattr(self, "_attr_options", None)
-            if options and last.native_value not in options:
-                return  # an enum value since renamed (soil "none" → "not_selected"); HA would refuse the entity
+        if (last := await self.async_get_last_sensor_data()) is not None and self.fits(last.native_value):
             self._attr_native_value = last.native_value
+
+    def fits(self, value) -> bool:
+        """An enum value may have been renamed since (soil "none" → "not_selected"). HA would refuse the entity."""
+        options = getattr(self, "_attr_options", None)
+        return not options or value in options
+
+    def forget(self) -> None:
+        self._attr_native_value = None
 
 
 class Status(_Sensor):
@@ -139,20 +143,11 @@ class FinishesAt(_Sensor):
             self._attr_native_value = dt_util.utcnow().replace(second=0, microsecond=0) + timedelta(minutes=status.remaining)
 
 
-class Setting(_Sensor):
+class Setting(SettingEntity, _Sensor):
     """One of the settings of the appliance's model file."""
 
-    def __init__(self, appliance, key: str) -> None:
-        super().__init__(appliance, key)
-        self.key = key
-        field = appliance.layout.fields.get(key) if appliance.layout else None
-        if field and field.name:  # the model file's own setting, so there is no translation
-            self._attr_translation_key = None
-            self._attr_name = field.name
-        unit = {"min": UnitOfTime.MINUTES, "Wh": UnitOfEnergy.WATT_HOUR}.get(field.unit) if field and field.unit else UNITS.get(key)
-        if unit:
-            self._attr_native_unit_of_measurement = unit
-            self._attr_device_class = SensorDeviceClass.ENERGY if unit == UnitOfEnergy.WATT_HOUR else SensorDeviceClass.DURATION
+    def __init__(self, appliance, key: str, kind: str) -> None:
+        super().__init__(appliance, key, kind)
         # Energy has the icon of its kind; a setting from the user's own model file gets a general one.
         if icon := ICONS.get(key, None if key == "energy" else "mdi:tune-variant"):
             self._attr_icon = icon
@@ -166,14 +161,19 @@ class TextSetting(Setting):
     _attr_device_class = SensorDeviceClass.ENUM
 
     def __init__(self, appliance, key: str) -> None:
-        super().__init__(appliance, key)
+        super().__init__(appliance, key, TEXT)
         if key == "course":
             self._attr_icon = "mdi:format-list-bulleted"
+        if self.field:
+            self._attr_options = _options(self.field)
+
+    def fits(self, value) -> bool:
+        return isinstance(value, str) and super().fits(value)
 
     def update_from(self, status: appliances.Status) -> None:
-        if (reading := status.settings.get(self.key)) is None:
+        if (reading := self.reading(status)) is None:
             return
-        self._attr_options = sorted(set(status.layout.fields[self.key].values.values()))
+        self._attr_options = _options(status.layout.fields[self.key])
         kept = self._attr_native_value if self._attr_native_value in self._attr_options else None
         if self.key in KEPT_MID_CYCLE and reading.code == 0 and status.running and kept:
             self._attr_native_value = kept
@@ -184,9 +184,23 @@ class TextSetting(Setting):
         self._attr_extra_state_attributes = {"code": f"0x{reading.code:02X}"}
 
 
+def _options(field) -> list[str]:
+    return sorted(set(field.values.values()))
+
+
 class NumberSetting(Setting):
+    def __init__(self, appliance, key: str) -> None:
+        super().__init__(appliance, key, NUMBER)
+        unit = {"min": UnitOfTime.MINUTES, "Wh": UnitOfEnergy.WATT_HOUR}[self.field.unit] if self.field and self.field.unit else UNITS.get(key)
+        if unit:
+            self._attr_native_unit_of_measurement = unit
+            self._attr_device_class = SensorDeviceClass.ENERGY if unit == UnitOfEnergy.WATT_HOUR else SensorDeviceClass.DURATION
+
+    def fits(self, value) -> bool:
+        return type(value) in (int, float)  # it may have been a list of texts before
+
     def update_from(self, status: appliances.Status) -> None:
-        if (reading := status.settings.get(self.key)) is not None:
+        if (reading := self.reading(status)) is not None:
             self._attr_native_value = reading.value
 
 
@@ -198,7 +212,8 @@ class ExtraRinse(NumberSetting):
     """
 
     def update_from(self, status: appliances.Status) -> None:
-        value, before = status.value(self.key), self._attr_native_value
+        reading, before = self.reading(status), self._attr_native_value
+        value = reading.value if reading else None
         if not (status.running and isinstance(before, int) and isinstance(value, int) and value < before):
             super().update_from(status)
 

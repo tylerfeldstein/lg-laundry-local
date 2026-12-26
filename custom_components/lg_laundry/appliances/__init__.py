@@ -6,13 +6,16 @@ No Home Assistant imports, so it can be tested on its own.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .models import Layout, Library, ModelError, Reading
-from .protocol import DRYER, WASHER, frame
+from .protocol import DRYER, WASHER, content, frame
 from .settings import RUNNING, STATES
 
-__all__ = ["DRYER", "RUNNING", "STATES", "WASHER", "Layout", "Library", "ModelError", "Reading", "Status", "decode", "layout_for", "record"]
+__all__ = [
+    "DRYER", "RUNNING", "STATES", "WASHER", "Layout", "Library", "ModelError", "Reading", "Status", "decode", "layout_for", "misread",
+    "record", "record_for",
+]
 
 CLASSES = {0x20: WASHER, 0x30: DRYER}
 SMALLEST = 20  # shorter records aren't a status
@@ -26,10 +29,16 @@ class Status:
     total: int  # minutes the cycle was set for
     settings: Mapping[str, Reading] = field(default_factory=dict)  # settings.KINDS, those this model has
     layout: Layout | None = field(default=None, compare=False)
+    under_way: bool = False  # a state that isn't known, in the middle of a cycle
 
     @property
     def running(self) -> bool:
-        return self.state in RUNNING
+        return self.state in RUNNING or self.under_way
+
+    def after(self, before: Status | None) -> Status:
+        """A phase whose code isn't known doesn't end the cycle, which would be announced as finished."""
+        under_way = self.state is None and self.remaining > 0 and before is not None and before.running
+        return replace(self, under_way=under_way) if under_way else self
 
     def value(self, key: str) -> str | int | bool | None:
         reading = self.settings.get(key)
@@ -66,11 +75,25 @@ def record(data: str) -> tuple[str, bytes] | None:
     return (kind, current) if len(current) >= SMALLEST else None
 
 
+def record_for(layout: Layout | None, kind: str, data: str) -> bytes | None:
+    """The same for a machine whose model file is `layout`. If that says where the status is, it is right about it, and
+    messages with a record of another size aren't the status."""
+    if layout is not None and layout.record and layout.kind == kind:
+        body = content(data) or b""
+        for place in layout.record:
+            if (rec := place.take(body)) is not None:
+                return rec
+        found = record(data)
+        return found[1] if found is not None and found[0] == kind and len(found[1]) == layout.size else None
+    found = record(data)
+    return found[1] if found is not None and found[0] == kind else None
+
+
 def layout_for(library: Library, kind: str, model: str | None, rec: bytes) -> Layout | None:
-    """How to read this record. The model's own file comes first."""
-    layout = library.find(model)
-    if layout is not None and layout.kind == kind and layout.size == len(rec):
-        return layout
+    """How to read this record: with the user's file for the model, the integration's, or that of a similar model."""
+    for layout in library.files(model):
+        if layout.kind == kind and layout.size == len(rec):
+            return layout
     return library.similar(kind, len(rec))
 
 
@@ -87,3 +110,18 @@ def decode(layout: Layout, rec: bytes) -> Status | None:
         name, state.code, layout.remaining.code(rec), layout.total.code(rec) if layout.total else 0,
         {key: item.read(rec) for key, item in layout.fields.items()}, layout,
     )
+
+
+def misread(layout: Layout, samples: list[dict]) -> list[str]:
+    """Where a model file doesn't read its own `samples` as they say."""
+    wrong = []
+    for number, sample in enumerate(samples, 1):
+        status = decode(layout, bytes.fromhex(sample["data"]))
+        if status is None:
+            wrong.append(f"sample {number}: the file ignores this record")
+            continue
+        for key, value in sample["reads"].items():
+            read = getattr(status, key) if key in ("state", "remaining", "total") else status.value(key)
+            if read != value or type(read) is not type(value):
+                wrong.append(f"sample {number}: {key} is {value!r}, but is read as {read!r}")
+    return wrong

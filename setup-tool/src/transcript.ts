@@ -30,6 +30,9 @@ export const addPrivate = (value: string) => {
   if (value.length > 1) add(names, value)
 }
 
+/** For what is offered to others, which has to be without any of these. */
+export const privateWords = (): string[] => [...secrets, ...names]
+
 export function redact(text: string): string {
   let out = text
   for (const s of secrets) out = out.split(s).join('***')

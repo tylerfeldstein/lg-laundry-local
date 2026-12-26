@@ -74,10 +74,10 @@ machines, and tests every step.
 ### A way to add a model it doesn't know
 
 If your washer reports something that LG Laundry doesn't know yet, the setup app shows you the code. You type in what the machine's
-display says, and Home Assistant uses that name from then on. It can also work out a whole new model with you, one button at a time.
-[Add your model](docs/other-models.md) shows how.
+display says, and Home Assistant uses that name from then on. It can also work out a whole new model with you, one button at a time,
+and make a file that you can offer to everyone else with the same machine. [Add your model](docs/other-models.md) shows how.
 
-<img src="docs/images/setup/codes-unknown.webp" width="620" alt="Codes without a name: a spin speed and a course that the washer reports, each with a button Name it.">
+<img src="docs/images/setup/codes-name.webp" width="720" alt="The page for the codes of a washer. The course on the dial has the code 0x7B and no name yet, and while someone types its name, the page suggests known ones.">
 
 ## Set it up
 

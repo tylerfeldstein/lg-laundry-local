@@ -1,17 +1,8 @@
 // Makes the model file from everything that was recorded.
-import {
-  type Clock,
-  calmest,
-  clockBytes,
-  findClock,
-  findState,
-  findSwitch,
-  findValue,
-  read,
-  type Sample,
-  splitClocks,
-} from './find.ts'
+import { heardOf, type Sample, search } from './find.ts'
+import { clockBytes, splitTimes, usedBits } from './infer.ts'
 import { type FieldFile, hex, type ModelFile } from './models.ts'
+import type { Found } from './types.ts'
 
 export type Session = {
   model: string
@@ -38,10 +29,25 @@ export type Result = {
 const stateTable = (m: ModelFile) =>
   Object.fromEntries(Object.entries(m.state.values ?? {}).map(([code, state]) => [Number(code), String(state)]))
 
-export const stateByte = (s: Session, known: ModelFile[]) =>
-  findState(s.samples, s.records, known.filter((m) => m.kind === s.kind).map(stateTable), [
-    ...new Set(known.map((m) => m.state.at)),
-  ])[0]
+// Of the bytes that tell the states apart, the one whose codes mean the same on other models too is the likeliest.
+export function stateByte(s: Session, known: ModelFile[]): number | undefined {
+  const same = known.filter((m) => m.kind === s.kind)
+  const still = ['idle', 'paused', 'off']
+  // Before the cycle the state is always the same, and nothing can be said.
+  if (!s.samples.some((x) => x.set.state === 'running')) return undefined
+  if (still.filter((state) => s.samples.some((x) => x.set.state === state)).length < 2) return undefined
+  const { found } = search(s.samples, 'state', s.records, { hints: same.map((m) => m.state) })
+  const agree = ({ field }: Found) => {
+    const seen = Object.entries(field.values ?? {}).filter(([, state]) => still.includes(String(state)))
+    const alike = same.map((m) => seen.filter(([code, state]) => stateTable(m)[Number(code)] === state).length)
+    return Math.max(0, ...alike)
+  }
+  // The hours of the time that is left change when a cycle starts, too, but are the same while it is paused.
+  const apart = found.filter((f) => !f.shared.length)
+  return (apart.length ? apart : found)
+    .map((f) => ({ at: f.field.at, n: f.score + 0.15 * agree(f) }))
+    .sort((x, y) => y.n - x.n)[0]?.at
+}
 
 // The state codes of the known model whose codes agree with every one seen here.
 export function stateFamily(s: Session, known: ModelFile[], at: number): Record<number, string> | undefined {
@@ -66,67 +72,96 @@ export function stateFamily(s: Session, known: ModelFile[], at: number): Record<
   return best
 }
 
-const clockFile = (c: Clock): FieldFile => (c.as === 'number' ? { at: c.at } : { at: c.at, as: c.as })
+const bytesOf = (f: FieldFile) =>
+  clockBytes({ at: f.at, as: f.as === 'h:m' || f.as === 'be16' || f.as === 'le16' ? f.as : 'number' })
+/** The bits it uses belong to it now. The course has a whole byte. */
+const take = (taken: Map<number, number>, f: FieldFile, key = '') => {
+  for (const byte of bytesOf(f)) taken.set(byte, (taken.get(byte) ?? 0) | (key === 'course' ? 0xff : usedBits(f)))
+}
+const describe = (f: FieldFile) =>
+  `byte ${bytesOf(f).join(' and ')}${f.bit || f.mask ? ` (bits ${f.bit ?? f.mask})` : ''}`
+
+/** What has been found so far, from everything that was answered. */
+export function locate(s: Session, known: ModelFile[]) {
+  const same = known.filter((m) => m.kind === s.kind)
+  const times = search(s.samples, 'time', s.records, { hints: same.map((m) => m.remaining) })
+  const { remaining, total } = splitTimes(times.found, heardOf(s.records))
+  const at = stateByte(s, known)
+  const taken = new Map([...(s.taken ?? []), ...(at === undefined ? [] : [at])].map((byte) => [byte, 0xff]))
+  for (const f of [remaining, total]) if (f) take(taken, f)
+  const names = new Set(s.samples.flatMap((x) => Object.keys(x.set)))
+  for (const other of ['time', 'state']) names.delete(other)
+  // The course first: it brings the others along, so where it is says a lot about them.
+  const keys = [...names].sort((a, b) => Number(b === 'course') - Number(a === 'course'))
+  const all = new Map<string, ReturnType<typeof search>>()
+  let dial: Set<number> | undefined
+  const look = (key: string, bits: ReadonlyMap<number, number>) => {
+    const hints = same.flatMap((m) => m.fields[key] ?? [])
+    return search(s.samples, key, s.records, { taken: bits, hints, ...(dial ? { dial } : {}) })
+  }
+  const before = new Map(taken)
+  for (const key of keys) {
+    const one = look(key, taken)
+    all.set(key, one)
+    const best = one.found[0]?.field
+    if (!best) continue
+    if (key === 'course' && ['sure', 'likely'].includes(one.certainty)) dial = new Set(bytesOf(best))
+    if (one.certainty === 'sure') take(taken, best, key)
+  }
+  // One that was found first may have the bits of another one in its codes, which was the same all the time then.
+  const sure = [...all].flatMap(([key, { found, certainty }]) =>
+    found[0] && certainty === 'sure' ? [{ key, field: found[0].field }] : [],
+  )
+  for (const { key, field } of sure) {
+    const others = sure.filter((o) => o.key !== key)
+    if (key === 'course' || field.mask || field.bit || !others.some((o) => o.field.at === field.at)) continue
+    const rest = new Map(before)
+    for (const o of others) take(rest, o.field, o.key)
+    const again = look(key, rest)
+    if (again.found[0]?.field.at === field.at) all.set(key, again)
+  }
+  return { at, remaining, total, taken, times, settings: all }
+}
+
+/** Whether more than chance speaks for a place. */
+export const isFound = (f: Found | undefined): f is Found => !!f && f.score >= 0.05
 
 export function build(s: Session, known: ModelFile[], today: string): Result {
   const found: string[] = []
   const missing: string[] = []
   const unsure: string[] = []
-  const clocks = findClock(s.samples, 'time')
-  const { remaining, total } = splitClocks(clocks, s.cycle, s.samples.findLast((x) => x.set.state === 'idle')?.rec)
-  const at = stateByte(s, known)
-  const taken = new Set([
-    ...(s.taken ?? []),
-    ...clocks.flatMap(clockBytes),
-    ...(remaining ? clockBytes(remaining) : []),
-    ...(total ? clockBytes(total) : []),
-  ])
-  if (at !== undefined) taken.add(at)
+  const { at, remaining, total, taken, times, settings } = locate(s, known)
+  const odd = (key: string, ids: number[]) => {
+    if (!ids.length) return
+    const said = ids.map((id) => s.samples[id]?.set[key]).map(String)
+    unsure.push(`${key}: ${[...new Set(said)].join(', ')} did not fit the other answers`)
+  }
+  odd('time', times.found[0]?.against ?? [])
 
   const fields: Record<string, FieldFile> = {}
-  const keys = [...new Set(s.samples.flatMap((x) => Object.keys(x.set)))].filter((k) => k !== 'time' && k !== 'state')
-  for (const key of keys) {
-    const name = s.labels[key] ? { name: s.labels[key] } : {}
-    const known = s.samples.filter((x) => x.set[key] !== undefined)
-    if (typeof known[0]?.set[key] === 'boolean') {
-      const [bit, ...more] = calmest(findSwitch(s.samples, key, taken), s.records)
-      if (!bit) missing.push(key)
-      else {
-        fields[key] = { ...name, at: bit.at, bit: hex(bit.mask), ...(bit.inverted ? { inverted: true } : {}) }
-        found.push(key)
-        if (more.length) unsure.push(`${key}: also ${more.map((p) => `byte ${p.at} bit ${hex(p.mask)}`).join(', ')}`)
-      }
-      continue
-    }
-    if (key === 'delay_wash' || key === 'delay_dry') {
-      const [clock] = findClock(s.samples, key)
-      if (clock) {
-        fields[key] = clockFile(clock)
-        found.push(key)
-        for (const b of clockBytes(clock)) taken.add(b)
-      } else missing.push(key)
-      continue
-    }
-    const [place, ...more] = calmest(findValue(s.samples, key, taken), s.records)
-    if (!place) {
+  for (const [key, { found: places, certainty }] of settings) {
+    const [best, ...more] = places
+    if (!isFound(best)) {
       missing.push(key)
       continue
     }
-    const values = new Map<number, string | number>()
-    for (const x of known) values.set(read(x.rec, place), x.set[key] as string | number)
-    // Courses that don't have the setting report 0.
-    if (!values.has(0) && typeof known[0]?.set[key] === 'string')
-      values.set(0, key === 'soil' ? 'not_selected' : 'none')
-    fields[key] = {
-      ...name,
-      at: place.at,
-      ...(place.mask === 0xff ? {} : { mask: hex(place.mask) }),
-      values: Object.fromEntries([...values].sort(([a], [b]) => a - b).map(([code, value]) => [hex(code), value])),
+    const { values, ...place } = best.field
+    const field: FieldFile = { ...(s.labels[key] ? { name: s.labels[key] } : {}), ...place }
+    if (values) {
+      field.values = values
+      // Courses that don't have the setting report 0.
+      if (values['0x00'] === undefined && Object.values(values).every((v) => typeof v === 'string'))
+        field.values = { '0x00': key === 'soil' ? 'not_selected' : 'none', ...values }
     }
+    fields[key] = field
     found.push(key)
-    // A copy that always has the same code is as good.
-    const other = more.filter((p) => known.some((x) => read(x.rec, p) !== read(x.rec, place)))
-    if (other.length) unsure.push(`${key}: also byte ${other.map((p) => p.at).join(', ')}`)
+    take(taken, field)
+    if (certainty === 'open') {
+      const near = more.filter((f) => f.score > best.score * 0.8).map((f) => describe(f.field))
+      unsure.push(`${key}: ${near.length ? `it may be ${near.join(' or ')} too` : 'too few answers to be certain'}`)
+    }
+    odd(key, best.against)
+    for (const same of best.shared) unsure.push(`${key}: ${same.join(' and ')} have the same code`)
   }
   if (at === undefined) missing.unshift('state')
   if (!remaining) missing.unshift('time remaining')
@@ -165,8 +200,8 @@ export function build(s: Session, known: ModelFile[], today: string): Result {
     source: `Made with the decoding tool, ${today}`,
     ...(notes.length ? { notes: notes.join(' ') } : {}),
     state: { at, values: Object.fromEntries([...states].sort(([a], [b]) => a - b).map(([c, v]) => [hex(c), v])) },
-    remaining: clockFile(remaining),
-    ...(total ? { total: clockFile(total) } : {}),
+    remaining,
+    ...(total ? { total } : {}),
     fields,
   }
   return { file, fields, found, missing, unsure, ...(like?.models[0] ? { like: like.models[0] } : {}) }

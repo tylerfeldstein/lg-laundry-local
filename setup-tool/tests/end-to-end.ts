@@ -239,21 +239,39 @@ ok(`added it: ${JSON.stringify({ ...now().machines[0], id: '' })}`)
 
 // 6. Its codes: what the page reads is what Home Assistant reads, and a new name counts at once
 await good('codes', { id: arrived.id })
-const course = () => now().codes?.readings.find((r) => r.key === 'course')
+const course = () => now().codes?.view.settings.find((s) => s.key === 'course')
 await until(() => !!course()?.code, 30, 'the codes of the washer')
 const { value: usual = '', code = '' } = course() ?? {}
 assert.equal(now().codes?.known, 'listed')
-await good('name-code', { key: 'course', code, name: 'Nonna’s Quilt' })
+assert.equal(now().codes?.trouble, null)
+await good('code-answer', { key: 'course', value: 'Nonna’s Quilt', shown: now().codes?.view.at })
+// The file for this very model has another name for it, so that one stays until someone says which is right.
+assert.equal(course()?.value, usual)
+const [other] = course()?.codes.find((c) => c.now)?.rivals ?? []
+assert.equal(other?.value, 'Nonna’s Quilt')
+await good('code-rename', { key: 'course', code, value: other?.value })
 assert.equal(course()?.value, 'Nonna’s Quilt')
+await until(() => now().codes?.view.saved === true, 30, 'Home Assistant to get the name')
 await until(() => now().machines[0]?.own_file === true, 30, 'Home Assistant to use the name')
-const shared = (await (await post('share')).json()) as { text: string }
+type Shared = { name: string; text: string; url: string; problems: string[]; unfinished: boolean }
+const shared = (await (await post('share', { label: 'WM4000HWA' })).json()) as Shared
 assert.match(shared.text, /Nonna’s Quilt/)
+assert.deepEqual(shared.problems, [])
+assert.equal(shared.unfinished, false)
 assert.ok(!shared.text.includes(arrived.id) && !shared.text.includes('"Washer"'), shared.text)
-// Opened again, it comes from Home Assistant.
+// Opened again, it is the same, and it can still be taken back, which takes the file out of Home Assistant.
 await good('codes', { id: '' })
 await good('codes', { id: arrived.id })
 assert.equal(now().codes?.known, 'own')
+assert.equal(now().codes?.trouble, null)
 assert.equal(course()?.value, 'Nonna’s Quilt')
+await good('code-remove', { id: now().codes?.view.answers[0]?.id })
+await good('code-rename', { key: 'course', code, value: usual })
+await until(() => now().machines[0]?.own_file === false, 30, 'Home Assistant to read it as before')
+assert.equal(course()?.value, usual)
+await good('code-rename', { key: 'course', code, value: 'Nonna’s Quilt' })
+await good('code-check', { key: 'course', code, right: true, value: 'Nonna’s Quilt' })
+await until(() => now().codes?.view.saved === true, 30, 'Home Assistant to get the name')
 await good('forget-codes')
 assert.equal(course()?.value, usual)
 await until(() => now().machines[0]?.own_file === false, 30, 'Home Assistant to forget the name')

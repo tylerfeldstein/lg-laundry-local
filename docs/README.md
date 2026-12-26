@@ -35,4 +35,5 @@ picture of every step, and you don't need to know anything about DNS or MQTT bef
 ## Understand it
 
 [How it works](how-it-works.md) explains what changes in your network and what the machines send. If you want to work on the
-code, the [protocol](developers/protocol.md) and the [model files](developers/model-files.md) are documented too.
+code, the [protocol](developers/protocol.md) and the [model files](developers/model-files.md) are documented too, and
+[Adding a model](developers/adding-a-model.md) is about taking in a file that someone offers.

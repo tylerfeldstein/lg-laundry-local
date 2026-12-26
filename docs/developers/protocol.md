@@ -162,17 +162,95 @@ these dryers send `0x08` and `0x04` while nothing is switched on, which would be
 (`F_V8_Y___W.B_2QEUK`) but two bytes later: state at `[2]`, remaining time at `[3]`, cycle time at `[5]`, course at `[7]`. Most
 course codes mean the same on both. `0x12` and `0x20` have no name yet.
 
+## What the machine shows at this moment
+
+The setup app reads `GET /api/lg_laundry/appliances/<id>/records?after=<number>` every second while the page with the codes is open.
+The reply has the records after that number. Two more keys tell whether the latest one is still what the machine shows:
+
+| Key | Is |
+|---|---|
+| `age` | Seconds since the machine last sent its status, whether or not it had changed |
+| `pushes` | `true` once it has reported a change without being asked. Such a machine tells at once when somebody turns the dial. `false` if it only answers, and then it may be on another course already |
+
+Home Assistant asks the machine every two seconds while someone looks. With `fresh` in the address it asks right away, unless an answer
+is still on its way. The app does this when somebody enters a name. Without it, a name could go to the course that the dial was on two
+seconds earlier. If the app can't tell which course was meant, it doesn't save the name, and says so.
+
+## A status in a message of another form
+
+`appliances.record()` finds the status in the four forms that are known: `EB` or `EC` after the class byte, and the same two in
+the envelope of long frames. A new model may send it in another one. Then no record is found, the log has `no_status`, and all
+entities stay unknown.
+
+Most messages aren't the status, so the first question is which one is. The answer of
+`GET /api/lg_laundry/appliances/<id>/records` has two more lists while there are no records:
+
+| Key | Is |
+|---|---|
+| `frames` | The messages after number `after`, oldest first: `number`, `time`, `data` (the message as it came), `body` (what is in it), and `starts` |
+| `messages` | The forms they come in, the one that looks most like the status first: `starts`, `length` (of the body), `count`, `different`, `answers`, `age` in seconds, the latest `body`, and `record` |
+
+`body` is the frame without `AA`, its length and its checksum. A message that isn't an AABB frame is its own body. A form is how
+the body starts (the command, and in a long frame the length too) and how long it is.
+
+The status is the one that changes when somebody turns the dial. `different` counts how often a message of the form wasn't like
+the one before it, and `answers` how many requests for the status had one within two seconds. The order goes by the class byte
+(`20` for a washer, `30` for a dryer), a length of at least 20 bytes, whether it ever changes, and then these two counts. In the
+recordings in `tests/recordings/` this puts the real status first each time.
+
+`record` can go into a model file as it is, with its `size` as the `size` of the file:
+
+```json
+"size": 40,
+"record": {"starts": "30 0A 00 38", "at": 12, "size": 40, "length": 52}
+```
+
+| Key | Is |
+|---|---|
+| `starts` | The first bytes of the body, with `??` for any byte |
+| `at` | Where the record begins in the body, from 0 |
+| `size` | Its bytes. It may be left out, and otherwise is the `size` of the file |
+| `length` | The bytes of the whole body. It may be left out, and tells the message from others that start alike |
+
+`record` may also be a list of these, for a machine that has the status in more than one form. What is proposed takes everything
+after the command, so it is right whatever the message looks like. `at` can be moved up when it is known where the record begins,
+and then all other `at` of the file move down by as much. In a file with `record`, a message of a known form still counts if its
+record has the size of the file.
+
+As soon as the file is saved, the messages from before are read with it, and `records` takes the place of `frames`. Records and
+frames are numbered together, so `last` can be the next `after` all the time. An older integration refuses a file with
+`record` or `samples`, and sends neither list.
+
+## Model files that change
+
+- The user's file for a model comes first, then the integration's, then that of a similar model. One that doesn't fit the length
+  of the record is passed over. If there are several files of the user for one model, the one named after it counts.
+- At a start, a mistake in one setting only leaves that setting out (`model_file_partly`). A file that can't be read at all is
+  passed over (`model_file_skipped`). A file that is being saved has to be right in every part, so that its author hears about it.
+- A saved file takes the place of the one with the same name. If the old one had a mistake or was for a status of another length,
+  whoever saved the new one can't have known what was in it, so it is kept as `<model>.json.old`, then `.old-2`, and so on. The
+  reply has its name as `old`. Files that end like this aren't read. With `?replace` in the address the old one is always kept. The
+  setup app sends that after someone selected **Replace that file**, because the file may have been corrected in the meantime.
+- An entity is replaced when its setting becomes another kind of value, and keeps its id if it stays a sensor or stays an on/off
+  sensor. When a setting is no longer in the file for the model, its entity is removed from Home Assistant, which remembers its id
+  in case it comes back. It is only unavailable, and not removed, while the machine is read like a similar model or while the
+  user's file can't be used.
+- A state without a name in the middle of a cycle doesn't end the cycle: **Running** stays on as long as time is left.
+
 ## Mapping a new model or code
 
 What each byte means is in one JSON file per model, `appliances/models/`; [model-files.md](model-files.md) describes them.
 At the machine, the [setup app](../other-models.md) makes such a file. By hand:
+
+If no status is found at all, start with [the form of its messages](#a-status-in-a-message-of-another-form).
 
 1. Get the frames while `lg_laundry` runs. **Settings > Devices & services > LG Laundry > Download diagnostics** has the
    latest 200 different ones per appliance, with the time of each. With debug logging they are all in the log. With your
    own broker, `python3 dev/record.py --broker <broker> --uuid <uuid> --out run.jsonl` records a whole cycle.
    For settings, change one thing at a time on the panel, a few seconds apart, and note the time of each change.
 2. Read it: `python3 dev/show.py washer run.jsonl --bytes`. Each line shows the decoded status and the record bytes
-   that changed, as `at:old>new`. `--file mine.json` reads it with a model file of your own.
+   that changed, as `at:old>new`. `--file mine.json` reads it with a model file of your own. If none of the messages is known
+   as a status, it lists their forms at the end.
 3. Put the file in `appliances/models/`, and the recording in `tests/recordings/` with a test in
    `tests/unit/test_appliances.py`. A new name for a setting or a value also goes in `translations/en.json`. Recordings hold
    only frames, but check one before you share it.

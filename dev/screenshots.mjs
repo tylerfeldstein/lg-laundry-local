@@ -30,10 +30,13 @@ const HELPERS = `
     if (b.bottom <= a.top) throw new Error("these are in the wrong order: " + first.textContent.slice(0, 40) + " / " + last.textContent.slice(0, 40));
     return { getBoundingClientRect: () => new DOMRect(p.left + 16, a.top - 24, p.width - 32, b.bottom - a.top + 48) }; };`;
 
+const servers = [];
+
 /** One walk through the setup, with its own server and page. */
 async function walk(browser, port, pretend, steps) {
   const server = spawn(process.execPath, [join(root, "setup-tool/tests/pretend.ts")],
     { env: { ...process.env, PRETEND: pretend, THINQ_PORT: `${port}`, THINQ_KEY: "pictures", THINQ_NO_BROWSER: "1", THINQ_CAPTURES_DIR: tmpdir() }, stdio: "ignore" });
+  servers.push(server);
   try {
     const { browserContextId } = await browser.send(undefined, "Target.createBrowserContext");
     const { targetId } = await browser.send(undefined, "Target.createTarget", { url: "about:blank", browserContextId });
@@ -52,9 +55,9 @@ async function walk(browser, port, pretend, steps) {
       for (let i = 0; i < 50; i++) { if (await fetch(`http://127.0.0.1:${port}/`).catch(() => null)) break; await sleep(100); }
       await send("Page.navigate", { url: `http://127.0.0.1:${port}/${query}#pictures` }); await sleep(700);
     };
-    /** `what`: code that gives an element, or [first, last]. Without it, the whole window. */
-    const shot = async (name, what, room = 0) => {
-      await run("document.activeElement?.blur(); scrollTo(0, 0); await wait(400);");
+    /** `what`: code that gives an element, or [first, last]. Without it, the whole window. `focus`: a list stays open. */
+    const shot = async (name, what, room = 0, focus = false) => {
+      await run(`${focus ? "" : "document.activeElement?.blur();"} scrollTo(0, 0); await wait(400);`);
       const clip = what
         ? await run(`const e = [${what}].flat().filter(Boolean).map((x) => x.getBoundingClientRect()); const x = Math.min(...e.map((r) => r.left)) - ${room}, y = Math.min(...e.map((r) => r.top)) + scrollY - ${room};
             return { x, y, width: Math.max(...e.map((r) => r.right)) + ${room} - x, height: Math.max(...e.map((r) => r.bottom)) + scrollY + ${room} - y, scale: 1 }`)
@@ -65,7 +68,7 @@ async function walk(browser, port, pretend, steps) {
       console.log(`${name}.webp  ${Math.round(clip.width)}x${Math.round(clip.height)}  ${Math.round(picture.length / 1024)} KB`);
     };
     await open();
-    await steps({ run, shot, open });
+    await steps({ run, shot, open, send });
   } finally { server.kill(); }
 }
 
@@ -74,6 +77,11 @@ const signIn = async ({ run }) => {
   await run(`await pick("Home");`);
   await run(`setTimeout(() => press("Sign in"), 50);`); await sleep(1800);
   await run(`await title("Install");`);
+};
+const typing = async ({ run, send }, text) => {
+  await run(`document.querySelector("main input").focus();`);
+  for (const c of text) await send("Input.dispatchKeyEvent", { type: "char", key: c, text: c });
+  await run(`await until(() => by("main [role=option]", "${text}"), "the names");`);
 };
 const byHand = (page) => page.run(`await pick("I copy it myself"); await press("Restart Home Assistant"); await title("is installed"); await press("Continue");`);
 const direct = (page) => page.run(`await pick("Home Assistant itself"); await pick("192.168.1.20"); await press("Test it"); await title("connection works");`);
@@ -102,24 +110,35 @@ try {
       await run(`await title("Name your machine"); await fill("Name", "Washer");`); await shot("name", TASK);
       await run(`await press("Add it to Home Assistant"); await title("is connected");`); await shot("machines", TASK);
       await run(`await press("Check its codes"); await title("What Washer reports"); await until(() => document.querySelector("main").innerText.includes("0x7B"), "the course");`);
-      await shot("codes", `rows(${TASK}.querySelector("h1"), by("main li", "AI DD"))`);
-      await shot("codes-unknown", `rows(by("h2", "Codes without a name"), by("main li", "0x7B"))`);
-      await run(`await press("Find a missing"); await until(() => by("main label", "Name of the setting"), "the question"); await press("There’s none"); await fill("Name of the button", "TurboWash"); await press("Continue"); await until(() => by("main p", "Make sure that"), "the step");`);
-      await shot("decoding", TASK);
-      await run(`await press("Stop"); await title("What Washer reports"); await press("Back to my"); await title("is connected");`);
+      await shot("codes", `rows(${TASK}.querySelector("h1"), by("main li button", "Go through the buttons"))`);
+      await typing(page, "Bed"); await shot("codes-name", `rows(${TASK}.querySelector("h1"), [...document.querySelectorAll("main [role=option]")].at(-1))`, 0, true);
+      await run(`await press("Back to my"); await title("is connected");`);
       await run(`await press("Continue"); await pick("Make a page"); await pick("Show running cycles");`); await shot("finish", TASK);
       await run(`await press("Finish"); await title("complete");`); await shot("complete", TASK);
       await run(`await fill("Phone or tablet", "phone"); await press("Play a sample"); await press("next stage"); await until(() => by("main li", "Rinsing")?.innerText.includes("This is on"), "the next stage");`);
       await shot("sample", `rows(by("main h2", "Try it on"), by("main button", "Finish the cycle"))`);
     }),
-    // A machine that is read like a similar one, but only its status and times
-    walk(browser, 5295, "state-only", async (page) => {
+    // A model that nobody has added yet, and is read like a similar one
+    walk(browser, 5295, "ready,still,new-model", async (page) => {
       const { run, shot } = page;
-      await signIn(page); await byHand(page); await direct(page);
-      await run(`await press("Continue"); await pick("AdGuard Home"); await fill("User name", "admin"); await fill("Password", "not-a-password"); await press("Add the record"); await title("DNS record works");`);
-      await run(`await press("Continue"); await fill("Name of your Wi-Fi", "Home Wi-Fi"); await fill("Password", "not-a-password"); await fill("Security", "WPA2_PSK"); await press("Use this Wi-Fi"); await title("Connect your"); await pick("LGE_"); await press("Set this machine up"); await title("Name your machine"); await fill("Name", "Washer"); await press("Add it to Home Assistant"); await title("is connected");`);
-      await run(`await press("Check its codes"); await title("What Washer reports"); await until(() => by("main h2", "Add its courses"), "the section");`);
-      await shot("codes-similar", `rows(by("h2", "What it reports now"), by("main button", "Add them"))`);
+      const next = async () => { const said = await (await fetch("http://127.0.0.1:5315/press/next/", { method: "POST" })).json(); await sleep(1500); return said.course; };
+      // Everything before that is set up already.
+      const job = async (name, input = {}) => {
+        for (;;) {
+          const said = await (await fetch(`http://127.0.0.1:5295/api/${name}`, { method: "POST", headers: { "x-key": "pictures", "Content-Type": "application/json" }, body: JSON.stringify(input) })).json();
+          if (!said.message?.startsWith("Something else")) return said;
+          await sleep(100);
+        }
+      };
+      await fetch((await job("sign-in", { url: "http://192.168.1.20:8123" })).go, { redirect: "manual" });
+      await job("connection", { own: "192.168.1.20", front: "192.168.1.20", brokerAddress: "" }); await job("check"); await job("look");
+      await page.open("?step=machines"); await run(`await press("Check its codes"); await title("What Washer reports");`);
+      for (let i = 0; i < 2; i++) { const course = await next(); await run(`await until(() => by("main h2, main h3, main p", "${course}"), "${course}"); await press("That’s right");`); await sleep(1500); }
+      await run(`await fill("Model on the sticker", "WM4000HWA"); await press("Make the file"); await until(() => by("main a, main button", "Open it on GitHub"), "the steps");`);
+      await shot("codes-share", `rows(by("main h2", "Share it with others"), by("main a, main button", "Open it on GitHub"))`);
+      await run(`await press("Start the check round");`);
+      for (let i = 0; i < 20 && !(await run(`return document.querySelector("main").innerText.includes("The page says Allergiene. Is that right?")`)); i++) await next();
+      await shot("codes-check", `rows(${TASK}.querySelector("h1"), by("main button", "Yes"))`);
     }),
     // A reverse proxy that Home Assistant doesn't trust yet, and a broker
     walk(browser, 5292, "docker,untrusted", async (page) => {
@@ -156,4 +175,9 @@ try {
       await shot("diagram-machine", flow(0, "machine"), 10);
     }),
   ]);
-} finally { clearTimeout(slow); await browser.close(); }
+} finally {
+  clearTimeout(slow);
+  // One walk that fails leaves the others in the middle.
+  for (const server of servers) server.kill();
+  await browser.close();
+}

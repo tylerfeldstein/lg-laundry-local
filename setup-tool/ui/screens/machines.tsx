@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Security } from '../../src/args.ts'
 import { appliancePassword, isAppliance } from '../../src/network/appliance.ts'
 import type { Kind, Machine, NewMachine } from '../../src/web/home.ts'
@@ -49,6 +49,16 @@ export function Machines({ go }: { go: Go }) {
   // The one that gets a name: a new one, or one that gets another name.
   const [naming, setNaming] = useState<string | null>(null)
   const known = machines.length + arrivals.length > 0
+  // Its codes were open, and the button that closed them is gone, or was in another window.
+  const reading = !!state.codes
+  const before = useRef(reading)
+  useEffect(() => {
+    if (before.current && !reading) {
+      scrollTo(0, 0)
+      document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
+    }
+    before.current = reading
+  }, [reading])
 
   if (job === 'machine' || stage === 'arriving') return <Progress state={state} />
   if (state.codes) return <Codes />

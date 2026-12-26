@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { build, type Session } from '../src/decoding/build.ts'
-import { calmest, findClock, findState, findSwitch, findValue, type Sample } from '../src/decoding/find.ts'
-import { Guide, minutes } from '../src/decoding/guide.ts'
+import { build, type Session, stateByte } from '../src/decoding/build.ts'
+import { type Sample, search } from '../src/decoding/find.ts'
+import { Guide, minutes, type Talk } from '../src/decoding/guide.ts'
 import { type FieldFile, knownModels, lookUp, type ModelFile } from '../src/decoding/models.ts'
 import { codes, get, Simulated, words } from './panel.ts'
 
@@ -75,6 +75,74 @@ describe('every known model, without being told its layout', () => {
   }
 })
 
+describe('someone who makes mistakes', () => {
+  const label = (v: unknown) => words.sensor.course?.state?.[String(v)] ?? String(v)
+  // The panel does what it is asked, and what is typed about it is wrong now and then.
+  const slip = (
+    panel: Simulated,
+    m: ModelFile,
+    slips: { wrong?: number; early?: boolean; misread?: boolean },
+  ): Talk => {
+    const at = m.fields.course?.at as number
+    const all = panel.choices('course')
+    let course = 0
+    let time = 0
+    return {
+      say: (text) => panel.say(text),
+      ask: async (question, step) => {
+        const text = await panel.ask(question, step)
+        if (step.do === 'time') return slips.misread && ++time % 5 === 0 ? '3:33' : text
+        if (step.do !== 'next' || step.key !== 'course') return text
+        course++
+        if (course === 1 && slips.early)
+          panel.rec = panel.rec.map((x, i) => (i === at || i === (Reflect.get(panel, 'spare') as number[])[1] ? 0 : x))
+        // Downloaded is the first course until something is downloaded.
+        if (!text && course === all.length + 1) {
+          panel.choose('course', all[0]?.[0] as number)
+          return 'My own course'
+        }
+        return course === slips.wrong ? label(all[course]?.[1]) : text
+      },
+    }
+  }
+  const run = async (m: ModelFile, seed: number, slips: Parameters<typeof slip>[2]) => {
+    const panel = new Simulated(m, seed)
+    const session = start(m)
+    const others = known.filter((k) => k !== m)
+    await new Guide(session, others, words, slip(panel, m, slips), panel, () => {}).run()
+    return { ...build(session, others, 'today'), panel, session }
+  }
+
+  for (const m of known.filter((k) => k.fields.course))
+    it(`still finds the courses of ${m.models[0]}`, async () => {
+      for (const slips of [
+        { early: true },
+        { wrong: 3 },
+        { misread: true },
+        { early: true, wrong: 4, misread: true },
+      ]) {
+        const { file, missing, session } = await run(m, 5, slips)
+        expect(missing).toEqual([])
+        const mine = file?.fields.course as FieldFile
+        const truth = m.fields.course as FieldFile
+        // Every code it names has one name, and no code of the machine is read as two.
+        const chosen = session.records.filter((r) => get(r, truth))
+        const pairs = new Map(chosen.map((r) => [get(r, truth), get(r, mine)]))
+        for (const rec of chosen) expect(get(rec, mine)).toBe(pairs.get(get(rec, truth)))
+        expect(new Set(pairs.values()).size).toBe(pairs.size)
+        expect(file?.remaining).toEqual(m.remaining)
+      }
+    })
+
+  it('says which answer does not fit', async () => {
+    const m = known.find((k) => k.models[0] === 'FATIU21019') as ModelFile
+    const { panel, unsure } = await run(m, 5, { misread: true })
+    expect(unsure).toContain('time: 213 did not fit the other answers')
+    expect(unsure.join()).toContain('My own course have the same code')
+    expect(panel.said.join()).toContain('The appliance reports the same for')
+  })
+})
+
 it('gives settings the integration has no name for a name that is free', async () => {
   const m = known.find((k) => k.models[0] === 'UDV_TI4441_US') as ModelFile
   const { wrinkle_care, ...rest } = m.fields
@@ -86,6 +154,32 @@ it('gives settings the integration has no name for a name that is free', async (
   await new Guide(session, known, words, panel, panel, () => {}).run()
   // "Status" is an entity already.
   expect(session.labels).toEqual({ status_option: 'status', nonna: 'nonna' })
+})
+
+it('finds a temperature and a spin that share a byte', async () => {
+  const m = known.find((k) => k.models[0] === 'FATIU21019') as ModelFile
+  const half = (f: FieldFile | null | undefined, mask: string, n: number): FieldFile => {
+    const all = codes(f as FieldFile).filter(([, v]) => !['none', 'not_selected'].includes(String(v)))
+    return { at: f?.at as number, mask, values: Object.fromEntries(all.slice(0, n).map(([, v], i) => [i + 1, v])) }
+  }
+  const wash_temperature = half(m.fields.wash_temperature, '0x0F', 5)
+  const spin = { ...half(m.fields.spin, '0xF0', 4), at: wash_temperature.at }
+  for (const seed of [1, 2, 3]) {
+    const panel = new Simulated({ ...m, fields: { ...m.fields, wash_temperature, spin } }, seed)
+    const session = start(m)
+    const others = known.filter((k) => k !== m)
+    await new Guide(session, others, words, panel, panel, () => {}).run()
+    const { file, missing } = build(session, others, 'today')
+    expect(missing).toEqual([])
+    for (const [key, truth] of Object.entries({ wash_temperature, spin })) {
+      const mine = file?.fields[key] as FieldFile
+      expect(mine.at, key).toBe(truth.at)
+      for (const rec of session.records) {
+        const name = codes(mine).find(([c]) => c === get(rec, mine))?.[1]
+        if (name && name !== 'none') expect(name, key).toBe(codes(truth).find(([c]) => c === get(rec, truth))?.[1])
+      }
+    }
+  }
 })
 
 describe('the recordings of real machines', () => {
@@ -116,14 +210,11 @@ describe('the recordings of real machines', () => {
         .filter((_, i) => i % 9 === 0)
         .map((rec) => ({ set: { time: (rec[13] ?? 0) * 256 + (rec[14] ?? 0) }, rec })),
     ]
-    expect(findState(samples, recs, [], [])[0]).toBe(21)
-    const { file } = build(
-      { ...start(known.find((m) => m.models[0] === 'FATIU21019') as ModelFile), samples, records: recs, cycle },
-      [],
-      '',
-    )
+    const washer = start(known.find((m) => m.models[0] === 'FATIU21019') as ModelFile)
+    expect(stateByte({ ...washer, samples, records: recs }, [])).toBe(21)
+    const { file } = build({ ...washer, samples, records: recs, cycle }, [], '')
     expect(file?.state.at).toBe(21)
-    expect(file?.remaining.at).toBe(14) // one byte: this cycle is shorter than 256 minutes
+    expect(file?.remaining).toEqual({ at: 13, as: 'be16' })
     expect(cycle.every((r) => get(r, file?.total as FieldFile) === (r[15] ?? 0) * 256 + (r[16] ?? 0))).toBe(true)
   })
 
@@ -140,46 +231,54 @@ describe('the recordings of real machines', () => {
     expect(cycle.length).toBeGreaterThan(10)
     const layout = known.find((m) => m.models[0] === 'UDV_TI4441_US') as ModelFile
     const samples: Sample[] = cycle.map((rec) => ({ set: { time: get(rec, layout.remaining) }, rec }))
-    expect(findClock(samples, 'time')).toEqual([{ at: layout.remaining.at + 1, as: 'number' }]) // the minutes: it took under an hour
+    // It took under an hour, so the hours were 0 all the time.
+    expect(search(samples, 'time', recs).found[0]?.field).toEqual(layout.remaining)
   })
 })
 
 describe('finding', () => {
+  it('takes no byte for the status that is the same while it is paused', () => {
+    // The status, and the hours and minutes that are left. A cycle of 41 minutes takes the hour away when it starts.
+    const at = (state: string, code: number, hours: number, left: number, n: number): Sample => ({
+      set: { state },
+      rec: [0x7a, 0x11, code, 0, hours, left, 0, n],
+    })
+    const samples = [
+      ...[5, 20, 35, 10, 5, 20].map((left, n) => at('idle', 0x21, left === 10 ? 2 : 1, left, n)),
+      at('running', 0x31, 0, 41, 6),
+      at('paused', 0x22, 0, 41, 7),
+      at('running', 0x31, 0, 41, 8),
+    ]
+    const session: Session = { ...start({ ...(known[0] as ModelFile), kind: 'dryer', size: 8 }), samples }
+    expect(stateByte({ ...session, records: samples.map((x) => x.rec) }, known)).toBe(2)
+  })
+
   const s = (set: Sample['set'], ...rec: number[]): Sample => ({ set, rec })
+  const first = (samples: Sample[], key: string, records = samples.map((x) => x.rec)) =>
+    search(samples, key, records).found[0]?.field
 
   it('tells a setting from a counter by going back to the first choice', () => {
     const samples = [s({ temp: 'cold' }, 1, 7), s({ temp: 'hot' }, 2, 9), s({ temp: 'cold' }, 3, 7)]
-    expect(findValue(samples, 'temp')).toEqual([{ at: 1, mask: 0xff }])
+    expect(first(samples, 'temp')).toEqual({ at: 1, values: { '0x07': 'cold', '0x09': 'hot' } })
   })
-  it('finds a value in half a byte', () => {
-    const samples = [s({ rinse: 0 }, 0x03), s({ rinse: 1 }, 0x13), s({ rinse: 2 }, 0x25), s({ rinse: 0 }, 0x04)]
-    expect(findValue(samples, 'rinse')).toEqual([{ at: 0, mask: 0xf0 }])
+  it('finds a number in half a byte', () => {
+    const samples = [0x03, 0x13, 0x25, 0x04, 0x16, 0x21].map((x) => s({ rinse: x >> 4 }, x))
+    expect(first(samples, 'rinse')).toEqual({ at: 0, as: 'number', mask: '0xF0' })
   })
   it('finds an option whose bit is off when it is on', () => {
-    expect(findSwitch([s({ x: true }, 0b1000), s({ x: false }, 0b1100), s({ x: true }, 0b1000)], 'x')).toEqual([
-      { at: 0, mask: 4, inverted: true },
-    ])
-  })
-  it('prefers a byte that is still to one that keeps changing', () => {
-    const records = Array.from({ length: 40 }, (_, i) => [i & 255, i > 20 ? 1 : 0])
-    expect(
-      calmest(
-        [
-          { at: 0, mask: 1 },
-          { at: 1, mask: 1 },
-        ],
-        records,
-      ),
-    ).toEqual([{ at: 1, mask: 1 }])
+    const samples = [s({ x: true }, 0b1000), s({ x: false }, 0b1100), s({ x: true }, 0b1000)]
+    expect(first(samples, 'x')).toEqual({ at: 0, bit: '0x04', inverted: true })
   })
   it('forgives one misread time in five', () => {
     const times = [65, 41, 90, 130, 15]
     const samples = times.map((t, i) => s({ time: i === 2 ? 91 : t }, 9, Math.floor(t / 60), t % 60))
-    expect(findClock(samples, 'time')).toEqual([{ at: 1, as: 'h:m' }])
+    expect(first(samples, 'time')).toEqual({ at: 1, as: 'h:m' })
   })
   it('knows the order of two bytes only from a long time', () => {
-    expect(findClock([s({ time: 65 }, 0, 65, 0), s({ time: 90 }, 0, 90, 0)], 'time')).toEqual([{ at: 1, as: 'number' }])
-    expect(findClock([s({ time: 65 }, 0, 65, 0), s({ time: 300 }, 0, 44, 1)], 'time')).toEqual([{ at: 1, as: 'le16' }])
+    const short = search([s({ time: 65 }, 0, 65, 0), s({ time: 90 }, 0, 90, 0)], 'time', [])
+    expect(short.certainty).not.toBe('sure')
+    expect(short.found.map((f) => f.field.as)).toEqual(expect.arrayContaining(['be16', 'le16']))
+    expect(first([s({ time: 65 }, 0, 65, 0), s({ time: 300 }, 0, 44, 1)], 'time')).toEqual({ at: 1, as: 'le16' })
   })
   it('reads what people type', () => {
     expect(['1:05', '0:41', '41', '1h05', '71 min', '1:75', 'soon'].map(minutes)).toEqual([

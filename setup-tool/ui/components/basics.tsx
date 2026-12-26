@@ -350,8 +350,18 @@ function useCopy() {
   ] as const
 }
 
-/** Text to put in another system. */
-export function Snippet({ about, text }: { about: string; text: string }) {
+/** Copies text that is shown somewhere else, or not at all. */
+export function CopyButton({ text, children }: { text: string; children: ReactNode }) {
+  const [done, copy] = useCopy()
+  return (
+    <Button icon={done ? Check : Copy} onClick={() => copy(text)}>
+      <span aria-live="polite">{done ? 'Copied' : children}</span>
+    </Button>
+  )
+}
+
+/** Text to put in another system. `long`: for a whole file, in a box that scrolls, so that what comes after it isn't far away. */
+export function Snippet({ about, text, long }: { about: string; text: string; long?: boolean }) {
   const [done, copy] = useCopy()
   return (
     <figure className="min-w-0 overflow-hidden rounded-field border border-line bg-surface text-ink">
@@ -361,7 +371,15 @@ export function Snippet({ about, text }: { about: string; text: string }) {
           {done ? 'Copied' : 'Copy'}
         </Button>
       </figcaption>
-      <pre translate="no" className="overflow-x-auto px-4 py-3 font-code text-small">
+      <pre
+        translate="no"
+        // Without a pointer it only scrolls once it has the focus.
+        {...(long && { role: 'region', tabIndex: 0, 'aria-label': about })}
+        className={cx(
+          'overflow-x-auto px-4 py-3 font-code text-small',
+          long && 'max-h-72 overflow-y-auto focus-visible:-outline-offset-3',
+        )}
+      >
         {text}
       </pre>
     </figure>

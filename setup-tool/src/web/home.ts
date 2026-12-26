@@ -3,8 +3,10 @@
 import { cpSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Records } from '../decoding/home.ts'
+import type { Own } from '../decoding/codes.ts'
+import type { Records as Known } from '../decoding/home.ts'
 import type { ModelFile } from '../decoding/models.ts'
+import type { RecordPlace } from '../decoding/workbench.ts'
 import { event } from '../transcript.ts'
 import type { Sample } from './state.ts'
 
@@ -29,8 +31,21 @@ export type Machine = {
   model_file: string | null
   listed: boolean
   own_file: boolean
+  /** Why the user's file isn't used, or not all of it. Not in versions before it existed. */
+  file_problem?: string | null
 }
 export type NewMachine = { id: string; type: Kind | null; model: string | null }
+/** Messages that start alike and are as long. `record`: where the status would be in them, if they are the status. `age`: the
+ * seconds since the latest one. */
+export type Message = { starts: string; length: number; different: number; age?: number; record: RecordPlace | null }
+/** `frames` and `messages` are there while no status was recognised, and not in versions before they existed. */
+export type Records = Known & {
+  /** Whether the machine says by itself when something changes. Older versions of LG Laundry don't know. */
+  pushes?: boolean
+  file_problem?: string | null
+  frames?: { number: number; time: string; body: string; starts: string }[]
+  messages?: Message[]
+}
 /** missing: not installed. old: a version the setup can't work with. waiting: installed, needs a restart. off: not turned on. */
 export type Integration = 'missing' | 'old' | 'waiting' | 'off' | 'on'
 export type Way = 'marketplace' | 'hacs' | 'folder'
@@ -80,6 +95,8 @@ export class Refused extends Error {
     this.code = code
   }
 }
+
+const ENDED = () => new Refused('Home Assistant ended the sign-in. Sign in again.', 'signed-out')
 
 const unreachable = (e: unknown, origin: string) => {
   const cause = (e as Error).cause as (Error & { code?: string }) | undefined
@@ -140,7 +157,7 @@ export class HomeAssistant {
     }).catch((e) => {
       throw unreachable(e, this.origin)
     })
-    if (!reply.ok) throw new Refused('Home Assistant ended the sign-in. Sign in again.', 'signed-out')
+    if (!reply.ok) throw ENDED()
     const said = (await reply.json()) as { access_token: string; refresh_token?: string; expires_in: number }
     this.access = said.access_token
     this.refresh = said.refresh_token ?? this.refresh
@@ -165,7 +182,7 @@ export class HomeAssistant {
     return this.access
   }
 
-  async api<T>(method: string, path: string, body?: unknown, wait = 20_000): Promise<T> {
+  async api<T>(method: string, path: string, body?: unknown, wait = 20_000, again = false): Promise<T> {
     const token = await this.bearer()
     const since = Date.now()
     const request = `${method} ${path.replace(/\?.*/, '')}`
@@ -184,6 +201,12 @@ export class HomeAssistant {
     if (!reply.ok || method !== 'GET') this.told(request, reply.status, since)
     else this.quiet.delete(request)
     const said = (await reply.json().catch(() => null)) as (T & { message?: string }) | null
+    if (reply.status === 401) {
+      // Someone ended the sign-in in Home Assistant, which this computer's clock knows nothing about.
+      if (again) throw ENDED()
+      if (this.access === token) this.until = 0
+      return this.api(method, path, body, wait, true)
+    }
     if (!reply.ok) throw new Refused(said?.message ?? `Home Assistant answered ${reply.status}`, String(reply.status))
     return said as T
   }
@@ -230,8 +253,7 @@ export class HomeAssistant {
           const said = JSON.parse(String(data)) as Reply
           if (said.type === 'auth_required') socket.send(JSON.stringify({ type: 'auth', access_token: token }))
           else if (said.type === 'auth_ok') done()
-          else if (said.type === 'auth_invalid')
-            fail(new Refused('Home Assistant ended the sign-in. Sign in again.', 'signed-out'))
+          else if (said.type === 'auth_invalid') fail(ENDED())
           else if (said.type === 'result') {
             const w = this.waiting.get(said.id)
             this.waiting.delete(said.id)
@@ -502,16 +524,18 @@ export class HomeAssistant {
   add = (id: string, name: string, type: Kind) =>
     this.api('PUT', `${COMPONENT}/appliances/${encodeURIComponent(id)}`, { name, type })
   remove = (id: string) => this.api('DELETE', `${COMPONENT}/appliances/${encodeURIComponent(id)}`)
-  /** Its status records after number `after`. */
-  records = (id: string, after: number) =>
-    this.api<Records>('GET', `${COMPONENT}/appliances/${encodeURIComponent(id)}/records?after=${after}`)
-  saveModel = (file: Partial<ModelFile>) => this.api<{ file: string }>('POST', `${COMPONENT}/model`, file)
+  /** Its status records after number `after`. `fresh`: the machine is asked for its status right away. */
+  records = (id: string, after: number, fresh = false) =>
+    this.api<Records>(
+      'GET',
+      `${COMPONENT}/appliances/${encodeURIComponent(id)}/records?after=${after}${fresh ? '&fresh' : ''}`,
+    )
+  /** `replace`: what is there now stays next to it, whatever it is. */
+  saveModel = (file: Partial<ModelFile>, replace = false) =>
+    this.api<{ file: string }>('POST', `${COMPONENT}/model${replace ? '?replace' : ''}`, file)
   /** The user's own model file. */
   ownModel = (model: string) =>
-    this.api<Partial<ModelFile> & Pick<ModelFile, 'fields'>>(
-      'GET',
-      `${COMPONENT}/model?model=${encodeURIComponent(model)}`,
-    )
+    this.api<Pick<ModelFile, 'fields'> & Partial<Own>>('GET', `${COMPONENT}/model?model=${encodeURIComponent(model)}`)
   forgetModel = (model: string) => this.api('DELETE', `${COMPONENT}/model?model=${encodeURIComponent(model)}`)
   /** null: off */
   liveActivity = (open: string | null) => this.api('PUT', `${COMPONENT}/live_activity`, { open })

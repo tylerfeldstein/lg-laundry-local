@@ -1,16 +1,38 @@
 // The whole setup in the browser without Home Assistant, a DNS server or an appliance, to work on the page:
 //   node tests/pretend.ts        or, with hot reload:   node src/web/dev.ts tests/pretend.ts
-// PRETEND picks what goes wrong or differs, separated by commas: no-home, not-admin, old, docker, yaml, proxy, port,
-// untrusted (with old-proxy-list: before 2026.12), new-model, state-only, unreadable, silent, no-record, other-dns, unifi, by-hand, two, not-arrived, no-phone,
-// reconnects (at the end), and for the sample cycle: old-sample, no-card, silent-phone.
+// The machine has a panel of its own, 20 ports further, such as 5200: turn its dial, press its buttons, and start a cycle there.
+//
+// PRETEND picks what goes wrong or differs, separated by commas:
+//   Home Assistant  no-home, not-admin, old, docker, yaml
+//                   ready        everything is set up, with one machine
+//   The connection  proxy, port, untrusted (with old-proxy-list: before 2026.12), no-record, other-dns, unifi
+//   The machine     by-hand, two, open, no-machine, not-arrived, slow, reconnects (at the end)
+//   The sample      no-phone, old-sample, no-card, silent-phone
+//   Its codes       (none of these) a model that has a file, with a spin and a course that aren't in it
+//                   new-model    no file for it, and it is read like another one
+//                   state-only   the same, but only its status and times
+//                   unreadable   nothing is known about it
+//                   other-size   its status has another length than the file says
+//                   untouched    it doesn't say which course it is on until the dial is turned
+//                   twins        Downloaded has the code of Normal
+//                   counter      one of its bytes goes up all the time
+//                   silent       it never reports anything
+//                   cant-save    Home Assistant refuses the model file
+//                   odd-time     it writes its time in a way that nobody knows; best with unreadable
+//                   broken-file  Home Assistant has a file of the user's that it can't use
+//                   now-listed   the user's file is from before the integration had one for this model
+//                   app-old      the integration has a file for it that this app doesn't have
+//                   old-listed   this app has a file for it that the integration doesn't have
+//                   still        its dial doesn't turn by itself after six seconds
+import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { type Check, Problem } from '../src/check.ts'
-import { knownModels, type ModelFile } from '../src/decoding/models.ts'
+import { type FieldFile, knownModels, type ModelFile, names } from '../src/decoding/models.ts'
 import { type Parts, real } from '../src/web/engine.ts'
 import { type HomeAssistant, type Kind, type Machine, type Overview, Refused, type Settings } from '../src/web/home.ts'
 import { main } from '../src/web/server.ts'
 import type { Sample } from '../src/web/state.ts'
-import { Simulated } from './panel.ts'
+import { get, put, Simulated } from './panel.ts'
 
 const has = (what: string) => (process.env.PRETEND ?? '').split(',').includes(what)
 const HOME = '192.168.1.20'
@@ -28,7 +50,7 @@ const now: Overview = {
   supervised: !has('docker'),
   mqtt: true,
   settings: null,
-  integration: has('old') ? 'old' : 'missing',
+  integration: has('ready') ? 'on' : has('old') ? 'old' : 'missing',
   ways: has('docker') ? ['hacs', 'folder'] : ['marketplace', 'folder'],
   own: has('docker') ? ['172.18.0.5'] : [HOME],
   phones: has('no-phone') ? [] : [{ id: 'phone', name: 'My iPhone' }],
@@ -38,39 +60,188 @@ const machines: Machine[] = []
 // The washer's panel. Its spin has a code that no model file has, and its course too after a while.
 // With state-only it is of a model that is read like this one, but only its state and times.
 const WASHER = has('state-only') ? 'T1789EFH_F' : 'F3P2CYUBE__'
-const panel = new Simulated(knownModels().find((m) => m.models[0] === WASHER) as ModelFile, 1)
+const model = knownModels().find((m) => m.models[0] === WASHER) as ModelFile
+const panel = new Simulated(model, 1)
+const words = names()
 const records: { number: number; time: string; data: string }[] = []
+let turned = false
+let count = 0
+let spoke = Date.now()
 const report = () => {
-  const data = Buffer.from(panel.rec).toString('hex')
+  spoke = Date.now()
+  const rec = [...panel.rec]
+  const { course } = model.fields
+  if (has('untouched') && !turned && course) put(rec, course, 0)
+  if (has('counter')) rec[rec.length - 1] = count++ & 255
+  if (has('other-size')) rec.push(0, 0, 7)
+  if (has('odd-time'))
+    for (const f of [model.remaining, model.total])
+      if (f) {
+        const seconds = get(rec, f) * 60 + 17
+        rec[f.at] = (seconds >> 8) ^ 0x5a
+        rec[f.at + 1] = seconds & 255
+      }
+  const data = Buffer.from(rec).toString('hex')
   if (records.at(-1)?.data !== data) records.push({ number: records.length + 1, time: new Date().toISOString(), data })
 }
-let own: Partial<ModelFile> | null = null
+
+/** What is printed around the dial, and the code of each. The last one has none in the model file. */
+const DIAL = panel
+  .choices('course')
+  .map(([code, value]) => ({ code, name: words.sensor.course?.state?.[value] ?? `${value}` }))
+const normal = DIAL.find((d) => d.name === 'Normal') ?? DIAL[0]
+if (has('twins') && normal) DIAL.splice(3, 0, { code: normal.code, name: 'Downloaded' })
+DIAL.push({ code: 0x7b, name: 'Pet Bedding' })
+let position = 0
+const turn = (to: number) => {
+  turned = true
+  position = (to + DIAL.length) % DIAL.length
+  panel.choose('course', DIAL[position]?.code ?? 0)
+  if (position === DIAL.length - 1) panel.set('spin', 0x11)
+}
+const title = (key: string) => words.sensor[key]?.name ?? words.binary_sensor[key]?.name ?? key
+const fieldsOf = (ok: (f: FieldFile) => boolean) =>
+  Object.entries(model.fields).filter((e): e is [string, FieldFile] => !!e[1] && e[0] !== 'course' && ok(e[1]))
+const isSwitch = (f: FieldFile) => f.bit !== undefined && !f.when
+const isOn = (f: FieldFile) => (get(panel.rec, f) !== 0) !== !!f.inverted
+const PHASES = ['detecting', 'washing', 'rinsing', 'spinning', 'done'].filter((s) =>
+  Object.values(model.state.values ?? {}).includes(s),
+)
+let doing = 'idle'
+let phase: NodeJS.Timeout | undefined
+const go = (state: string) => {
+  doing = state
+  panel.code(state)
+}
+const run = (list: string[]) => {
+  clearTimeout(phase)
+  const [now, ...rest] = list
+  if (!now) return
+  go(now)
+  put(panel.rec, model.remaining, now === 'done' ? 0 : rest.length * 9)
+  phase = setTimeout(() => run(rest), 15_000)
+}
+/** What its display shows, in words. */
+const shows = () => {
+  const minutes = get(panel.rec, model.remaining)
+  return {
+    status: words.sensor.status?.state?.[doing] ?? doing,
+    course: DIAL[position]?.name ?? '',
+    time: `${Math.floor(minutes / 60)}:${`${minutes % 60}`.padStart(2, '0')}`,
+    settings: fieldsOf((f) => !!f.values && !f.when).map(([key, f]) => {
+      const value = panel.choices(key).find(([code]) => code === get(panel.rec, f))?.[1]
+      return {
+        key,
+        name: title(key),
+        value: value === undefined ? '-' : (words.sensor[key]?.state?.[value] ?? `${value}`),
+      }
+    }),
+    switches: fieldsOf(isSwitch).map(([key, f]) => ({ key, name: title(key), on: isOn(f) })),
+  }
+}
+const press = (what: string, key: string) => {
+  const f = model.fields[key]
+  if (what === 'next') turn(position + 1)
+  else if (what === 'back') turn(position - 1)
+  else if (what === 'start') run(PHASES)
+  else if (what === 'phase') run(PHASES.slice(PHASES.indexOf(doing) + 1))
+  else if (what === 'stop') {
+    clearTimeout(phase)
+    go('idle')
+  } else if (what === 'switch' && f) put(panel.rec, f, isOn(f) === !!f.inverted ? 1 : 0)
+  else if (what === 'setting' && f) {
+    const all = panel.choices(key)
+    panel.choose(key, all[(all.findIndex(([code]) => code === get(panel.rec, f)) + 1) % all.length]?.[0] ?? 0)
+  }
+}
+
+const PANEL = `<!doctype html><meta name="viewport" content="width=device-width"><title>The machine</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;margin:1rem auto;max-width:30rem}button{font:inherit;min-height:44px;margin:4px;padding:0 1rem}
+#display{font-size:1.5rem;border:1px solid;padding:1rem;margin-bottom:1rem}</style>
+<div id="display"></div><div id="keys"></div><script>
+const at = (id) => document.getElementById(id)
+const show = async () => {
+  const s = await (await fetch('/shows')).json()
+  at('display').textContent = [s.course, s.time, s.status].join(', ')
+  const keys = [['back', '', 'Dial back'], ['next', '', 'Dial on'], ['start', '', 'Start'], ['phase', '', 'Next part of the cycle'], ['stop', '', 'Stop'],
+    ...s.settings.map((x) => ['setting', x.key, x.name + ': ' + x.value]), ...s.switches.map((x) => ['switch', x.key, x.name + ': ' + (x.on ? 'on' : 'off')])]
+  at('keys').replaceChildren(...keys.map(([what, key, name]) => Object.assign(document.createElement('button'), {
+    textContent: name, onclick: async () => { await fetch('/press/' + what + '/' + key, { method: 'POST' }); show() } })))
+}
+show(); setInterval(show, 3000)</script>`
+const port = Number(process.env.PANEL_PORT) || (Number(process.env.THINQ_PORT) || 5180) + 20
+createServer((req, res) => {
+  const [, what = '', kind = '', key = ''] = (req.url ?? '').split('/')
+  if (what === 'press' && req.method === 'POST') {
+    press(kind, key)
+    report()
+  }
+  const page = what === ''
+  res.writeHead(200, { 'Content-Type': page ? 'text/html; charset=utf-8' : 'application/json' })
+  res.end(page ? PANEL : JSON.stringify(shows()))
+})
+  .on('error', () => {})
+  .listen(port, '127.0.0.1', () => process.stdout.write(`\n  The machine’s panel: http://127.0.0.1:${port}/\n`))
+
+/** A model that has no file. */
+const NEW = has('new-model') || has('state-only') || has('unreadable') || has('app-old')
+let own: Partial<ModelFile> | null = has('now-listed')
+  ? {
+      models: [WASHER],
+      kind: 'washer',
+      size: model.size,
+      extends: 'T1789EFH_F',
+      fields: { course: { ...model.fields.course, values: { '0x2E': 'Everyday' } } as FieldFile },
+    }
+  : null
 const codes = {
-  records: async (_: string, after: number) => ({
-    age: 0.5,
-    last: records.length,
-    records: records.filter((r) => r.number > after),
-  }),
+  // It says so by itself when something changes, and also answers when it is asked.
+  records: async (_: string, after: number, fresh = false) => {
+    if (fresh) setTimeout(report, 150)
+    const age = Math.round((Date.now() - spoke) / 10) / 100
+    return { age, pushes: true, last: records.length, records: records.filter((r) => r.number > after) }
+  },
   saveModel: async (file: Partial<ModelFile>) => {
     await sleep(500)
+    if (has('cant-save')) throw new Refused('It can’t write to its configuration folder.', '400')
     own = file
-    for (const m of machines) Object.assign(m, { own_file: true, listed: true })
+    for (const m of machines) Object.assign(m, { own_file: true, file_problem: null })
     return { file: 'lg_laundry_models/x.json' }
   },
   ownModel: async () => own,
   forgetModel: async () => {
     own = null
-    for (const m of machines) Object.assign(m, { own_file: false, listed: !has('new-model') && !has('state-only') })
+    for (const m of machines) Object.assign(m, { own_file: false, listed: !NEW })
   },
 }
 if (!has('silent')) {
   panel.set('spin', 0x11)
   report()
   setInterval(report, 1000)
-  setTimeout(() => panel.set('course', 0x7b), 6000)
+  if (!has('still')) setTimeout(() => turned || turn(DIAL.length - 1), 6000)
 }
+const join = (id: string, name: string, type: 'washer' | 'dryer') =>
+  machines.push({
+    added_here: true,
+    id,
+    name,
+    type,
+    model: NEW ? 'T1889EFHUW' : WASHER,
+    prefix: name.toLowerCase(),
+    connected: !has('slow'),
+    state: 'washing',
+    remaining: 42,
+    total: 68,
+    model_file: has('app-old') ? 'T1889EFHUW' : has('unreadable') || has('old-listed') ? null : WASHER,
+    listed: (!NEW || has('app-old')) && !has('old-listed'),
+    own_file: own !== null,
+    ...(has('broken-file') && {
+      file_problem: 'it isn’t JSON: Expecting property name enclosed in double quotes, line 8',
+    }),
+  })
+if (has('ready')) join(ID, 'Washer', 'washer')
 let arrived = false
-let record = false
+let record = has('ready')
 let trusted = false
 
 const home = (address: string, client: string) =>
@@ -104,22 +275,7 @@ const home = (address: string, client: string) =>
       await sleep(800)
       const old = machines.find((m) => m.id === id)
       if (old) old.name = name
-      else
-        machines.push({
-          added_here: true,
-          id,
-          name,
-          type,
-          model: has('new-model') || has('state-only') || has('unreadable') ? 'T1889EFHUW' : WASHER,
-          prefix: name.toLowerCase(),
-          connected: !has('slow'),
-          state: 'washing',
-          remaining: 42,
-          total: 68,
-          model_file: has('unreadable') ? null : WASHER,
-          listed: !has('new-model') && !has('state-only') && !has('unreadable'),
-          own_file: false,
-        })
+      else join(id, name, type)
       const added = machines.find((m) => m.id === id)
       if (added && has('slow')) setTimeout(() => Object.assign(added, { connected: true, state: 'idle' }), 12_000)
     },

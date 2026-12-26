@@ -1,7 +1,7 @@
 // The conversation: what to do at the machine, one step at a time. It talks through `Talk` and sees the machine through
 // `Machine`, so tests/decoding.test.ts can play both.
-import { build, type Session, stateByte, stateFamily } from './build.ts'
-import { clockBytes, findClock, findValue, read, type Sample, type Value } from './find.ts'
+import { build, isFound, locate, type Session, stateByte, stateFamily } from './build.ts'
+import { codeIn, type Sample, type Value } from './find.ts'
 import { hex, lookUp, type ModelFile, type names } from './models.ts'
 
 // What a question is about, for the page in the browser, which asks it in its own words, and for the tests' simulated person.
@@ -25,8 +25,7 @@ export interface Talk {
   say(text: string, about?: 'good' | 'bad'): void
 }
 /** What can be asked with the machine standing still. */
-export const PANEL_PARTS = (kind: Session['kind']) => ['course', ...PANEL[kind], 'more', 'options', 'delay']
-export const PARTS = (kind: Session['kind']) => [...PANEL_PARTS(kind), 'cycle']
+export const PARTS = (kind: Session['kind']) => ['course', ...PANEL[kind], 'more', 'options', 'delay', 'cycle']
 export interface Machine {
   // The record as it is now, once the machine has settled after what was just done to it.
   settled(): Promise<number[]>
@@ -204,10 +203,20 @@ export class Guide {
   private label = (key: string, value: Value) => this.names.sensor[key]?.state?.[String(value)] ?? String(value)
 
   private verdict(...keys: string[]): string | undefined {
-    const { found } = this.result()
-    // Whether the state is found comes only after a cycle, and until then nothing else depends on it.
-    const lost = keys.filter((k) => !found.includes(k))
-    for (const k of keys) if (found.includes(k)) this.talk.say(`Found it: ${this.title(k)}.`, 'good')
+    const { settings } = locate(this.s, this.known)
+    const best = (key: string) => settings.get(key)?.found[0]
+    const lost = keys.filter((k) => !isFound(best(k)))
+    for (const k of keys) {
+      const place = best(k)
+      if (!isFound(place)) continue
+      this.talk.say(`Found it: ${this.title(k)}.`, 'good')
+      // Someone who sees which answer doesn't fit can tell whether they or the tool got it wrong.
+      const odd = new Set(place.against.map((id) => this.label(k, this.s.samples[id]?.set[k] ?? '')))
+      if (odd.size)
+        this.talk.say(`These answers did not fit the others, so they were left out: ${[...odd].join(', ')}.`, 'bad')
+      for (const same of place.shared)
+        this.talk.say(`The appliance reports the same for ${same.map((v) => this.label(k, v)).join(' and ')}.`)
+    }
     if (!lost.length) return undefined
     return (
       `${lost.map((k) => this.title(k)).join(', ')}: nothing in what the appliance reports matches the answers. ` +
@@ -260,11 +269,11 @@ export class Guide {
 
   // Someone may have gone to another course to find one that has the setting. Its byte is known, so ask the record.
   private async courseNow(before: Record<string, Value>): Promise<Record<string, Value>> {
-    const taken = new Set(findClock(this.s.samples, 'time').flatMap(clockBytes))
-    const [place] = findValue(this.s.samples, 'course', taken)
+    const course = locate(this.s, this.known).settings.get('course')
+    const place = course && course.certainty !== 'open' ? course.found[0]?.field : undefined
     if (!place) return { state: 'idle' }
-    const code = read(await this.machine.settled(), place)
-    const value = this.s.samples.find((x) => x.set.course !== undefined && read(x.rec, place) === code)?.set.course
+    const code = codeIn(await this.machine.settled(), place)
+    const value = place.values?.[hex(code)]
     return value === undefined ? { state: 'idle' } : { ...before, course: value }
   }
 

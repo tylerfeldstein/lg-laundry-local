@@ -144,3 +144,30 @@ def frame(data: str) -> bytes | None:
     if raw[1] != len(raw) or raw[-2] != (sum(raw[:-2]) & 0xFF) ^ 0x55:
         return None
     return raw[2:-2]
+
+
+def content(data: str) -> bytes | None:
+    """What is in a message of any form: the body of an AABB frame, or else all of its bytes. None if it isn't hex."""
+    if (body := frame(data)) is not None:
+        return body
+    try:
+        return bytes.fromhex(data) or None
+    except ValueError:
+        return None
+
+
+def form(body: bytes) -> tuple[str, int]:
+    """What messages of one form have in common: how their content starts, and its length. A long frame starts with its
+    command and the length of the whole frame, a short one with the command only."""
+    return body[: _head(body)].hex(" ").upper(), len(body)
+
+
+def _head(body: bytes) -> int:
+    return 4 if len(body) > 4 and body[2] << 8 | body[3] == len(body) + 4 else 2
+
+
+def place(body: bytes) -> dict | None:
+    """Everything after the command, as `record` of a model file: the settings are somewhere in it, if this is the status."""
+    at = _head(body)
+    size = min(len(body) - at, 512)
+    return {"starts": form(body)[0], "at": at, "size": size, "length": len(body)} if size >= 8 else None

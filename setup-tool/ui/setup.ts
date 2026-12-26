@@ -15,6 +15,8 @@ export async function send(
       method: 'POST',
       headers: { 'x-key': key, 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
+      // It still gets there if the page is loaded again right now.
+      keepalive: true,
     })
     const said = (await reply.json().catch(() => ({}))) as { message?: string; go?: string }
     return { ok: reply.ok, message: said.message ?? '', ...(said.go ? { go: said.go } : {}) }
@@ -23,23 +25,11 @@ export async function send(
   }
 }
 
-const save = (name: string, text: string) => {
+/** Has the browser save a file. */
+export const saveFile = (name: string, text: string) => {
   const url = URL.createObjectURL(new Blob([text]))
   Object.assign(document.createElement('a'), { href: url, download: name }).click()
   URL.revokeObjectURL(url)
-}
-
-/** Has the browser save what the machine reports, to share it. Returns what went wrong. */
-export async function downloadCodes(): Promise<string> {
-  try {
-    const reply = await fetch('/api/share', { method: 'POST', headers: { 'x-key': key }, body: '{}' })
-    const said = (await reply.json()) as { name: string; text: string; message?: string }
-    if (!reply.ok) return said.message ?? ''
-    save(said.name, said.text)
-    return ''
-  } catch {
-    return 'The setup isn’t running any more.'
-  }
 }
 
 /** Has the browser save server.crt or server.key. Returns what went wrong. */
@@ -48,7 +38,7 @@ export async function download(file: 'server.crt' | 'server.key'): Promise<strin
     const reply = await fetch('/api/certificate', { method: 'POST', headers: { 'x-key': key }, body: '{}' })
     const said = (await reply.json()) as { certificate: string; key: string; message?: string }
     if (!reply.ok) return said.message ?? ''
-    save(file, file === 'server.crt' ? said.certificate : said.key)
+    saveFile(file, file === 'server.crt' ? said.certificate : said.key)
     return ''
   } catch {
     return 'The setup isn’t running any more.'
@@ -98,6 +88,13 @@ export function reportErrors(): void {
   addEventListener('unhandledrejection', ({ reason }) => report(reason))
 }
 
+const watching = new Set<(state: State) => void>()
+/** Everything the server says, as it comes. What is over in a moment may never be on the page. */
+export function watchServer(see: (state: State) => void): () => void {
+  watching.add(see)
+  return () => watching.delete(see)
+}
+
 /** null until the first answer; `lost` when the server is gone. */
 export function useServer(): { state: State | null; lost: boolean } {
   const [state, setState] = useState<State | null>(null)
@@ -106,7 +103,9 @@ export function useServer(): { state: State | null; lost: boolean } {
     const events = new EventSource(`/api/state?key=${encodeURIComponent(key)}`)
     events.onmessage = ({ data }) => {
       setLost(false)
-      setState(JSON.parse(data) as State)
+      const now = JSON.parse(data) as State
+      for (const see of watching) see(now)
+      setState(now)
     }
     events.onerror = () => setLost(true)
     return () => events.close()

@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
-from homeassistant.const import STATE_ON, EntityCategory
+from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import appliances
 from .appliances.settings import ERROR, FLAG
-from .entity import LaundryEntity, add_settings
+from .entity import LaundryEntity, SettingEntity, async_add_settings
 
 ICONS = {
     "add_item": "mdi:tshirt-crew-outline",
@@ -51,14 +51,16 @@ DIAGNOSTIC = {"ai", "ai_dd", "drum_light", "drum_turning"}
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([Running(appliance) for appliance in entry.runtime_data.appliances.values()])
-    add_settings(hass, entry, async_add_entities, "binary_sensor", (FLAG,), Option)
-    add_settings(hass, entry, async_add_entities, "binary_sensor", (ERROR,), Error)
+    await async_add_settings(hass, entry, {FLAG: Option, ERROR: Error})
 
 
 class _BinarySensor(LaundryEntity, BinarySensorEntity, RestoreEntity):
     async def async_restore(self) -> None:
-        if (last := await self.async_get_last_state()) is not None:
+        if (last := await self.async_get_last_state()) is not None and last.state in (STATE_ON, STATE_OFF):
             self._attr_is_on = last.state == STATE_ON
+
+    def forget(self) -> None:
+        self._attr_is_on = None
 
 
 class Running(_BinarySensor):
@@ -71,16 +73,11 @@ class Running(_BinarySensor):
         self._attr_is_on = status.running
 
 
-class Option(_BinarySensor):
+class Option(SettingEntity, _BinarySensor):
     """An option set on the appliance's panel (or by its course)."""
 
     def __init__(self, appliance, key: str) -> None:
-        super().__init__(appliance, key)
-        self.key = key
-        field = appliance.layout.fields.get(key) if appliance.layout else None
-        if field and field.name:  # the model file's own setting, so there is no translation
-            self._attr_translation_key = None
-            self._attr_name = field.name
+        super().__init__(appliance, key, FLAG)
         # A door and the like have the icons of their kind; an option from the user's own model file gets a general one.
         if icon := ICONS.get(key, None if key in CLASSES else "mdi:tune-variant"):
             self._attr_icon = icon
@@ -89,18 +86,21 @@ class Option(_BinarySensor):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def update_from(self, status: appliances.Status) -> None:
-        if (reading := status.settings.get(self.key)) is not None:
-            self._attr_is_on = bool(reading.value)
+        if (reading := self.reading(status)) is not None:
+            self._attr_is_on = reading.value  # None: it can't be known now
 
 
-class Error(_BinarySensor):
+class Error(SettingEntity, _BinarySensor):
     """On while the appliance reports an error; attribute `error` is the code the display shows (tE1, OE...)."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
+    def __init__(self, appliance, key: str) -> None:
+        super().__init__(appliance, key, ERROR)
+
     def update_from(self, status: appliances.Status) -> None:
-        if (reading := status.settings.get("error")) is None:
+        if (reading := self.reading(status)) is None:
             return
         self._attr_is_on = reading.code != 0
         self._attr_extra_state_attributes = {

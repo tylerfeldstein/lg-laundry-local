@@ -119,6 +119,10 @@ node src/web/dev.ts tests/pretend.ts
 PRETEND=docker,port node src/web/dev.ts tests/pretend.ts
 ```
 
+The made-up washer has a panel of its own, and its address is in the terminal. Turn the dial there to try the page with the codes.
+`node tests/codes-page.ts` does that in Google Chrome, and checks what happens when someone types fast, presses a button twice, loads the
+page again, or has no mouse. It takes about five minutes, so `pnpm test` leaves it out.
+
 To test with real ones in Docker, `tests/end-to-end/web.py` builds a whole home (a DNS server, Home Assistant, and a proxy or a broker
 if you want), goes through the setup, and ends with a simulated washer that reports to Home Assistant. The start of the file has
 the choices.

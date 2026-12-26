@@ -13,6 +13,7 @@ HA_IMAGE picks another Home Assistant.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import json
 import os
@@ -34,7 +35,7 @@ sys.path.insert(0, str(ROOT / "tests/simulator"))
 from appliance import Appliance  # noqa: E402
 
 IMAGE = os.environ.get("HA_IMAGE", "ghcr.io/home-assistant/home-assistant:stable")
-WASHER, DRYER, SMALL, NEW, ODD = (f"00000000-0000-4000-8000-00000000000{n}" for n in range(1, 6))
+WASHER, DRYER, SMALL, NEW, ODD, FORM = (f"00000000-0000-4000-8000-00000000000{n}" for n in range(1, 7))
 WM4000_WASHING = (
     "aa6020ec002b00040d0f0f2e000000000000000038003800000000032469000000023b0400000000200000100040010000002b00040d0f0f2e00000000"
     "00000000280028000000000b0369030000023b040000000020000010004001000001bb"
@@ -48,6 +49,7 @@ APPLIANCES = f"""
     - {{id: {DRYER}, name: Dryer, type: dryer}}
     - {{id: {SMALL}, name: Small dryer, type: dryer}}
     - {{id: {ODD}, name: Odd dryer, type: dryer}}
+    - {{id: {FORM}, name: Form dryer, type: dryer}}
 """
 
 
@@ -55,6 +57,12 @@ def aabb(body: str) -> str:
     raw = bytes.fromhex(body)
     head = bytes([0xAA, len(raw) + 4]) + raw
     return (head + bytes([(sum(head) & 0xFF) ^ 0x55, 0xBB])).hex()
+
+
+def odd_form(record: str, counter: int) -> str:
+    """A long message that isn't in one of the forms the integration knows."""
+    length = len(record) // 2 + 14
+    return f"aaff300a{length:04x}{counter:02x}0001007701{record}00bb"
 
 
 def fixture(name: str) -> str:
@@ -192,6 +200,7 @@ def appliances() -> list[Appliance]:
         Appliance("dryer", SMALL, "RC90V9_WW", [RC90_DRYING]),
         Appliance("dryer", ODD, "ODD_MODEL", [aabb("30eb0030" + "01" * 48)]),
         Appliance("dryer", NEW, "RV13_NEW", []),
+        Appliance("dryer", FORM, "FORM_MODEL", [aabb("307200c90102"), odd_form("0101050405" + "00" * 25, 1)]),
     ]
 
 
@@ -239,16 +248,29 @@ async def check(home: Home, https: int, mqtt: int) -> None:
         assert "| registered |" in report, "the log lines are in the diagnostics file"
         assert "secret-ssid" not in report and "00000000-0000" not in report, report[:2000]
         await run(model_file, home)
+        await run(unknown_form, home, machines[5])
+        await run(changing_settings, home)
+        # As after an update that no longer has the file it extends.
+        broken = {"models": ["RC90V9_WW"], "extends": "NOT_THERE_ANY_MORE", "fields": {}}
+        (home.dir / "ha/lg_laundry_models/RC90V9_WW.json").write_text(json.dumps(broken))
         print("ok  diagnostics have the frames, without uuids or the Wi-Fi's name")
         for machine in machines:
             machine.deployed.clear()
         await run(home.restart)
-        await asyncio.wait_for(asyncio.gather(*(m.deployed.wait() for m in machines[:4])), 40)
+        await asyncio.wait_for(asyncio.gather(*(m.deployed.wait() for m in machines if m is not machines[4])), 40)
         await run(expect, home, "sensor.dryer_status", "drying")
         await run(expect, home, "sensor.odd_dryer_course", "Cotton + Extra")
+        await run(expect, home, "sensor.form_dryer_status", "drying")
+        await run(expect, home, "sensor.small_dryer_dry_level", "extra")
+        await run(until, lambda: "| model_file_skipped |" in home.logs(), 10, "the warning about a model file that can't be used")
+        about = {a["name"]: a for a in home.api("GET", "/api/lg_laundry/appliances")["appliances"]}
+        assert "NOT_THERE_ANY_MORE" in about["Small dryer"]["file_problem"] and about["Form dryer"]["file_problem"] is None, about
+        left = await run(settings_of, home)
+        assert left == {"sensor.form_dryer_course": "Cotton + Extra", "sensor.form_dryer_status_2": "5"}, left
+        print("ok  a model file that can't be used any more leaves the machine readable, and settings that are gone stay gone")
         print("ok  all appliances are back after a restart of Home Assistant, with the CA they were set up with")
         assert not [t for t in tasks if t.done()], [t.exception() for t in tasks if t.done()]
-        errors = [x for x in home.logs()[before:].splitlines() if " ERROR " in x or "Traceback" in x]
+        errors = [x for x in home.logs()[before:].splitlines() if (" ERROR " in x and "| file=RC90V9_WW.json reason=" not in x) or "Traceback" in x]
         assert not errors, "\n".join(errors)
         check_log(home.logs())
     finally:
@@ -262,6 +284,11 @@ def model_file(home: Home) -> None:
     assert about["Small dryer"]["listed"] and about["Odd dryer"]["model_file"] is None, about
     said = home.api("GET", f"/api/lg_laundry/appliances/{ODD}/records")
     assert said["records"][-1]["data"] == "01" * 48, said
+    # It only answers. When something was entered in the setup, it is asked at once instead of every two seconds.
+    assert said["pushes"] is False, said
+    for _ in range(3):
+        home.api("GET", f"/api/lg_laundry/appliances/{ODD}/records?fresh")
+        until(lambda: home.api("GET", f"/api/lg_laundry/appliances/{ODD}/records?after={said['last']}")["age"] < 0.5, 5, "its answer")
     file = {
         "models": ["ODD_MODEL"], "kind": "dryer", "size": 48, "state": {"at": 0, "values": {"0x00": "off", "0x01": "drying"}},
         "remaining": {"at": 1, "as": "h:m"},
@@ -272,6 +299,10 @@ def model_file(home: Home) -> None:
     until(lambda: "| model_file_unfit |" in home.logs(), 40, "the warning about a model file that doesn't fit")
     assert not [x for x in home.logs().splitlines() if "| layout |" in x and "file=ODD_MODEL" in x]
     assert home.state("sensor.odd_dryer_status") == "unknown"
+    saved = home.api("POST", "/api/lg_laundry/model", file)
+    # That one couldn't be used, so it could be something the user wrote, and is kept.
+    assert saved == {"file": "lg_laundry_models/ODD_MODEL.json", "old": "lg_laundry_models/ODD_MODEL.json.old"}, saved
+    assert json.loads((home.dir / "ha/lg_laundry_models/ODD_MODEL.json.old").read_text())["size"] == 47
     saved = home.api("POST", "/api/lg_laundry/model", file)
     assert saved == {"file": "lg_laundry_models/ODD_MODEL.json"}, saved
     expect(home, "sensor.odd_dryer_status", "drying")
@@ -287,6 +318,82 @@ def model_file(home: Home) -> None:
     assert home.api("GET", "/api/lg_laundry/appliances") is None, "only with a token"
     home.token = token
     print("ok  a model file adds the settings of an unknown model at once")
+
+
+FORM_FILE = {
+    "models": ["FORM_MODEL"], "kind": "dryer", "state": {"at": 6, "values": {"0x00": "off", "0x01": "drying"}}, "remaining": {"at": 7, "as": "h:m"},
+}
+
+
+def unknown_form(home: Home, machine: Appliance) -> None:
+    """A machine whose messages have a form that nobody has seen: the setup app gets them, and says where the status is."""
+    path = f"/api/lg_laundry/appliances/{FORM}/records"
+    said = home.api("GET", path)
+    assert said["records"] == [] and len(said["frames"]) == 2 and said["age"] is None, said
+    likely = said["messages"][0]
+    assert likely["starts"] == "30 0A 00 2C" and likely["body"].endswith("0101050405" + "00" * 25), said["messages"]
+    # Something changes on the machine, and only that comes the next time.
+    machine.frames = [machine.frames[0], odd_form("0101050406" + "00" * 25, 2)]
+    until(lambda: home.api("GET", f"{path}?after={said['last']}")["frames"], 20, "the next message")
+    more = home.api("GET", f"{path}?after={said['last']}")
+    assert [f["starts"] for f in more["frames"]] == ["30 0A 00 2C"] and more["messages"][0]["answers"], more
+    FORM_FILE.update(record=likely["record"], size=likely["record"]["size"])
+    sample = {"data": more["frames"][0]["body"][2 * likely["record"]["at"] :], "reads": {"state": "drying", "remaining": 65}}
+    home.api("POST", "/api/lg_laundry/model", {**FORM_FILE, "samples": [sample]})
+    expect(home, "sensor.form_dryer_status", "drying")
+    expect(home, "sensor.form_dryer_time_remaining", "65")
+    now = home.api("GET", f"{path}?after={more['last']}")
+    assert len(now["records"]) == 2 and "frames" not in now, f"what it sent before is read too: {now}"
+    print("ok  a status in a message of an unknown form")
+
+
+def settings_of(home: Home) -> dict[str, str]:
+    every = ("status", "running", "time_remaining", "cycle_time", "progress", "finishes_at")
+    return {
+        s["entity_id"]: s["state"] for s in home.api("GET", "/api/states")
+        if ".form_dryer_" in s["entity_id"] and s["entity_id"].partition("form_dryer_")[2] not in every
+    }
+
+
+def changing_settings(home: Home) -> None:
+    """Someone names things, changes their mind, and takes them back, faster than Home Assistant makes the entities."""
+    level = {"name": "Level", "at": 10}
+
+    def save(fields: dict) -> None:
+        home.api("POST", "/api/lg_laundry/model", {**FORM_FILE, "fields": fields})
+
+    def there(wanted: dict[str, str]) -> None:
+        until(lambda: settings_of(home) == wanted, 20, f"{wanted} (it is {settings_of(home)})")
+
+    save({"level": {**level, "values": {"0x06": "Half full", "0x05": "Low"}}})
+    there({"sensor.form_dryer_level": "Half full"})
+    save({"level": {**level, "values": {"0x05": "Low"}}})  # a code without a name
+    there({"sensor.form_dryer_level": "unknown"})
+    save({"level": level})
+    there({"sensor.form_dryer_level": "6"})
+    save({"level": {**level, "name": "Water level", "unit": "min"}})  # another name, and the entity keeps its id
+    there({"sensor.form_dryer_level": "6"})
+    about = home.api("GET", "/api/states/sensor.form_dryer_level")["attributes"]
+    assert about["friendly_name"] == "Form dryer Water level" and about["unit_of_measurement"] == "min", about
+    save({"level": {"name": "Level", "at": 10, "bit": "0x02"}})  # on or off, so it is another kind of entity
+    there({"binary_sensor.form_dryer_level": "on"})
+    save({"child_lock": {"at": 10, "bit": "0x01"}, "steam": {"at": 10, "values": {"0x06": "Much"}, "name": "Steam"}})
+    there({"binary_sensor.form_dryer_child_lock": "off", "sensor.form_dryer_steam": "Much"})
+    # Called like something that every machine has.
+    last = {"course": {"at": 9, "values": {"0x04": "Cotton + Extra"}}, "status": {"name": "Status", "at": 8}}
+    turns = [{"level": level}, {"level": {**level, "values": {"0x06": "Six"}}}, {}, {"level": {**level, "bit": "0x02"}}, last]
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        list(pool.map(save, turns * 6))
+    save(last)
+    there({"sensor.form_dryer_course": "Cotton + Extra", "sensor.form_dryer_status_2": "5"})
+    home.api("DELETE", "/api/lg_laundry/model?model=FORM_MODEL")
+    there({})
+    expect(home, "sensor.form_dryer_status", "unknown")
+    assert home.api("GET", f"/api/lg_laundry/appliances/{FORM}/records")["frames"], "it can be looked at again"
+    save(last)
+    there({"sensor.form_dryer_course": "Cotton + Extra", "sensor.form_dryer_status_2": "5"})
+    expect(home, "sensor.form_dryer_status", "drying")
+    print("ok  settings follow a model file that changes, and nothing of the old ones is left")
 
 
 def check_log(text: str) -> None:

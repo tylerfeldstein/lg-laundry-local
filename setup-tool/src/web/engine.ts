@@ -5,14 +5,16 @@ import { isIPv4 } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ciphers, type Security } from '../args.ts'
 import { CHECKS, checkHome, isPrivate, Problem } from '../check.ts'
+import type { FieldFile } from '../decoding/models.ts'
+import type { Value, What } from '../decoding/types.ts'
 import { appliancePassword, isAppliance } from '../network/appliance.ts'
 import type { DnsRecord } from '../network/dns.ts'
 import * as dns from '../network/dns.ts'
 import * as mdns from '../network/mdns.ts'
 import * as wifi from '../network/wifi.ts'
 import { setUp, waitForAppliance, wifiProblem } from '../steps.ts'
-import { aboutNone, addPrivate, addSecret, event, failure, logText, safe } from '../transcript.ts'
-import { Codes } from './codes.ts'
+import { aboutNone, addPrivate, addSecret, event, failure, logText, privateWords, safe } from '../transcript.ts'
+import { Codes, type Shared } from './codes.ts'
 import { type Certificate, HomeAssistant, type Kind, Refused, type Settings, SOURCE, type Way } from './home.ts'
 import type { Candidate, Job, State } from './state.ts'
 import { Watch } from './watch.ts'
@@ -95,15 +97,26 @@ const fresh = (): Omit<State, 'job' | 'doing' | 'error' | 'component' | 'homes' 
   sample: null,
   liveActivity: false,
   codes: null,
-  decoding: null,
 })
 
 export type Input = Record<string, unknown>
 type Addresses = Record<'front' | 'own' | 'broker', string>
+const missing = (key: string): never => {
+  throw new Refused(`${key} is missing`, 'input')
+}
 const text = (input: Input, key: string): string => {
   const value = input[key]
-  if (typeof value !== 'string') throw new Refused(`${key} is missing`, 'input')
-  return value
+  return typeof value === 'string' ? value : missing(key)
+}
+const id = (input: Input): number => (Number.isInteger(input.id) ? (input.id as number) : missing('id'))
+const yes = (input: Input, key: string): boolean => {
+  const value = input[key]
+  return typeof value === 'boolean' ? value : missing(key)
+}
+const isCode = (job: Job) => job.startsWith('code-')
+const given = (input: Input): Value => {
+  const { value } = input
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : missing('value')
 }
 
 export class Engine {
@@ -122,6 +135,11 @@ export class Engine {
   private parts: Parts
   private client: string
   private stop = new AbortController()
+  /** The job that runs. */
+  private current: Promise<void> = Promise.resolve()
+  /** What was said about the codes while something else was running. */
+  private line: (() => Promise<void>)[] = []
+  private going = false
   private ha: HomeAssistant | undefined
   private entering: { ha: HomeAssistant; candidates: Candidate[]; state: string } | undefined
   private poll: NodeJS.Timeout | undefined
@@ -148,7 +166,11 @@ export class Engine {
   }
 
   /** Runs one job. What goes wrong in it is shown, not thrown. */
-  private async run(job: Job, doing: string, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  private run(job: Job, doing: string, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    this.current = this.runs(job, doing, work)
+    return this.current
+  }
+  private async runs(job: Job, doing: string, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
     this.stop = new AbortController()
     const { signal } = this.stop
     const since = Date.now()
@@ -197,10 +219,25 @@ export class Engine {
 
   knows = (job: string): job is Job => Object.hasOwn(this.jobs, job)
 
-  /** Starts a job by its name. Throws if the input is wrong or another one runs. */
+  /** Starts a job by its name. Throws if the input is wrong or another one runs. What is said about the codes waits for that. */
   start(job: Job, input: Input): void {
-    if (this.state.job) throw new Refused('Something else is still running.', 'busy')
+    if (!isCode(job) && (this.state.job || this.going)) throw new Refused('Something else is still running.', 'busy')
     void this.jobs[job](input)
+  }
+
+  /** People name one course after the other, faster than each is saved. */
+  private async inTurn(work: () => Promise<void>): Promise<void> {
+    this.line.push(work)
+    if (this.going) return
+    this.going = true
+    try {
+      for (let next = this.line.shift(); next; next = this.line.shift()) {
+        while (this.state.job) await this.current
+        await next()
+      }
+    } finally {
+      this.going = false
+    }
   }
 
   private jobs: Record<Job, (input: Input) => Promise<void>> = {
@@ -361,7 +398,7 @@ export class Engine {
     'sign-out': () =>
       this.run('sign-out', 'Signing out', async () => {
         clearInterval(this.poll)
-        this.closeCodes()
+        await this.closeCodes()
         await this.ha?.signOut()
         this.ha = undefined
         this.change({ home: null, ...fresh() })
@@ -407,28 +444,61 @@ export class Engine {
       const id = text(input, 'id')
       return this.run('codes', 'Asking Home Assistant', () => this.openCodes(id))
     },
-    'name-code': (input) => {
-      const [key, code, name] = [text(input, 'key'), text(input, 'code'), text(input, 'name').slice(0, 60)]
-      return this.run('name-code', 'Saving the name', () => this.opened().name(key, code, name))
-    },
     'forget-codes': () => this.run('forget-codes', 'Taking your names out', () => this.opened().forget()),
-    decode: (input) => {
-      const what = input.what === 'more' || input.what === 'panel' ? input.what : 'all'
-      const show = (decoding: State['decoding']) => this.change({ decoding })
-      return this.run('decode', 'Reading the machine', (signal) =>
-        this.opened()
-          .decode(what, input.again === true, show, signal)
-          .catch((e) => {
-            show(null)
-            throw e
-          }),
+    'code-answer': (input) => {
+      const [key, value] = [text(input, 'key'), given(input)]
+      const shown = input.shown === undefined ? undefined : text(input, 'shown')
+      // It may have waited in the page, whose clock may be another one.
+      const ago = Math.min(Math.max(Number(input.ago) || 0, 0), 600_000)
+      const clicked = Date.now() - ago
+      this.codes?.ask()
+      return this.inTurn(() =>
+        this.run('code-answer', 'Saving', () => this.opened().answer(key, value, shown || undefined, clicked)),
       )
     },
-    'use-codes': (input) =>
-      this.run('use-codes', 'Giving it to Home Assistant', async () => {
-        if (input.use === true) await this.opened().use()
-        this.change({ decoding: null })
-      }),
+    'code-correct': (input) => {
+      const [answer, value] = [id(input), given(input)]
+      return this.code('code-correct', (codes) => codes.correct(answer, value))
+    },
+    'code-remove': (input) => {
+      const answer = id(input)
+      return this.code('code-remove', (codes) => codes.remove(answer))
+    },
+    'code-add': (input) => {
+      const [name, what] = [text(input, 'name'), text(input, 'what') as What]
+      return this.code('code-add', (codes) => codes.add(name, what))
+    },
+    'code-drop': (input) => {
+      const key = text(input, 'key')
+      return this.code('code-drop', (codes) => codes.drop(key))
+    },
+    'code-place': (input) => {
+      const [key, field] = [text(input, 'key'), input.field]
+      if (typeof field !== 'object') missing('field')
+      return this.code('code-place', (codes) => codes.place(key, field as FieldFile | null))
+    },
+    'code-rename': (input) => {
+      const [key, code] = [text(input, 'key'), text(input, 'code')]
+      const value = input.value === null ? null : given(input)
+      return this.code('code-rename', (codes) => codes.rename(key, code, value))
+    },
+    'code-check': (input) => {
+      const [key, code, right] = [text(input, 'key'), text(input, 'code'), yes(input, 'right')]
+      const value = input.value === undefined ? undefined : given(input)
+      return this.code('code-check', (codes) => codes.check(key, code, right, value))
+    },
+    'code-skip': (input) => {
+      const [task, on] = [text(input, 'task'), yes(input, 'on')]
+      return this.code('code-skip', (codes) => codes.skip(task, on))
+    },
+    'code-undo': () => this.code('code-undo', (codes) => codes.undo()),
+    'code-take-over': () => this.code('code-take-over', (codes) => codes.takeOver()),
+    'code-use-listed': () => this.code('code-use-listed', (codes) => codes.useListed()),
+  }
+
+  /** A change that needs neither the machine nor Home Assistant. */
+  private code(job: Job, change: (codes: Codes) => unknown): Promise<void> {
+    return this.inTurn(() => this.run(job, 'Saving', async () => void (await change(this.opened()))))
   }
 
   private foundHomes(homes: State['homes']): void {
@@ -468,7 +538,9 @@ export class Engine {
 
   /** Reads the machine's codes while the page shows them. */
   private async openCodes(id: string): Promise<void> {
-    this.closeCodes()
+    // Another window has it open already, and what can be undone there stays.
+    if (id && this.codes?.id === id) return this.codes.poll()
+    await this.closeCodes()
     const machine = this.state.machines.find((m) => m.id === id)
     if (!machine) return
     const codes = new Codes(
@@ -484,21 +556,23 @@ export class Engine {
     try {
       await codes.open()
     } catch (e) {
-      this.closeCodes()
+      await this.closeCodes()
       throw e
     }
     const next = async () => {
-      // Nobody looks when the page is closed, and while it decodes, that reads the machine.
-      if (this.listeners.size && this.state.job !== 'decode') await codes.poll().catch(() => {})
+      // Nobody looks when the page is closed.
+      if (this.listeners.size) await codes.poll().catch(() => {})
       if (this.codes === codes) this.reading = setTimeout(next, READING)
     }
     this.reading = setTimeout(next, READING)
   }
 
-  private closeCodes(): void {
+  private async closeCodes(): Promise<void> {
     clearTimeout(this.reading)
+    const { codes } = this
     this.codes = undefined
-    this.change({ codes: null, decoding: null })
+    this.change({ codes: null })
+    await codes?.close()
   }
 
   private opened(): Codes {
@@ -506,12 +580,28 @@ export class Engine {
     return this.codes
   }
 
-  /** The answer to a question of the decoding, which is a job that runs. */
-  answer(input: Input): void {
-    this.codes?.answer(Number(input.n), text(input, 'text'))
-  }
+  share = (input: Input): Shared => this.opened().share(text(input, 'label').slice(0, 60), this.secrets())
 
-  share = () => this.opened().share(this.state.home?.version ?? '')
+  /** What this setup knows and nobody else should: names, passwords, addresses, and the machines' ids. */
+  private secrets(): string[] {
+    const { homes, home, address, candidates, records, names, machines, arrivals, dnsServers, networks } = this.state
+    const all = [
+      ...privateWords(),
+      ...[...(homes ?? []), ...(home ? [home] : [])].flatMap((h) => [h.url, new URL(h.url).hostname]),
+      ...(homes ?? []).flatMap((h) => [h.name, h.address]),
+      ...(home?.phones ?? []).map((p) => p.name),
+      ...(home?.own ?? []),
+      address,
+      ...candidates.map((c) => c.address),
+      ...records.map((r) => r.address),
+      ...Object.entries(names).flat(),
+      ...(dnsServers ?? []).map((s) => s.address),
+      ...[...(networks?.appliances ?? []), ...(networks?.around ?? [])].map((n) => n.ssid),
+      ...machines.flatMap((m) => [m.id, m.name]),
+      ...arrivals.map((a) => a.id),
+    ]
+    return [...new Set(all.filter(Boolean))]
+  }
 
   /** What was entered, each an IP address or a name. `front`: what has port 443, Home Assistant itself or a proxy. */
   private addresses(input: Input, broker = this.state.home?.settings?.mqtt_server != null): Addresses {
@@ -599,7 +689,7 @@ export class Engine {
     this.entering = undefined
     await this.run('sign-in', 'Signing in', async () => {
       await entering.ha.signIn(code)
-      this.closeCodes()
+      await this.closeCodes()
       await this.ha?.signOut()
       this.ha = entering.ha
       const overview = await this.ha.overview()
@@ -853,7 +943,7 @@ export class Engine {
 
   async close(): Promise<void> {
     clearInterval(this.poll)
-    this.closeCodes()
+    await this.closeCodes()
     this.stop.abort()
     await this.ha?.signOut()
   }

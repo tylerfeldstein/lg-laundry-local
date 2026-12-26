@@ -34,8 +34,14 @@ def _appliance(hub: Hub, appliance: Appliance) -> dict:
         "decoded": appliance.status is not None,
         "model_file": appliance.layout.id if appliance.layout else None,
         "own_model_file": appliance.layout is not None and appliance.layout.own,
+        "model_file_problem": hub.file_problem(appliance),
         "state": appliance.status.state if appliance.status else None,
         "settings": {k: r.value for k, r in appliance.status.settings.items()} if appliance.status else None,
-        "records": [{"time": at.isoformat(timespec="seconds"), "data": rec.hex()} for _seq, at, rec in list(appliance.records)[-200:]],
-        "frames": [{"time": at.isoformat(timespec="seconds"), "data": data} for at, data in appliance.frames],
+        "records": [{"time": at.isoformat(timespec="seconds"), "data": rec.hex()} for _seq, at, rec in list(appliance.heard.records)[-200:]],
+        # The forms its messages come in, the one that looks most like the status first.
+        "messages": [
+            {"starts": f.starts, "length": f.length, "count": f.count, "different": f.different, "answers": f.answers}
+            for f in appliance.heard.likely(appliance.type)
+        ],
+        "frames": [{"time": f.at.isoformat(timespec="seconds"), "data": f.data} for f in appliance.heard.frames],
     }

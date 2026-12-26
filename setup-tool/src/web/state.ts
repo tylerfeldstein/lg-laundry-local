@@ -1,7 +1,7 @@
 // What the page shows. It gets all of it at every change, so the page has no logic about how the setup is going.
 import type { Check } from '../check.ts'
-import type { Look } from '../decoding/codes.ts'
-import type { Step } from '../decoding/guide.ts'
+import type { Offer } from '../decoding/contribute.ts'
+import type { Trouble, View } from '../decoding/types.ts'
 import type { DnsAnswer, DnsRecord, DnsServer } from '../network/dns.ts'
 import type { FoundHome } from '../network/mdns.ts'
 import type { Network } from '../network/wifi.ts'
@@ -27,10 +27,19 @@ export type Job =
   | 'preview'
   | 'preview-step'
   | 'codes'
-  | 'name-code'
+  | 'code-answer'
+  | 'code-correct'
+  | 'code-remove'
+  | 'code-add'
+  | 'code-drop'
+  | 'code-place'
+  | 'code-rename'
+  | 'code-check'
+  | 'code-skip'
+  | 'code-undo'
+  | 'code-take-over'
+  | 'code-use-listed'
   | 'forget-codes'
-  | 'decode'
-  | 'use-codes'
 /** Where the appliance is in its setup. */
 export type Stage = 'joining' | 'waiting' | 'connected' | 'sending' | 'left' | 'arriving' | 'arrived'
 
@@ -42,26 +51,19 @@ export type CodesState = {
   id: string
   name: string
   type: Kind
+  /** Empty until the machine has said it. */
   model: string
   known: 'listed' | 'similar' | 'own' | 'no'
   like: string
   heard: boolean
+  /** Whether the file Home Assistant has goes with the size of the machine's status. */
   fits: boolean
-  /** An earlier try to work everything out was left halfway. */
-  resumable: boolean
-} & Look
-/** Working out what isn't known. `step` is null while the machine is being read, and `result` is there at the end. */
-export type DecodingState = {
-  what: 'all' | 'panel' | 'more'
-  parts: string[]
-  part: string
-  done: string[]
-  step: (Step & { n: number }) | null
-  notes: { tone: 'good' | 'bad'; text: string }[]
-  /** What was entered for the setting so far. */
-  had: string[]
-  /** `kept`: the answers are, and going on asks only for what is missing. */
-  result: { usable: boolean; found: string[]; missing: string[]; unsure: boolean; kept: boolean } | null
+  view: View
+  /** Whether there is enough to offer to the project. */
+  offer: Offer
+  trouble: Trouble | null
+  /** Goes up when everything that was entered is deleted. */
+  round: number
 }
 
 /** A made-up cycle on an iOS device. `steps` is empty with an LG Laundry that plays all of it by itself. */
@@ -115,5 +117,4 @@ export type State = {
   liveActivity: boolean
   sample: Sample | null
   codes: CodesState | null
-  decoding: DecodingState | null
 }

@@ -1,411 +1,335 @@
-// What a machine reports, code by code: what each one means, names for those that have none, and a file to share them.
-import { useState } from 'react'
-import translations from '../../../custom_components/lg_laundry/translations/en.json'
-import type { Reading, Unnamed } from '../../src/decoding/codes.ts'
+// What a machine reports, next to the machine: turn the dial, and name what the page shows. The thinking is in
+// src/decoding/workbench.ts, and the parts of the page are in codes/.
+import { Undo2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CodesState } from '../../src/web/state.ts'
-import {
-  Actions,
-  Button,
-  Fields,
-  Form,
-  Link,
-  More,
-  Notice,
-  Screen,
-  Section,
-  SelectField,
-  Spinner,
-  TextField,
-} from '../components/basics.tsx'
+import { Actions, Button, More, Notice, Screen, Spinner } from '../components/basics.tsx'
 import { Failure } from '../components/failure.tsx'
 import { LiveMachine } from '../components/washer.tsx'
-import { downloadCodes, useJob, useSetup } from '../setup.ts'
-import { Decoding } from './decoding.tsx'
+import { useJob, useLate, useSetup } from '../setup.ts'
+import { useNearestFocus } from './codes/focus.ts'
+import { forgetKept, useKept } from './codes/kept.ts'
+import { NewSetting } from './codes/new-setting.tsx'
+import { codeNow, type Doing, first, follow, isNamed, settingOf, still, toCheck, twices } from './codes/now.ts'
+import { Also, Checking, Naming, TIME, type Wrong } from './codes/panel.tsx'
+import { JOBS, SaveContext, useSave, useSaving } from './codes/save.ts'
+import { Misfits, Settings, Slips } from './codes/settings.tsx'
+import { Share } from './codes/share.tsx'
+import { Tasks } from './codes/tasks.tsx'
+import { Trouble } from './codes/trouble.tsx'
+import { STATES } from './codes/words.ts'
 
-type Words = Record<string, { name: string; state?: Record<string, string> }>
-const SENSORS: Words = translations.entity.sensor
-export const STATES = Object.entries(SENSORS.status?.state ?? {})
-/** What the integration has names for already, to choose from while typing. */
-export const wordsFor = (key: string) => Object.values(SENSORS[key]?.state ?? {})
-export const ISSUE = 'https://github.com/tylerfeldstein/lg-laundry-local/issues/new?template=unsupported-model.yml'
-
-const LEADS: Record<CodesState['known'], (c: CodesState) => string> = {
+const KNOWN: Record<CodesState['known'], (c: CodesState) => string> = {
   listed: (c) =>
-    `LG Laundry knows this model, ${c.model}. Turn the dial or press a button on the machine, and compare this page with its display.`,
+    `LG Laundry knows this model, ${c.model}. If something here is wrong or has no name, you can put it right.`,
   similar: (c) =>
-    `LG Laundry doesn’t know this model, ${c.model}, so it reads it like ${c.like}. Some values may be wrong or missing. Compare this page with the machine’s display.`,
-  own: (c) =>
-    `LG Laundry reads this model, ${c.model}, with the names you gave its codes. Turn the dial or press a button on the machine, and compare this page with its display.`,
+    `LG Laundry doesn’t know this model, ${c.model}, so it reads it like ${c.like}. What nobody has checked on your machine is marked.`,
+  own: (c) => `LG Laundry reads this model, ${c.model}, with what you entered here.`,
   no: (c) =>
-    `LG Laundry can’t read this model, ${c.model}, yet. You can work out its codes here, by changing one thing at a time on the machine.`,
+    `LG Laundry doesn’t know this model${c.model && `, ${c.model},`} yet. It learns it from what you enter here.`,
 }
 
 export function Codes() {
-  const { codes, decoding } = useSetup()
-  if (!codes) return null
-  return decoding ? <Decoding codes={codes} now={decoding} /> : <Overview codes={codes} />
+  const { codes } = useSetup()
+  return codes && <Rounds key={codes.id} codes={codes} />
 }
 
-/** Read like a similar model, whose courses and settings may have other codes, so they are left out. */
-const isBare = (codes: CodesState) => !codes.readings.some((r) => r.key === 'course')
+/** Once everything is deleted, here or in another window, nothing on the page may still be about it. So it begins anew. */
+function Rounds({ codes }: { codes: CodesState }) {
+  const [first] = useState(codes.round)
+  return <Page key={codes.round} codes={codes} deleted={codes.round !== first} />
+}
 
-function Overview({ codes }: { codes: CodesState }) {
+function Page({ codes, deleted }: { codes: CodesState; deleted: boolean }) {
+  useState(() => deleted && forgetKept(codes.id))
+  const saving = useSaving(codes, deleted ? 'Everything that you entered is deleted.' : '')
+  const page = useRef<HTMLDivElement>(null)
+  useNearestFocus(page)
+  // The button that opened this isn't there any more.
+  useEffect(() => {
+    scrollTo(0, 0)
+    page.current?.querySelector('h1')?.focus({ preventScroll: true })
+  }, [])
   const close = useJob('codes')
-  const state = codes.readings.find((r) => r.key === 'state')
-  const readable = codes.known !== 'no' && codes.fits
-  const bare = readable && isBare(codes)
+  const late = useLate(!codes.heard, 60_000)
+  const leave = () => {
+    // What was typed is still there the next time. Where the page was isn't of any use then.
+    forgetKept(codes.id, 'doing', 'later', 'wrong')
+    void close.start({ id: '' })
+  }
+  const { view } = codes
+  const state = view.settings.find((s) => s.key === 'state')
+  const drum = STATES.find(([, label]) => state && (codeNow(state)?.label || state.value) === label)?.[0] ?? null
+  const old = codes.trouble?.kind === 'app-old'
   return (
-    <Screen title={`What ${codes.name} reports`} lead={LEADS[codes.known](codes)}>
-      <LiveMachine
-        kind={codes.type}
-        waiting={!codes.heard}
-        state={STATES.find(([, label]) => label === state?.value)?.[0] ?? null}
-        className="h-32 w-auto justify-self-start"
-      />
-      {!codes.heard ? (
-        <p role="status" className="flex items-center gap-3">
-          <Spinner />
-          Waiting for its first message. Turn the machine on, or press a button on it.
-        </p>
-      ) : (
-        <>
-          {/* A course without a name wouldn't be there as long as the courses aren't read. */}
-          {readable && (!bare || codes.unnamed.length > 0) && <Unknown codes={codes} />}
-          {readable && <Readings codes={codes} />}
-          <Missing codes={codes} readable={readable} />
-          <Share codes={codes} />
-        </>
-      )}
-      <Actions main>
-        <Button busy={close.busy} disabled={close.blocked} onClick={() => close.start({ id: '' })}>
-          Back to my machines
-        </Button>
-      </Actions>
-      <Failure of={['codes']} problem={close.problem} />
-    </Screen>
-  )
-}
-
-const at = (time: string) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-
-function Unknown({ codes }: { codes: CodesState }) {
-  const [naming, setNaming] = useState<string | null>(null)
-  if (!codes.unnamed.length)
-    return (
-      <Section title="Codes without a name">
-        <p className="max-w-text">
-          There are none so far. If the machine reports one that LG Laundry doesn’t know, it appears here and you can
-          name it. Try every course and every button that you use.
-        </p>
-      </Section>
-    )
-  return (
-    <Section title="Codes without a name">
-      <p className="max-w-text">
-        The machine reported {codes.unnamed.length > 1 ? 'these codes' : 'this code'}, and LG Laundry doesn’t know what{' '}
-        {codes.unnamed.length > 1 ? 'they mean' : 'it means'}. You can tell it what the machine’s display showed.
-      </p>
-      <ul className="divide-y divide-line border-y border-line">
-        {codes.unnamed.map((u) => {
-          const id = `${u.key} ${u.code}`
-          return (
-            <li key={id} className="grid gap-4 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-x-5">
-                <p>
-                  <span className="font-strong">{u.title}</span> <span className="font-code">{u.code}</span>
-                  <span className="block text-small text-ink-soft">
-                    {u.now ? 'The machine reports it right now' : `Last reported at ${at(u.time)}`}
-                  </span>
-                </p>
-                {naming !== id && (
-                  <Button aria-label={`Name ${u.title} ${u.code}`} onClick={() => setNaming(id)}>
-                    Name it
-                  </Button>
-                )}
-              </div>
-              {naming === id && <Name of={u} onDone={() => setNaming(null)} />}
-            </li>
-          )
-        })}
-      </ul>
-    </Section>
-  )
-}
-
-function Name({
-  of,
-  onDone,
-}: {
-  of: Pick<Unnamed, 'key' | 'title' | 'code'> & Partial<Pick<Reading, 'numbers'>>
-  onDone: () => void
-}) {
-  const save = useJob('name-code')
-  const [name, setName] = useState('')
-  const [state, setState] = useState<string | null>(null)
-  return (
-    <Form
-      onSubmit={async (e) => {
-        e.preventDefault()
-        const said = await save.start({ key: of.key, code: of.code, name: state ?? name })
-        if (said.ok) onDone()
-      }}
-    >
-      <Fields>
-        {of.key === 'state' ? (
-          <SelectField
-            label={`What is the machine doing at ${of.code}?`}
-            value={state}
-            onPick={setState}
-            options={STATES}
-          />
-        ) : (
-          <TextField
-            label={`${of.title} at ${of.code}`}
-            hint={
-              of.numbers
-                ? 'Enter the number on the machine’s display.'
-                : 'Enter it as the machine’s panel shows it. If LG Laundry has that name already, you can pick it.'
-            }
-            required
-            maxLength={40}
-            words={wordsFor(of.key)}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        )}
-      </Fields>
-      <Actions>
-        <Button kind="main" type="submit" busy={save.busy} disabled={save.blocked}>
-          Save the name
-        </Button>
-        <Button kind="quiet" onClick={onDone}>
-          Cancel
-        </Button>
-      </Actions>
-      <Failure of={['name-code']} problem={save.problem} />
-    </Form>
-  )
-}
-
-function Readings({ codes }: { codes: CodesState }) {
-  const [changing, setChanging] = useState<Reading | null>(null)
-  const isSwitch = (r: Reading) => ['On', 'Off'].includes(r.value) && !r.code
-  const switches = codes.readings.filter(isSwitch)
-  const settings = codes.readings.filter((r) => !isSwitch(r))
-  return (
-    <Section title="What it reports now">
-      <p className="max-w-text">
-        These values change as you use the machine. If one doesn’t match its display, you can give the code another
-        name.
-      </p>
-      <ul className="divide-y divide-line border-y border-line">
-        {settings.map((r) => (
-          <li key={r.key} className="grid gap-4 py-1.5">
-            <div className="flex min-h-11 items-center gap-4">
-              <span className="w-24 shrink-0 text-ink-soft sm:w-40">{r.title}</span>
-              <span className="min-w-0 flex-1 break-words">
-                {r.value || 'No name yet'}
-                {r.code && <span className="block font-code text-small text-ink-soft">{r.code}</span>}
-              </span>
-              {r.code && r.value && changing?.key !== r.key && (
-                <Button kind="quiet" aria-label={`Rename ${r.title} ${r.code}`} onClick={() => setChanging(r)}>
-                  Rename
-                </Button>
-              )}
-            </div>
-            {/* The code of when it was opened: the machine may have gone on. */}
-            {changing?.key === r.key && (
-              <div className="pb-4">
-                <Name of={changing} onDone={() => setChanging(null)} />
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {switches.length > 0 && (
-        <ul className="grid gap-x-12 sm:grid-cols-2">
-          {switches.map((r) => (
-            <li key={r.key} className="flex items-center justify-between gap-4 border-b border-line py-1.5">
-              <span className="min-w-0 break-words text-ink-soft">{r.title}</span>
-              <span className={r.value === 'On' ? 'font-strong' : undefined}>{r.value}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <More title="Every byte of its status">
-        <p>
-          The machine sends its status as a row of numbers. LG Laundry doesn’t read the ones without a meaning here.
-          Those that change while you use the machine are worth a look.
-        </p>
-        <table className="w-full text-left text-small">
-          <thead>
-            <tr className="border-b border-line">
-              <th className="py-2 pr-4 font-strong">Byte</th>
-              <th className="py-2 pr-4 font-strong">Now</th>
-              <th className="py-2 font-strong">Meaning</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {codes.bytes.map((b) => (
-              <tr key={b.at}>
-                <td className="py-1.5 pr-4 font-code">{b.at}</td>
-                <td className="py-1.5 pr-4 font-code">{b.code}</td>
-                <td className="py-1.5">{b.of || (b.changes ? 'Not known, and it changes' : 'Not known')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </More>
-    </Section>
-  )
-}
-
-function Missing({ codes, readable }: { codes: CodesState; readable: boolean }) {
-  const decode = useJob('decode')
-  const all = (again: boolean) => decode.start({ what: 'all', again })
-  const bare = readable && isBare(codes)
-  const everything = (
-    <Actions>
-      {codes.resumable && (
-        <Button kind={readable ? 'plain' : 'main'} disabled={decode.blocked} onClick={() => all(true)}>
-          Go on where you stopped
-        </Button>
-      )}
-      <Button
-        kind={readable || codes.resumable ? 'plain' : 'main'}
-        disabled={decode.blocked}
-        onClick={() => all(false)}
-      >
-        {codes.resumable ? 'Start over' : 'Work out all of its codes'}
-      </Button>
-    </Actions>
-  )
-  if (bare)
-    return (
-      <Section title="Add its courses and settings">
-        <p className="max-w-text">
-          LG Laundry reads only the status and the times of this machine. Its courses and settings may have other codes
-          than those of the similar model. This page tells you what to press, and asks what the machine’s display shows.
-          It takes about half an hour, without running a cycle, and you can stop at any time and go on later.
-        </p>
-        <p className="max-w-text">It only reads, so you press everything on the machine yourself.</p>
-        <Actions>
-          {codes.resumable && (
-            <Button kind="main" disabled={decode.blocked} onClick={() => decode.start({ what: 'panel', again: true })}>
-              Go on where you stopped
-            </Button>
-          )}
-          <Button
-            kind={codes.resumable ? 'plain' : 'main'}
-            disabled={decode.blocked}
-            onClick={() => decode.start({ what: 'panel', again: false })}
-          >
-            {codes.resumable ? 'Start over' : 'Add them'}
-          </Button>
-        </Actions>
-        <div className="border-t border-line">
-          <More title="The status or the times are wrong">
-            <p>
-              Then this model uses other codes than LG Laundry expects, and you can work out all of them from the start.
-              That needs one empty cycle at the end.
-            </p>
-            <Actions>
-              <Button disabled={decode.blocked} onClick={() => all(false)}>
-                Work out all of its codes
-              </Button>
-            </Actions>
-          </More>
-        </div>
-        <Failure of={['decode']} problem={decode.problem} />
-      </Section>
-    )
-  return (
-    <Section title={readable ? 'If something is missing' : 'Work out its codes'}>
-      {readable ? (
-        <>
-          <p className="max-w-text">
-            Does the machine have a button or a setting that isn’t in the list above? This page tells you what to press,
-            and finds it in what the machine reports. It takes a few minutes for each.
-          </p>
-          <Actions>
-            <Button disabled={decode.blocked} onClick={() => decode.start({ what: 'more' })}>
-              Find a missing setting
-            </Button>
-          </Actions>
-          <div className="border-t border-line">
-            <More title="Most values are wrong">
-              <p>
-                Then this model uses other codes than LG Laundry expects, and you can work out all of them from the
-                start. That takes about half an hour, and one empty cycle at the end.
-              </p>
-              {everything}
-            </More>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="max-w-text">
-            This page tells you what to press, and asks what the machine’s display shows. You go through the courses and
-            the settings once, and then run one empty cycle. The first part takes about half an hour, and you can stop
-            at any time and go on later.
-          </p>
-          <p className="max-w-text">It only reads. You start and stop the machine yourself.</p>
-          {everything}
-        </>
-      )}
-      <Failure of={['decode']} problem={decode.problem} />
-    </Section>
-  )
-}
-
-function Share({ codes }: { codes: CodesState }) {
-  const forget = useJob('forget-codes')
-  const [sure, setSure] = useState(false)
-  const [problem, setProblem] = useState('')
-  return (
-    <Section title="Share what you found">
-      <p className="max-w-text">
-        With your file, these codes can go into LG Laundry, so that it knows them for everyone with this model. Save the
-        file, open an issue on GitHub, and drag the file into it. You need a GitHub account.
-      </p>
-      <p className="max-w-text text-small text-ink-soft">
-        The file has the model, the names you gave its codes, and the last status messages of the machine with their
-        times. It doesn’t have the machine’s id or its name in Home Assistant, any address, or the name of your Wi-Fi.
-      </p>
-      <Actions>
-        <Button onClick={async () => setProblem(await downloadCodes())}>Save the file</Button>
-        <Link
-          button="plain"
-          href={`${ISSUE}&title=${encodeURIComponent(`Model: ${codes.model}`)}&thinq=${encodeURIComponent(codes.model)}`}
+    <SaveContext value={saving}>
+      <div ref={page}>
+        <Screen
+          title={`What ${codes.name} reports`}
+          lead={old ? undefined : 'Turn the dial, and compare this page with the machine.'}
         >
-          Open an issue on GitHub
-        </Link>
-      </Actions>
-      {problem && <Notice tone="bad" title={problem} />}
-      {codes.known === 'own' &&
-        (sure ? (
-          <Actions note="LG Laundry then reads the machine as it did before, and the names you gave its codes are deleted.">
-            <Button
-              busy={forget.busy}
-              onClick={async () => {
-                await forget.start()
-                setSure(false)
-              }}
-            >
-              Delete my names
-            </Button>
-            <Button kind="quiet" onClick={() => setSure(false)}>
-              Keep them
+          {old ? (
+            // This app would ask for everything that LG Laundry knows already, and could only show it wrong.
+            <Trouble codes={codes} first />
+          ) : codes.heard ? (
+            <Bench codes={codes} drum={drum} />
+          ) : (
+            <>
+              <LiveMachine kind={codes.type} waiting state={null} className="h-32 w-auto justify-self-start" />
+              <p role="status" className="flex items-center gap-3">
+                <Spinner />
+                Waiting for its first message. Turn the machine on, or press a button on it.
+              </p>
+              {late && (
+                <Notice title="Nothing has come from the machine for a minute">
+                  <p>
+                    Go back to your machines, and look whether it’s connected. If it is, turn it off and on again at its
+                    own button. Some machines only send something when a course is chosen or a cycle runs.
+                  </p>
+                </Notice>
+              )}
+            </>
+          )}
+          <Actions main>
+            <Button busy={close.busy} disabled={saving.busy} onClick={leave}>
+              Back to my machines
             </Button>
           </Actions>
-        ) : (
-          <Actions>
-            <Button kind="quiet" onClick={() => setSure(true)}>
-              Undo all of my names
-            </Button>
-          </Actions>
-        ))}
-      <Failure of={['forget-codes']} problem={forget.problem} />
-    </Section>
+          <Failure of={['codes']} problem={close.problem} />
+        </Screen>
+      </div>
+    </SaveContext>
+  )
+}
+
+function Bench({ codes, drum }: { codes: CodesState; drum: string | null }) {
+  const { view } = codes
+  const { problem, drafts } = useSave()
+  const { id } = codes
+  const [asked, setAsked] = useKept<Doing | null>(id, 'doing', null)
+  const [later, setLater] = useKept<string[]>(id, 'later', [])
+  const [both, setBoth] = useKept<string[]>(id, 'both', [])
+  const [wrong, setWrong] = useKept<Wrong>(id, 'wrong', null)
+  const [begin] = useState(() => first(view))
+  const doing = still(view, asked ?? begin)
+  const panel = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  /** Where the focus goes once the panel shows something else. */
+  const focus = useRef<'field' | 'title' | null>(null)
+
+  const go = useCallback(
+    (to: Doing) => {
+      // The field for a new setting takes it itself.
+      focus.current =
+        to.do === 'add' ? null : matchMedia('(pointer: fine)').matches && to.do === 'name' ? 'field' : 'title'
+      setAsked(() => to)
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+      panel.current?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+    },
+    [setAsked],
+  )
+
+  // The machine changed. Someone in the middle of a name stays where they are, and so does what they typed.
+  const latest = JSON.stringify(view.changes[0])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the machine changes
+  useEffect(() => {
+    const typed = (key: string) => !!drafts.of[key]?.trim()
+    const busy = doing.do === 'name' && (typed(doing.key) || (doing.key === 'course' && typed(TIME)))
+    const next = follow(view, doing, busy)
+    if (next === doing) return
+    if (panel.current?.contains(document.activeElement)) focus.current = 'field'
+    setAsked(() => next)
+  }, [latest])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the new part is there
+  useEffect(() => {
+    if (!focus.current) return
+    const first = panel.current?.querySelector<HTMLElement>('form input, form select, form button, button')
+    const title = panel.current?.querySelector<HTMLElement>('h2')
+    ;(focus.current === 'field' ? (field.current ?? first ?? title) : title)?.focus({ preventScroll: true })
+    focus.current = null
+  }, [asked])
+
+  // At a desk the first name can be typed at once.
+  useEffect(() => {
+    // Page gives the focus to its title first, for everyone else.
+    const timer = setTimeout(() => {
+      const now = document.activeElement?.tagName
+      if (matchMedia('(pointer: fine)').matches && (now === 'BODY' || now === 'H1'))
+        field.current?.focus({ preventScroll: true })
+    })
+    return () => clearTimeout(timer)
+  }, [])
+
+  return (
+    // The line with Undo sticks to the edges of the screen as long as any of this is on it, which it can't do in a grid.
+    <div className="**:scroll-mt-16 **:scroll-mb-16">
+      <div className="grid gap-6">
+        {!codes.model && (
+          <Notice title="The machine hasn’t said which model it is yet">
+            <p>Turn it off and on again at its own button. Until then, nothing can be saved for it.</p>
+          </Notice>
+        )}
+        {!codes.fits && codes.known !== 'no' && (
+          <Notice title="The model file doesn’t fit this machine">
+            <p>
+              The status of this machine has another length than the file says, so Home Assistant doesn’t read it. What
+              you enter here goes into a new file that fits.
+            </p>
+          </Notice>
+        )}
+        <Trouble codes={codes} first />
+        <div className="flex items-start gap-8">
+          <div ref={panel} className="grid min-w-0 flex-1 gap-5">
+            {doing.do === 'name' ? (
+              <>
+                <Naming
+                  key={doing.key}
+                  setting={settingOf(view, doing.key)}
+                  both={both}
+                  onBoth={(code) => setBoth((all) => [...all, code])}
+                  {...{ view, go, field }}
+                />
+                <Also view={view} about={doing.key} go={go} />
+              </>
+            ) : doing.do === 'add' ? (
+              <NewSetting view={view} go={go} />
+            ) : (
+              <Checking
+                view={view}
+                go={go}
+                later={later}
+                onLater={(code) => setLater((all) => [...all, code])}
+                wrong={wrong}
+                onWrong={(code) => setWrong(() => code)}
+              />
+            )}
+          </div>
+          <div className="hidden shrink-0 sm:block">
+            <LiveMachine kind={codes.type} waiting={false} state={drum} className="h-32 w-auto wide:h-48" />
+          </div>
+        </div>
+        <Failure of={[...JOBS]} problem={problem} />
+        <Announcer codes={codes} doing={doing} later={later} />
+      </div>
+      <Saved codes={codes} />
+      <div className="mt-8 grid gap-8 wide:gap-10">
+        <Trouble codes={codes} />
+        <Slips twice={twices(view, doing.do === 'name' ? doing.key : null).rest} view={view} />
+        <Misfits view={view} />
+        <Tasks
+          about={
+            codes.fits || codes.known === 'no'
+              ? codes.trouble?.kind === 'file'
+                ? `LG Laundry reads this model, ${codes.model}, without your own file for now.`
+                : KNOWN[codes.known](codes)
+              : `LG Laundry has a file for ${codes.model}, but yours reports in another way. It learns that from what you enter here.`
+          }
+          view={view}
+          kind={codes.type}
+          doing={doing}
+          go={go}
+        />
+        <Settings view={view} go={go} />
+        <Share codes={codes} />
+        <Again codes={codes} />
+      </div>
+    </div>
+  )
+}
+
+/** What was saved last, with Undo, and whether Home Assistant has it. */
+function Saved({ codes }: { codes: CodesState }) {
+  const { save, busy, done } = useSave()
+  const { view } = codes
+  if (!view.canUndo && !done && !busy) return null
+  return (
+    <div className="sticky top-14 bottom-0 z-1 mt-6 flex min-h-14 items-center gap-4 border-y border-line bg-surface py-1.5 wide:top-16 low:static">
+      <p className="min-w-0 flex-1 text-small">
+        {done && <span className="line-clamp-4 break-words">{done}</span>}
+        {(busy || view.canUndo || view.answers.length > 0) && (
+          <span className="block text-ink-soft">
+            {busy
+              ? 'Saving…'
+              : view.needs.length
+                ? 'Kept on this computer until it’s enough for Home Assistant.'
+                : view.saved
+                  ? 'Home Assistant has everything.'
+                  : 'Kept on this computer, and not in Home Assistant yet.'}
+          </span>
+        )}
+      </p>
+      <Button icon={Undo2} disabled={!view.canUndo} onClick={() => save('code-undo', {}, 'The last change is undone.')}>
+        Undo
+      </Button>
+    </div>
+  )
+}
+
+/** For screen readers, in one place: what the machine shows for what someone is working on, once it has come to rest. */
+function Announcer({ codes, doing, later }: { codes: CodesState; doing: Doing; later: string[] }) {
+  const { view } = codes
+  const { done } = useSave()
+  const [text, setText] = useState('')
+  let now = ''
+  if (doing.do === 'name') {
+    const s = settingOf(view, doing.key)
+    // A time counts down by itself, and nobody wants to hear each minute.
+    if (s.what !== 'time' && (s.code || s.value))
+      now = `${s.title}: ${isNamed(s) ? codeNow(s)?.label || s.value : 'no name yet'}`
+  } else if (doing.do === 'check') {
+    const next = toCheck(view, later)[0]
+    const s = next && codeNow(next.setting)
+    if (next) now = `Next is ${next.code.label}.${s?.label ? ` The page says ${s.label}.` : ''}`
+  }
+  useEffect(() => {
+    const timer = setTimeout(() => setText(now), 900)
+    return () => clearTimeout(timer)
+  }, [now])
+  return (
+    <div role="status" className="sr-only">
+      <p>{done}</p>
+      <p>{text}</p>
+    </div>
+  )
+}
+
+function Again({ codes }: { codes: CodesState }) {
+  const forget = useJob('forget-codes')
+  const { busy } = useSave()
+  const [sure, setSure] = useState(false)
+  const { view, known } = codes
+  if (known !== 'own' && !view.answers.length && !view.canUndo) return null
+  return (
+    <div className="border-t border-line">
+      <More title="Start over">
+        <p>
+          Everything that you entered for this machine is deleted, here and in Home Assistant, which then reads it as it
+          did before. This can’t be undone.
+        </p>
+        <Actions>
+          {sure ? (
+            <>
+              <Button
+                busy={forget.busy}
+                disabled={forget.blocked || busy}
+                onClick={async () => {
+                  await forget.start()
+                  setSure(false)
+                }}
+              >
+                Delete all of it
+              </Button>
+              <Button kind="quiet" onClick={() => setSure(false)}>
+                Keep it
+              </Button>
+            </>
+          ) : (
+            <Button onClick={() => setSure(true)}>Delete what I entered</Button>
+          )}
+        </Actions>
+        <Failure of={['forget-codes']} problem={forget.problem} />
+      </More>
+    </div>
   )
 }

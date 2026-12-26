@@ -99,9 +99,13 @@ use `docker logs`.
 | `new_appliance` | warning | It isn't added yet. You can do that in the **Machines** step of the setup app, or with the lines in Home Assistant's notifications |
 | `wrong_type`, `not_laundry` | warning | It is another kind of appliance than configured, or neither a washer nor a dryer |
 | `unknown_layout`, `unlisted_model` | warning | Its model has no file yet, see [Add your model](other-models.md) |
+| `no_status` | warning | The machine sends messages, but none of them is known to be its status. It may only be off. `likely` is how the message starts that looks most like a status, `length` how long it is, and `forms` how many kinds of messages there were |
 | `model_file_unfit` | warning | There is a model file for its model, but for a status of another length, so it isn't used. `file_size` is what the file says, and `size` what the machine sends |
+| `model_file_skipped` | warning | You have a model file for this machine's model, but it has a mistake or no longer goes with this version of LG Laundry. The machine is read with the integration's own file, or like a similar model. `reason` says what is wrong, and `like` what it's read with |
+| `model_file_partly` | warning | Something in your model file can't be used and was left out. The rest of the file is used |
 | `unknown_state`, `unknown_value` | warning | A code its model file doesn't list |
 | `model_file` | info | The setup app or the decoding tool saved a model file |
+| `model_file_kept` | info | It took the place of a file that couldn't be used, which is kept next to it under the name in `file` |
 | `model_file_removed` | info | The names that were given in the setup app were taken out again |
 | `model_file_refused`, `model_file_unusable` | warning, error | A model file has a mistake; `reason` says which |
 | `ca` | warning | Something about the CA to know; the text says what |

@@ -7,7 +7,6 @@ only thing they can make an appliance do is report its status.
 from __future__ import annotations
 
 from http import HTTPStatus
-import json
 from pathlib import Path
 import time
 
@@ -23,8 +22,8 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import slugify
 
-from .appliances import ModelError, protocol
-from .appliances.models import MAX_FILE, own_files, take_out, write
+from .appliances import protocol
+from .appliances.models import MAX_FILE, own_files, save, take_out
 from .const import (
     CONF_APPLIANCES,
     CONF_HTTPS_PORT,
@@ -82,6 +81,7 @@ def _about(hub: Hub, appliance: Appliance, added: set[str] = frozenset()) -> dic
         "model_file": layout.id if layout else None,
         "listed": layout is not None and appliance.thinq_model in layout.models,
         "own_file": layout is not None and layout.own,
+        "file_problem": hub.file_problem(appliance),
         "state": status.state if status else None,
         "remaining": status.remaining if status else None,
         "total": status.total if status else None,
@@ -298,7 +298,11 @@ async def _save_appliances(request: web.Request, entry: ConfigEntry, appliances:
 
 
 class RecordsView(HomeAssistantView):
-    """The status records after number `after`, oldest first. Each call also lets the appliance be asked for its status."""
+    """The status records after number `after`, oldest first. Each call also lets the appliance be asked for its status.
+
+    While none was recognised there are `frames` too: the messages after that number, whatever they are. `messages` has the
+    forms they come in, the one that looks most like the status first, with the `record` a model file would need to have the
+    status read from it (docs/developers/protocol.md)."""
 
     url = "/api/lg_laundry/appliances/{did}/records"
     name = "api:lg_laundry:records"
@@ -312,20 +316,33 @@ class RecordsView(HomeAssistantView):
             after = int(request.query.get("after", 0))
         except ValueError as err:
             raise web.HTTPBadRequest from err
-        hub.async_ask(appliance)
-        return self.json(
-            {
-                **_about(hub, appliance),
-                # Seconds since the latest record, changed or not.
-                "age": round(time.monotonic() - appliance.record_at, 1) if appliance.record_at else None,
-                # Lower than `after` when Home Assistant was restarted: the numbers begin again.
-                "last": appliance.records[-1][0] if appliance.records else 0,
-                "records": [
-                    {"number": number, "time": at.isoformat(), "data": rec.hex()}
-                    for number, at, rec in appliance.records if number > after
-                ],
-            }
-        )
+        hub.async_ask(appliance, "fresh" in request.query)
+        now = time.monotonic()
+        said = {
+            **_about(hub, appliance),
+            # Seconds since the latest record, changed or not.
+            "age": round(now - appliance.record_at, 2) if appliance.record_at else None,
+            # Whether it says by itself when something changes. Every other one only does when it is asked.
+            "pushes": appliance.pushes,
+            # Lower than `after` when Home Assistant was restarted: the numbers begin again.
+            "last": appliance.heard.last,
+            "records": [
+                {"number": number, "time": at.isoformat(), "data": rec.hex()} for number, at, rec in appliance.heard.records if number > after
+            ],
+        }
+        if not appliance.heard.records:
+            said["frames"] = [
+                {"number": f.number, "time": f.at.isoformat(), "data": f.data, "body": f.body.hex(), "starts": f.starts}
+                for f in appliance.heard.frames if f.number > after
+            ]
+            said["messages"] = [
+                {
+                    "starts": form.starts, "length": form.length, "count": form.count, "different": form.different,
+                    "answers": form.answers, "age": round(now - form.clock, 1), "body": form.body.hex(), "record": protocol.place(form.body),
+                }
+                for form in appliance.heard.likely(appliance.type)
+            ]
+        return self.json(said)
 
 
 class ModelView(HomeAssistantView):
@@ -346,13 +363,14 @@ class ModelView(HomeAssistantView):
     async def delete(self, request: web.Request) -> web.Response:
         """The integration's own file for the model counts again. A file for several models only loses this one."""
         hub, hass, model = _hub(request), request.app[KEY_HASS], request.query.get("model", "")
-        found = await hass.async_add_executor_job(own_files, Path(hass.config.path(MODEL_FILES)), model)
-        if not found:
-            raise web.HTTPNotFound
-        await hass.async_add_executor_job(take_out, found, model)
-        log.info("model_file_removed", "Removed a model file", files=", ".join(file.name for file, _ in found))
-        hub.models.forget_own(model)
-        hub.async_models_changed()
+        folder = Path(hass.config.path(MODEL_FILES))
+        async with hub.saving:
+            found = await hass.async_add_executor_job(own_files, folder, model)
+            if not found:
+                raise web.HTTPNotFound
+            await hass.async_add_executor_job(take_out, found, model)
+            log.info("model_file_removed", "Removed a model file", files=", ".join(file.name for file, _ in found))
+            await hub.async_reload_models(folder)
         return self.json({"model": model})
 
     @require_admin
@@ -360,15 +378,18 @@ class ModelView(HomeAssistantView):
         hub, hass = _hub(request), request.app[KEY_HASS]
         if (request.content_length or 0) > MAX_FILE:
             raise web.HTTPRequestEntityTooLarge(MAX_FILE, request.content_length or 0)
-        text = await request.text()
-        try:
-            layout = hub.models.add_own(text)
-            # The name is the ThinQ model, which has only letters, digits, _ . and - (models.py).
-            file = Path(hass.config.path(MODEL_FILES)) / f"{layout.id}.json"
-            await hass.async_add_executor_job(write, file, json.dumps(json.loads(text), indent=2, ensure_ascii=False) + "\n")
-        except (ModelError, OSError) as err:
-            log.warning("model_file_refused", "A model file from the decoding tool can't be used", reason=err)
-            return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
-        log.info("model_file", "Saved a model file from the decoding tool", file=file.name, settings=len(layout.fields))
-        hub.async_models_changed()
-        return self.json({"file": f"{MODEL_FILES}/{file.name}"})
+        text, folder = await request.text(), Path(hass.config.path(MODEL_FILES))
+        # One after the other, so that the last one that was sent is the one that stays.
+        async with hub.saving:
+            try:
+                layout = hub.models.check(text)
+                file, aside = await hass.async_add_executor_job(save, folder, layout, text, hub.models.base, "replace" in request.query)
+            except (OSError, ValueError) as err:  # ModelError is one, too
+                log.warning("model_file_refused", "A model file from the decoding tool can't be used", reason=err)
+                return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
+            log.info("model_file", "Saved a model file from the decoding tool", file=file.name, settings=len(layout.fields))
+            if aside:
+                log.info("model_file_kept", "The file that was there is kept next to it", file=aside.name)
+            await hub.async_reload_models(folder)
+        # `old`: where the file is that was there before, if it isn't in the new one.
+        return self.json({"file": f"{MODEL_FILES}/{file.name}", **({"old": f"{MODEL_FILES}/{aside.name}"} if aside else {})})

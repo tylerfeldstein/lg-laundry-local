@@ -5,44 +5,39 @@ body:
   - type: markdown
     attributes:
       value: |
-        The [setup app](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/other-models.md) shows the codes of your machine, lets you name the ones that aren't known, and saves a file to attach here. If you can't use it, the diagnostics file is enough to start with.
+        The setup app shows the codes of your machine, lets you name them, and makes a file that you can offer as a pull request yourself. [Add your model](https://github.com/tylerfeldstein/lg-laundry-local/blob/main/docs/other-models.md) has the steps, and you don't have to write any code. If that doesn't work for you, attach what you have here, and someone else can go on with it.
   - type: input
     id: thinq
     attributes:
       label: ThinQ model
-      description: "On the device page in Home Assistant, or printed by the setup tool."
+      description: "On the device page in Home Assistant, and on the page Check its codes in the setup app."
       placeholder: RV13D5JSD_D_US
     validations:
       required: true
   - type: input
     id: model
     attributes:
-      label: Model on the label
-      description: On the sticker inside the door.
+      label: Model on the sticker
+      description: "The sticker is inside the door or on its frame. Leave out the serial number, because everyone can read this issue."
       placeholder: DLEX4200B
     validations:
       required: true
   - type: dropdown
     id: kind
     attributes:
-      label: Appliance
+      label: Machine
       options: [Washer, Dryer, Washer-dryer]
     validations:
       required: true
   - type: textarea
-    id: diagnostics
+    id: file
     attributes:
       label: File from the setup app, or the diagnostics file
-      description: "Drag the file here. In the setup app: Machines > Check its codes > Save the file. In Home Assistant: Settings > Devices & services > LG Laundry > Download diagnostics, while the machine is on. Neither has ids, addresses or the name of your Wi-Fi."
+      description: "Drag the file here. In the setup app: Machines > Check its codes > Share it with others > Make the file > Send it in an issue instead > Save the file. If the app couldn't finish the file, Save the file is there right away. In Home Assistant: Settings > Devices & services > LG Laundry > Download diagnostics, while the machine is on. Neither has ids, addresses or the name of your Wi-Fi. The first one has the names that you entered."
     validations:
       required: true
   - type: textarea
-    id: tool
+    id: display
     attributes:
-      label: Files of the decoding tool for the terminal
-      description: "If you used it: `<model>.json` and `decode-<time>.log` from `setup-tool/captures/`. GitHub takes a .json file as it is."
-  - type: textarea
-    id: panel
-    attributes:
-      label: What the panel showed
-      description: "Course, settings and time on the display when you downloaded the file, and what Home Assistant showed if it was something else."
+      label: What the display showed
+      description: "What doesn't work, or what you couldn't name or find in the setup app. With a diagnostics file: the course, the settings and the time on the display when you downloaded it, and what Home Assistant showed if it was something else."

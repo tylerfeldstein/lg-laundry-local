@@ -11,9 +11,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 
-from .settings import ERROR, FLAG, KINDS, NUMBER, STATES, TEXT
+from .settings import ERROR, FIXED, FLAG, KINDS, NUMBER, STATES, TEXT
 
 BUILT_IN = Path(__file__).parent / "models"
 MAX_FILE = 256 * 1024
@@ -24,8 +25,9 @@ NUMBERS = {"number": 1, "signed": 1, "be16": 2, "le16": 2, "h:m": 2}
 UNITS = ("min", "Wh")
 _TOP = {
     "models", "name", "kind", "extends", "size", "source", "notes", "request", "silent_when_off", "unlisted", "state",
-    "overrides", "ignore", "remaining", "total", "fields",
+    "overrides", "ignore", "remaining", "total", "fields", "record", "samples",
 }
+MAX_SAMPLES = 2000
 
 
 class ModelError(ValueError):
@@ -87,6 +89,23 @@ class Field:
 
 
 @dataclass(frozen=True)
+class Place:
+    """Where the status record is in a message that isn't one of the forms the integration knows (appliances.record)."""
+
+    starts: tuple[tuple[int, int], ...]  # (byte, value) of the content (protocol.content)
+    at: int
+    size: int
+    length: int | None = None  # of the whole content, to tell it from others that start alike
+
+    def take(self, body: bytes) -> bytes | None:
+        if len(body) < self.at + self.size or self.length not in (None, len(body)):
+            return None
+        if any(at >= len(body) or body[at] != value for at, value in self.starts):
+            return None
+        return body[self.at : self.at + self.size]
+
+
+@dataclass(frozen=True)
 class Layout:
     """How to read one model's status record."""
 
@@ -104,6 +123,7 @@ class Layout:
     request: bytes | None = None  # what to ask for the status with, if not protocol.STATUS_REQUESTS[0]
     silent_when_off: bool = False
     unlisted: str | None = None  # "all" or "state": what to read with it for models without a file, by record size
+    record: tuple[Place, ...] = ()
     own: bool = field(default=False, compare=False)  # the user's file
 
     def state_only(self) -> Layout:
@@ -140,7 +160,7 @@ def _offset(at: object, width: int, size: int, what: str) -> int:
     return at
 
 
-def _field(key: str, raw: object, size: int, kind: str | None = None) -> Field:
+def _field(key: str, raw: object, size: int, kind: str | None = None, own: bool = False) -> Field:
     _need(isinstance(raw, dict), f"{key} must be an object")
     extra = set(raw) - {"at", "first", "as", "mask", "values", "bit", "not", "inverted", "when", "name", "unit"}
     _need(not extra, f"{key}: unknown {', '.join(sorted(extra))}")
@@ -169,12 +189,15 @@ def _field(key: str, raw: object, size: int, kind: str | None = None) -> Field:
             _need(_KEY.fullmatch(key), f"{key!r} is not a setting's name: small letters, digits and _")
             _need("name" in raw, f"{key} is not a setting this version knows, so it needs a \"name\"")
             kind = found
-        elif kind == ERROR:
-            _need(found == TEXT or (found == NUMBER and not values), f"{key} must list the error codes")
         else:
-            _need(found == kind, f"{key} must be a {kind}, but is described as a {found}")
+            fits = found == TEXT or (found == NUMBER and not values) if kind == ERROR else found == kind
+            if not fits and own and "name" in raw:
+                kind = found  # the user's own setting, from before the integration had one with this key
+            else:
+                _need(fits, f"{key} must list the error codes" if kind == ERROR else f"{key} must be a {kind}, but is described as a {found}")
     _need(type(raw.get("inverted", False)) is bool, f"{key}: \"inverted\" is true or false")
-    _need("unit" not in raw or raw["unit"] in UNITS, f"{key}: \"unit\" must be one of {', '.join(UNITS)}")
+    _need(raw.get("unit", UNITS[0]) in UNITS, f"{key}: \"unit\" must be one of {', '.join(UNITS)}")
+    _need("unit" not in raw or kind == NUMBER, f"{key}: \"unit\" goes with numbers")
     flag_not = raw.get("not")
     _need(flag_not is None or (type(flag_not) is int and 0 <= flag_not <= 255), f"{key}: \"not\" is a number, 0 to 255")
     return Field(
@@ -188,15 +211,85 @@ def _merge(base: dict, raw: dict) -> dict:
     out = {**base, **{k: v for k, v in raw.items() if k not in ("fields", "extends")}}
     fields = raw.get("fields", {})
     _need(isinstance(fields, dict), "\"fields\" must be an object")
-    out["fields"] = {k: v for k, v in {**base.get("fields", {}), **fields}.items() if v is not None}
+    out["fields"] = {**base.get("fields", {}), **fields}  # with those that are null, which the next one up may have too
     return out
 
 
-def build(raw: object, base=None, own: bool = False) -> Layout:
-    """The layout a model file describes. `base` gives the contents of the file it extends."""
+def _places(raw: object, size: int) -> tuple[Place, ...]:
+    raw = [raw] if isinstance(raw, dict) else raw
+    _need(isinstance(raw, list) and 0 < len(raw) <= 8, "\"record\" says where the status is: {\"starts\": \"30 0A\", \"at\": 13}")
+    out = []
+    for item in raw:
+        _need(isinstance(item, dict) and {"starts", "at"} <= set(item) <= {"starts", "at", "size", "length"}, "\"record\" has \"starts\" and \"at\", and perhaps \"size\" and \"length\"")
+        _need(item.get("size", size) == size, f"\"record\": its size must be that of the file, {size}")
+        _need(type(item["at"]) is int and 0 <= item["at"] <= 4096, "\"record\": \"at\" must be a byte of the message")
+        length = item.get("length")
+        _need(length is None or (type(length) is int and item["at"] + size <= length <= 65535), "\"record\": the message is too short for the status")
+        out.append(Place(_pattern(item["starts"], 64, "record"), item["at"], size, length))
+    return tuple(out)
+
+
+def _pattern(raw: object, longest: int, what: str) -> tuple[tuple[int, int], ...]:
+    parts = raw.split() if isinstance(raw, str) else []
+    _need(parts and len(parts) <= longest, f"\"{what}\" needs bytes in hex, with ?? for any byte")
+    out = tuple((i, _byte(f"0x{p}", what)) for i, p in enumerate(parts) if p != "??")
+    _need(out, f"\"{what}\" can't be only ??")
+    return out
+
+
+def _check_samples(raw: object, layout: Layout) -> None:
+    """Records and what they say. They are only for tests and people, and have nothing but bytes and values of this file."""
+    _need(isinstance(raw, list) and len(raw) <= MAX_SAMPLES, "\"samples\" must be a list")
+    for number, item in enumerate(raw, 1):
+        what = f"sample {number}"
+        _need(isinstance(item, dict) and set(item) == {"data", "reads"}, f"{what} has \"data\" and \"reads\"")
+        data, reads = item["data"], item["reads"]
+        _need(
+            isinstance(data, str) and re.fullmatch(r"[0-9A-Fa-f]*", data) and len(data) == 2 * layout.size,
+            f"{what}: \"data\" must be a record of {layout.size} bytes in hex",
+        )
+        _need(isinstance(reads, dict) and reads, f"{what}: \"reads\" must say what the machine showed")
+        for key, value in reads.items():
+            _need(_known(layout, key, value), f"{what}: {str(key)[:40]!r} can't be {str(value)[:80]!r} with this file")
+
+
+def _known(layout: Layout, key: str, value: object) -> bool:
+    if key == "state":
+        return isinstance(value, str) and value in STATES
+    if key in ("remaining", "total"):
+        return type(value) is int and 0 <= value <= 0xFFFF and (key == "remaining" or layout.total is not None)
+    if (item := layout.fields.get(key)) is None:
+        return False
+    if item.kind == FLAG:
+        return type(value) is bool
+    if item.values is not None:
+        return type(value) in (int, str) and value in item.values.values()
+    return type(value) is int
+
+
+def build(raw: object, base=None, own: bool = False, left_out: list[str] | None = None) -> Layout:
+    """The layout a model file describes. `base` gives the contents of the file it extends. With `left_out`, a mistake in
+    one setting, or in something the machine can be read without, doesn't stop the rest: it is left out and listed there."""
+    try:
+        return _build(raw, base, own, left_out)
+    except (TypeError, AttributeError, KeyError, IndexError, OverflowError) as err:  # something else than what goes there
+        raise ModelError(f"it isn't put together like a model file ({err})") from err
+
+
+def _build(raw: object, base, own: bool, left_out: list[str] | None) -> Layout:
+    def part(make, *args, default=None):
+        try:
+            return make(*args)
+        except ModelError as err:
+            if left_out is None:
+                raise
+            left_out.append(str(err))
+            return default
+
     _need(isinstance(raw, dict), "the file must hold one JSON object")
-    extra = set(raw) - _TOP
-    _need(not extra, f"unknown {', '.join(sorted(map(str, extra)))}")
+    if extra := set(raw) - _TOP:
+        part(_need, False, f"unknown {', '.join(sorted(map(str, extra)))}")
+        raw = {key: value for key, value in raw.items() if key in _TOP}
     asks = raw.get("request") is not None
     raw = expand(raw, base)
     models = raw.get("models")
@@ -213,29 +306,37 @@ def build(raw: object, base=None, own: bool = False) -> Layout:
     for code, value in state.values.items():
         _need(value in STATES, f"state 0x{code:02X}: {value!r} is not one of {', '.join(STATES)}")
     overrides = []
+    for name in ("overrides", "ignore"):
+        _need(isinstance(raw.get(name, []), list), f"\"{name}\" must be a list")
     for item in raw.get("overrides", []):
         _need(isinstance(item, dict) and set(item) == {"state", "when"} and item["state"] in STATES, "\"overrides\" has a state and a when")
         overrides.append((item["state"], _conditions(item["when"], size, "overrides")))
-    ignore = []
-    for item in raw.get("ignore", []):
-        parts = item.split() if isinstance(item, str) else []
-        _need(parts and len(parts) <= size, "\"ignore\" lists records in hex, with ?? for any byte")
-        ignore.append(tuple((i, _byte(f"0x{p}", "ignore")) for i, p in enumerate(parts) if p != "??"))
-    _need(all(ignore), "\"ignore\" can't be only ??")
+    ignore = [_pattern(item, size, "ignore") for item in raw.get("ignore", [])]
     fields = raw.get("fields", {})
     _need(isinstance(fields, dict) and len(fields) <= 100, "\"fields\" must be an object")
     request = None
     if raw.get("request") is not None:
         _need(not (own and asks), "\"request\" is only for the files that come with the integration")
-        request = bytes.fromhex(raw["request"])
+        try:
+            request = bytes.fromhex(raw["request"])
+        except (TypeError, ValueError) as err:
+            raise ModelError("\"request\" must be hex") from err
     _need(raw.get("unlisted") in (None, "all", "state"), "\"unlisted\" is all or state")
-    return Layout(
+    # Somebody may have a "Status" of their own, but the integration's files are for everyone.
+    taken = [] if own else sorted({"state", "total", *FIXED["sensor"], *FIXED["binary_sensor"]} & fields.keys())
+    _need(not taken, f"{', '.join(taken)}: the integration works that out itself, so a setting can't be called that")
+    read = {key: part(_field, key, value, size, None, own) for key, value in fields.items() if value is not None}
+    layout = Layout(
         models[0], tuple(models), kind, _text(raw.get("name", models[0]), "\"name\""), size, state,
         _field("remaining", raw["remaining"], size, NUMBER),
-        _field("total", raw["total"], size, NUMBER) if raw.get("total") else None,
-        {key: _field(key, value, size) for key, value in fields.items()},
-        tuple(overrides), tuple(ignore), request, raw.get("silent_when_off") is True, None if own else raw.get("unlisted"), own,
+        part(_field, "total", raw["total"], size, NUMBER) if raw.get("total") else None,
+        {key: value for key, value in read.items() if value is not None},
+        tuple(overrides), tuple(ignore), request, raw.get("silent_when_off") is True, None if own else raw.get("unlisted"),
+        _places(raw["record"], size) if raw.get("record") is not None else (), own,
     )
+    if "samples" in raw:
+        part(_check_samples, raw["samples"], layout)
+    return layout
 
 
 def expand(raw: dict, base) -> dict:
@@ -245,9 +346,14 @@ def expand(raw: dict, base) -> dict:
         seen += 1
         parent = base(raw["extends"]) if base and isinstance(raw["extends"], str) else None
         _need(parent is not None and seen < 5, f"it extends {raw['extends']!r}, which isn't one of the integration's model files")
-        # The list of models and what goes with an unlisted one aren't passed on.
+        # The list of models, what goes with an unlisted one, and the samples aren't passed on.
         own = {**{k: None for k in ("unlisted",) if k in parent}, **raw}
-        raw = {**_merge(parent, own), **({"extends": parent["extends"]} if "extends" in parent else {})}
+        raw = {
+            **_merge({k: v for k, v in parent.items() if k != "samples"}, own),
+            **({"extends": parent["extends"]} if "extends" in parent else {}),
+        }
+    if seen:
+        raw["fields"] = {k: v for k, v in raw["fields"].items() if v is not None}
     return raw
 
 
@@ -259,6 +365,8 @@ class Library:
         self._built_in: dict[str, Layout] = {}  # by ThinQ model
         self._own: dict[str, Layout] = {}
         self._unlisted: dict[tuple[str, int], Layout] = {}
+        self.broken: dict[str, str] = {}  # by ThinQ model: why the user's file for it can't be used
+        self.partly: dict[str, list[str]] = {}  # by ThinQ model: what of the user's file can't be used
         for file in sorted(BUILT_IN.glob("*.json")):
             self._raw[file.stem] = json.loads(file.read_text(encoding="utf-8"))
         for raw in self._raw.values():
@@ -266,61 +374,151 @@ class Library:
             self._built_in.update(dict.fromkeys(layout.models, layout))
             if layout.unlisted:
                 self._unlisted[layout.kind, layout.size] = layout if layout.unlisted == "all" else layout.state_only()
+        for raw in self._raw.values():
+            raw.pop("samples", None)  # checked, and not needed to read anything
 
     def load_own(self, folder: Path) -> list[tuple[str, str]]:
-        """Read the user's files; returns those that can't be used, and why."""
-        problems = []
-        self._own.clear()
-        for file in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        """Read the user's files; returns those that can't be used, and why. The others count from now on, all at once."""
+        problems: list[tuple[str, str]] = []
+        own: dict[str, Layout] = {}
+        named: set[str] = set()  # those whose file has their name
+        broken: dict[str, str] = {}
+        partly: dict[str, list[str]] = {}
+        before = {id(layout): layout for layout in self._own.values()}.values()
+        try:
+            files = _files(folder)
+        except OSError as err:
+            files, problems = [], [(folder.name, str(err))]
+        for file in files:
+            raw, left_out = None, []
             try:
                 _need(file.stat().st_size <= MAX_FILE, "it is too big")
-                self.add_own(file.read_text(encoding="utf-8"))
+                raw = _parse(file.read_text(encoding="utf-8-sig"))
+                layout = build(raw, self._raw.get, own=True, left_out=left_out)
             except (OSError, ValueError) as err:
                 problems.append((file.name, str(err)))
+                models = raw.get("models") if isinstance(raw, dict) else None
+                broken.update({m: str(err) for m in (models if isinstance(models, list) else [file.stem]) if isinstance(m, str)})
+                continue
+            # The same as before stays the same, so that nothing happens to the machines it isn't about.
+            layout = next((old for old in before if old == layout), layout)
+            for model in layout.models:
+                if model not in named or file.stem == model:
+                    own[model], partly[model] = layout, left_out
+                if file.stem == model:
+                    named.add(model)
+        self._own = own
+        self.broken = {model: why for model, why in broken.items() if model not in own}
+        self.partly = {model: why for model, why in partly.items() if why}
         return problems
+
+    def check(self, text: str) -> Layout:
+        """The layout of a file that the user wants to use. Raises ModelError, also for what load_own would leave out."""
+        return build(_parse(text), self._raw.get, own=True)
 
     def add_own(self, text: str) -> Layout:
         """Raises ModelError."""
-        try:
-            raw = json.loads(text)
-        except (ValueError, RecursionError) as err:
-            raise ModelError(f"it isn't JSON: {err}") from err
-        layout = build(raw, self._raw.get, own=True)
+        layout = self.check(text)
         self._own.update(dict.fromkeys(layout.models, layout))
         return layout
 
-    def forget_own(self, model: str) -> None:
-        self._own.pop(model, None)
-
     def find(self, model: str | None) -> Layout | None:
         """The layout of a ThinQ model."""
-        return self._own.get(model or "") or self._built_in.get(model or "")
+        return next(iter(self.files(model)), None)
+
+    def files(self, model: str | None) -> list[Layout]:
+        """The user's file for a ThinQ model, then the integration's."""
+        return [files[model] for files in (self._own, self._built_in) if model in files]
+
+    def base(self, name: str) -> dict | None:
+        """The contents of one of the integration's files, which another one extends."""
+        return self._raw.get(name)
 
     def similar(self, kind: str, size: int) -> Layout | None:
         """For a model without a file: that of a model with a record of the same size, perhaps for the state only."""
         return self._unlisted.get((kind, size))
 
 
+def _parse(text: str) -> object:
+    try:
+        return json.loads(text)
+    except (ValueError, RecursionError) as err:
+        raise ModelError(f"it isn't JSON: {err}") from err
+
+
+def _files(folder: Path) -> list[Path]:
+    """Not the ones a Mac puts next to copied files (._name.json)."""
+    return sorted(file for file in folder.glob("*.json") if not file.name.startswith(".")) if folder.is_dir() else []
+
+
 def own_files(folder: Path, model: str) -> list[tuple[Path, dict]]:
-    """The user's files for a model, with their contents."""
+    """The user's files for a model, with their contents. The last one counts: the one that is named after the model, if
+    there is one (as in load_own)."""
     found = []
-    for file in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+    for file in _files(folder):
         try:
-            raw = json.loads(file.read_text(encoding="utf-8"))
+            raw = json.loads(file.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError, RecursionError):
             continue
         if isinstance(raw, dict) and isinstance(raw.get("models"), list) and model in raw["models"]:
             found.append((file, raw))
-    return found
+    return sorted(found, key=lambda item: item[0].stem == model)
 
 
 def take_out(files: list[tuple[Path, dict]], model: str) -> None:
     """Delete the files, or only the model from one that is for others too."""
     for file, raw in files:
         if models := [m for m in raw["models"] if m != model]:
-            write(file, json.dumps({**raw, "models": models}, indent=2, ensure_ascii=False) + "\n")
+            write(file, _pretty({**raw, "models": models}))
         else:
             file.unlink()
+
+
+def save(folder: Path, layout: Layout, text: str, base, replace: bool = False) -> tuple[Path, Path | None]:
+    """Keep a file that `check` has made the layout of. It is named after the model, which has only letters, digits, _ . and -.
+    What was in a file with this name and isn't taken over goes in one next to it, which is the second that is returned.
+    `replace`: the user was asked whether this may take its place, so the old one is kept whatever is in it."""
+    file, aside = folder / f"{layout.id}.json", None
+    new = _pretty(json.loads(text))
+    _need(len(new.encode()) <= MAX_FILE, "it is too big")
+    if file.is_file():
+        others = _of_others(file, layout, base)
+        rest = folder / f"{others['models'][0]}.json" if others else None
+        if replace or others is None or (rest and rest.exists()):
+            aside = _copy(file)
+        if rest and not rest.exists():
+            write(rest, _pretty(others))
+    write(file, new)
+    return file, aside
+
+
+def _of_others(file: Path, layout: Layout, base) -> dict | None:
+    """What a file has for other models than those of `layout`, empty if nothing. None if the setup app can't have known
+    what is in it, because the file couldn't be used: it has a mistake, or is for a status of another length."""
+    try:
+        raw = _parse(file.read_text(encoding="utf-8-sig"))
+        if build(raw, base, own=True).size != layout.size:
+            return None
+    except (OSError, ValueError):
+        return None
+    models = [model for model in raw["models"] if model not in layout.models]
+    return {**raw, "models": models} if models else {}
+
+
+def _copy(file: Path) -> Path:
+    """<name>.json.old, or .old-2 and so on. Files that end like this aren't read."""
+    names = (file.with_name(f"{file.name}.old{f'-{n}' if n > 1 else ''}") for n in range(1, 10_000))
+    aside = next(name for name in names if not name.exists())
+    try:
+        shutil.copy2(file, aside)
+    except OSError:
+        aside.unlink(missing_ok=True)
+        raise
+    return aside
+
+
+def _pretty(raw: object) -> str:
+    return json.dumps(raw, indent=2, ensure_ascii=False) + "\n"
 
 
 def write(file: Path, text: str) -> None:
@@ -331,6 +529,6 @@ def write(file: Path, text: str) -> None:
             out.write(text)
         os.chmod(temporary, 0o644)
         os.replace(temporary, file)
-    except OSError:
+    except (OSError, ValueError):  # a disk that is full, or text that can't be written
         Path(temporary).unlink(missing_ok=True)
         raise

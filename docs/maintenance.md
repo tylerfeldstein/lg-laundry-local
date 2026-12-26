@@ -27,6 +27,14 @@ Your machines stay connected to the same setup, so you don't have to set them up
 
 </details>
 
+## Update the setup app
+
+The setup app doesn't update itself. [Download it again](install.md#start-the-app), unzip it into a new folder, and install what it needs there.
+
+If you entered names under **Check its codes**, copy the folder `captures` from the old `setup-tool` folder into the new one before you
+start it. Everything you entered is in there. Home Assistant has the names in any case, but without that folder the app no longer knows
+which of them you checked at the machine.
+
 ## Add another machine
 
 Start the setup app, open the **Machines** step, and select **Set up another machine**. The other steps stay as they are.

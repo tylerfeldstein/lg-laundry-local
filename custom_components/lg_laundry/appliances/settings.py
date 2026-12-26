@@ -41,6 +41,9 @@ KINDS = {
     ),
 }
 
+# The entities that every appliance has, whatever its model.
+FIXED = {"sensor": ("status", "remaining", "cycle_time", "progress", "finishes_at"), "binary_sensor": ("running",)}
+
 STATES = (
     "off", "idle", "delayed", "detecting", "filling", "detergent", "pre_wash", "washing", "rinsing", "rinse_hold", "spinning",
     "drying", "cooling", "paused", "door_open_pause", "confirm_start", "done", "refreshing", "wrinkle_care", "error",

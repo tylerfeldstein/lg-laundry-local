@@ -5,12 +5,15 @@
     python3 dev/show.py dryer dryer.jsonl --model RV13D5JSD_D_US  # read it with this model's file
     python3 dev/show.py dryer dryer.jsonl --file mine.json        # or with one of your own
 
-The byte numbers are the "at" of the model files. A model without a file shows the bytes only.
+The byte numbers are the "at" of the model files. A model without a file shows the bytes only. When no message is known as a
+status, the last lines say which forms of messages there were, the likeliest one first, and the "record" that a model file
+needs to have the status read from it (docs/developers/protocol.md).
 """
 
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sys
@@ -23,6 +26,7 @@ package.__path__ = [str(ROOT / "custom_components/lg_laundry")]
 sys.modules["lg_laundry"] = package
 from lg_laundry import appliances  # noqa: E402
 from lg_laundry.appliances import protocol  # noqa: E402
+from lg_laundry.appliances.messages import Messages  # noqa: E402
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("kind", choices=[protocol.WASHER, protocol.DRYER])
@@ -33,7 +37,8 @@ parser.add_argument("--bytes", action="store_true", help="also list the record b
 args = parser.parse_args()
 
 library = appliances.Library()
-model = library.add_own(args.file.read_text(encoding="utf-8")).id if args.file else args.model
+model = library.add_own(args.file.read_text(encoding="utf-8-sig")).id if args.file else args.model
+heard, found = Messages(), False
 last_text = last = None
 for line in Path(args.recording).read_text().splitlines():
     row = json.loads(line)
@@ -41,12 +46,12 @@ for line in Path(args.recording).read_text().splitlines():
     if "cmd" in row:
         print(t, "message", row["cmd"])
         continue
-    found = appliances.record(row["data"])
-    if found is None or found[0] != args.kind:
-        body = protocol.frame(row["data"]) or b""
-        print(t, "other frame", body[:2].hex() or "(bad)", len(body), "bytes")
+    heard.hear(row["data"], datetime.fromtimestamp(0, timezone.utc) + timedelta(seconds=row["t"]), row["t"], 0)
+    if (rec := appliances.record_for(library.find(model), args.kind, row["data"])) is None:
+        body = protocol.content(row["data"])
+        print(t, "other message", "{}, {} bytes".format(*protocol.form(body)) if body else "(not hex)")
         continue
-    rec = found[1]
+    found = True
     layout = appliances.layout_for(library, args.kind, model, rec)
     status = appliances.decode(layout, rec) if layout else None
     if status is None:
@@ -61,3 +66,7 @@ for line in Path(args.recording).read_text().splitlines():
     if text != last_text or changed:
         print(t, text, ("|| " + changed) if changed else "")
     last_text, last = text, rec
+if not found:
+    print("\nNone of these is known as a status. The forms of messages, the likeliest first:")
+    for form in heard.likely(args.kind):
+        print(f"  {form.starts:<12} {form.length:>4} bytes, {form.count} times, {form.different} different. \"record\": {json.dumps(protocol.place(form.body))}")

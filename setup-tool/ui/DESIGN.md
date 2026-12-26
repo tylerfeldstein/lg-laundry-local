@@ -82,6 +82,9 @@ the parts of a task (`Form` and `Screen` do that), 48 around the panel's content
 - Going to another page is a link (`PageLink`), so it can be opened in a tab of its own. Doing something is a button.
 - At least 44 px high for buttons, fields, steps and choices. The way back has 32 px, and links in a line of text have none of it.
 - What opens says so (`aria-expanded`), and Escape closes _Options_ and gives the focus back.
+- A button that goes away when it is pressed gives the focus to what took its place, or to the heading above it
+  (`screens/codes/focus.ts`). A page that opens or closes gives it to the title.
+- What someone typed is never lost: it is there again after the page is loaded anew, and if it can't be saved.
 
 The rules behind this: [wizards](https://www.nngroup.com/articles/wizards/), [utility
 navigation](https://www.nngroup.com/articles/utility-navigation/), [icons](https://www.nngroup.com/articles/icon-usability/) and

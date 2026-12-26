@@ -45,7 +45,7 @@ type Page = (req: IncomingMessage, res: ServerResponse) => void
 
 /** The built page. */
 const built: Page = (req, res) => {
-  const path = normalize(new URL(req.url ?? '/', 'http://localhost').pathname)
+  const path = normalize(URL.parse(req.url ?? '/', 'http://localhost')?.pathname ?? '')
   const file = join(BUILT, path === '/' ? 'index.html' : path)
   const type = TYPES[extname(file)]
   if (!type || !file.startsWith(BUILT) || !existsSync(file)) return void res.writeHead(404).end()
@@ -81,10 +81,11 @@ export async function serve(
   const engine = new Engine(`http://${host}/`, parts)
   const page = dev ? await live(server) : built
 
-  server.on('request', async (req, res) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
     // A name that leads here, instead of the address, would let another site's page in.
     if (req.headers.host !== host) return res.writeHead(403).end()
-    const url = new URL(req.url ?? '/', `http://${host}`)
+    const url = URL.parse(req.url ?? '/', `http://${host}`)
+    if (!url) return res.writeHead(400).end()
     const answer = (status: number, said?: unknown) => {
       res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(said === undefined ? undefined : JSON.stringify(said))
@@ -113,9 +114,8 @@ export async function serve(
       }
       if (name === 'sign-in') return answer(200, { go: await engine.enter(String(input.url ?? '')) })
       if (name === 'certificate') return answer(200, await engine.certificate())
-      if (name === 'share') return answer(200, engine.share())
-      if (name === 'answer') engine.answer(input)
-      else if (name === 'cancel') engine.cancel()
+      if (name === 'share') return answer(200, engine.share(input))
+      if (name === 'cancel') engine.cancel()
       else if (name === 'quit') {
         if (engine.busyWithAppliance)
           return answer(409, { message: 'The appliance is being set up. This takes a few seconds.' })
@@ -131,6 +131,14 @@ export async function serve(
       else failure('failed', 'Failed on a request of the page', e, { job: name })
       answer(409, { message: (e as Error).message, help: (e as { code?: string }).code ?? '' })
     }
+  }
+  // Any website can send a request here, even if it doesn't get an answer. So none may end the setup, whatever is in it.
+  server.on('request', (req, res) => {
+    handle(req, res).catch((e) => {
+      failure('failed', 'Failed on a request', e)
+      if (!res.headersSent) res.writeHead(500)
+      res.end()
+    })
   })
   return { server, engine, url: `http://${host}/#${key}` }
 }
