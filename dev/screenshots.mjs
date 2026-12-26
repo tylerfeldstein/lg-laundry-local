@@ -87,7 +87,12 @@ const byHand = (page) => page.run(`await pick("I copy it myself"); await press("
 const direct = (page) => page.run(`await pick("Home Assistant itself"); await pick("192.168.1.20"); await press("Test it"); await title("connection works");`);
 
 const browser = await chrome();
-const slow = setTimeout(() => { console.error("gave up after two minutes"); process.exit(1); }, 120_000);
+const end = async () => {
+  // One walk that fails leaves the others in the middle.
+  for (const server of servers) server.kill();
+  await browser.close();
+};
+const slow = setTimeout(async () => { console.error("gave up after two minutes"); await end(); process.exit(1); }, 120_000);
 try {
   await Promise.all([
     // From start to finish
@@ -177,7 +182,5 @@ try {
   ]);
 } finally {
   clearTimeout(slow);
-  // One walk that fails leaves the others in the middle.
-  for (const server of servers) server.kill();
-  await browser.close();
+  await end();
 }
