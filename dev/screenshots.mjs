@@ -4,7 +4,7 @@
 //     cd setup-tool && pnpm install && pnpm build && cd ..
 //     node dev/screenshots.mjs           needs Google Chrome (CHROME=/path/to/chrome for another place)
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -30,12 +30,15 @@ const HELPERS = `
     if (b.bottom <= a.top) throw new Error("these are in the wrong order: " + first.textContent.slice(0, 40) + " / " + last.textContent.slice(0, 40));
     return { getBoundingClientRect: () => new DOMRect(p.left + 16, a.top - 24, p.width - 32, b.bottom - a.top + 48) }; };`;
 
-const servers = [];
+const servers = [], answers = mkdtempSync(join(tmpdir(), "laundry-pictures-"));
 
 /** One walk through the setup, with its own server and page. */
 async function walk(browser, port, pretend, steps) {
+  // What is entered is kept there, and must not be there the next time.
+  const kept = join(answers, `${port}`);
+  mkdirSync(kept);
   const server = spawn(process.execPath, [join(root, "setup-tool/tests/pretend.ts")],
-    { env: { ...process.env, PRETEND: pretend, THINQ_PORT: `${port}`, THINQ_KEY: "pictures", THINQ_NO_BROWSER: "1", THINQ_CAPTURES_DIR: tmpdir() }, stdio: "ignore" });
+    { env: { ...process.env, PRETEND: pretend, THINQ_PORT: `${port}`, THINQ_KEY: "pictures", THINQ_NO_BROWSER: "1", THINQ_CAPTURES_DIR: kept }, stdio: "ignore" });
   servers.push(server);
   try {
     const { browserContextId } = await browser.send(undefined, "Target.createBrowserContext");
@@ -91,6 +94,7 @@ const end = async () => {
   // One walk that fails leaves the others in the middle.
   for (const server of servers) server.kill();
   await browser.close();
+  rmSync(answers, { recursive: true, force: true, maxRetries: 5 });
 };
 const slow = setTimeout(async () => { console.error("gave up after two minutes"); await end(); process.exit(1); }, 120_000);
 try {
