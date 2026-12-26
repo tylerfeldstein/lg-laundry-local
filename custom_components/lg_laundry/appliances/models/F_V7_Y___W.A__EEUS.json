@@ -1,0 +1,31 @@
+{
+  "models": [
+    "F_V7_Y___W.A__EEUS"
+  ],
+  "name": "LG front-load washer",
+  "kind": "washer",
+  "size": 39,
+  "source": "Read from the machine by its owner, one position of the dial at a time. The states are those of F_V8_Y___W.B_2QEUK, whose record has the same order two bytes earlier.",
+  "notes": "Two codes of the dial have no name yet: 0x12, which is the drum cleaning on related models, and 0x20, which is Delicates or Perm. Press. 0x0E is the Downloaded position, which is Rinse+Spin until another course is downloaded.",
+  "state": {
+    "at": 2,
+    "values": {
+      "0x00": "off", "0x01": "idle", "0x02": "paused", "0x03": "delayed", "0x04": "detecting",
+      "0x06": "washing", "0x07": "rinsing", "0x08": "spinning", "0x09": "drying", "0x0A": "done",
+      "0x0B": "cooling", "0x0C": "rinse_hold", "0x0E": "refreshing", "0x0F": "refreshing",
+      "0x10": "idle", "0x12": "error"
+    }
+  },
+  "remaining": {"at": 3, "as": "h:m"},
+  "total": {"at": 5, "as": "h:m"},
+  "fields": {
+    "course": {
+      "at": 7,
+      "values": {
+        "0x05": "bulky_large", "0x07": "normal", "0x08": "sportswear", "0x0E": "rinse_spin",
+        "0x10": "sanitary", "0x17": "drain_spin", "0x1B": "hand_wool", "0x22": "speed_wash",
+        "0x25": "heavy_duty", "0x2C": "baby_wear", "0x2D": "allergiene"
+      }
+    }
+  }
+}

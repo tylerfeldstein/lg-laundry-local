@@ -63,6 +63,7 @@ class Appliance:
     asked_at: float = 0.0  # time.monotonic() of the latest status request
     request: int = 0  # which of protocol.STATUS_REQUESTS it is asked with, if its model file doesn't say
     layout: appliances.Layout | None = None  # how its status is read
+    read_with: appliances.Layout | None = None  # the same, once a record was
     deploy_tries: int = 0  # reconnects forced since the last deploy
     thinq_model: str | None = None  # what it says it is
     info: dict = field(default_factory=dict)  # appInfo of the latest registration, for diagnostics
@@ -105,7 +106,7 @@ class Hub:
         # The ThinQ model it had last time, until it registers.
         device = _device(dr.async_get(self.hass), appliance)
         appliance.thinq_model = device.model_id if device else None
-        self._set_layout(appliance, self.models.find(appliance.thinq_model))
+        self._expect_layout(appliance)
 
     @callback
     def async_configure(self, configured: dict[str, Appliance]) -> None:
@@ -125,7 +126,7 @@ class Hub:
                 appliance.records.clear()
             appliance.name, appliance.type, appliance.model = new.name, new.type, new.model
             know(did, appliance.type)
-            self._set_layout(appliance, self.models.find(appliance.thinq_model))
+            self._expect_layout(appliance)
             if appliance.unread:  # what it said before it was configured
                 data, appliance.unread = appliance.unread, ""
                 self._frame(appliance, data)
@@ -240,19 +241,34 @@ class Hub:
 
     def _read(self, appliance: Appliance, rec: bytes) -> None:
         layout = appliances.layout_for(self.models, appliance.type, appliance.thinq_model, rec)
-        if layout is None:
+        file = self.models.find(appliance.thinq_model)
+        if file is not None and file is not layout and file.kind == appliance.type:
+            appliance.warn_once(
+                "size", "model_file_unfit", "This model has a model file, but it is for a status of another length, so it isn't used. "
+                f"The decoding tool can make one that fits: {HELP}", file=file.id, own=file.own, file_size=file.size, size=len(rec),
+                like=layout.id if layout else None, record=rec.hex(),
+            )
+            if layout is None:
+                return
+        elif layout is None:
             appliance.warn_once(
                 "layout", "unknown_layout", "No model file describes this appliance's status, so its entities stay unknown. The "
                 f"decoding tool can make one: {HELP}", size=len(rec), record=rec.hex(),
             )
             return
-        if appliance.thinq_model and appliance.thinq_model not in layout.models:
+        elif appliance.thinq_model and appliance.thinq_model not in layout.models:
             appliance.warn_once(
                 "model", "unlisted_model", "There is no model file for this model. It is read like a similar one; if a value "
                 f"is wrong or missing, the decoding tool can make a file for it: {HELP}",
                 like=layout.id, reads="everything" if layout.fields else "state and times", size=len(rec),
             )
         self._set_layout(appliance, layout)
+        if layout is not appliance.read_with:
+            appliance.read_with = layout
+            log.info(
+                "layout", "Reading the appliance with a model file", appliance.did, file=layout.id,
+                own=layout.own, settings=len(layout.fields),
+            )
         status = appliances.decode(layout, rec)
         if status is None:
             return
@@ -277,12 +293,15 @@ class Hub:
             appliance.status = status
             async_dispatcher_send(self.hass, signal(appliance.did))
 
+    def _expect_layout(self, appliance: Appliance) -> None:
+        """The settings of its model are there before its first record, which then tells whether the file fits."""
+        if appliance.records:
+            self._read(appliance, appliance.records[-1][2])
+        else:
+            self._set_layout(appliance, self.models.find(appliance.thinq_model))
+
     def _set_layout(self, appliance: Appliance, layout: appliances.Layout | None) -> None:
         if layout is not None and layout is not appliance.layout and layout.kind == appliance.type:
-            log.info(
-                "layout", "Reading the appliance with a model file", appliance.did, file=layout.id,
-                own=layout.own, settings=len(layout.fields),
-            )
             appliance.layout = layout
             async_dispatcher_send(self.hass, layout_signal(appliance.did))
 
@@ -294,7 +313,7 @@ class Hub:
         device = _device(registry, appliance)
         if device is not None and appliance.thinq_model and device.model_id != appliance.thinq_model:
             registry.async_update_device(device.id, model_id=appliance.thinq_model)
-        self._set_layout(appliance, self.models.find(appliance.thinq_model))
+        self._expect_layout(appliance)
 
     @callback
     def async_models_changed(self) -> None:

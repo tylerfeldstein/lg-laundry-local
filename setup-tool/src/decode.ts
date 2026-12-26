@@ -127,7 +127,7 @@ async function main(argv: string[]): Promise<void> {
   )
   if (!result.file)
     throw new Error(
-      `not found: ${result.missing.join(', ')}. Without these there is no model file. Run it again with --fresh`,
+      `not found: ${result.missing.join(', ')}. Without these there is no model file. Run it again: it keeps your answers, and asks only for what is missing`,
     )
   const file = join(config.capturesDir, `${model.replace(/[^\w.-]/g, '_')}.json`)
   writeFileSync(file, `${JSON.stringify(result.file, null, 2)}\n`)

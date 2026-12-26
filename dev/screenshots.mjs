@@ -112,6 +112,15 @@ try {
       await run(`await fill("Phone or tablet", "phone"); await press("Play a sample"); await press("next stage"); await until(() => by("main li", "Rinsing")?.innerText.includes("This is on"), "the next stage");`);
       await shot("sample", `rows(by("main h2", "Try it on"), by("main button", "Finish the cycle"))`);
     }),
+    // A machine that is read like a similar one, but only its status and times
+    walk(browser, 5295, "state-only", async (page) => {
+      const { run, shot } = page;
+      await signIn(page); await byHand(page); await direct(page);
+      await run(`await press("Continue"); await pick("AdGuard Home"); await fill("User name", "admin"); await fill("Password", "not-a-password"); await press("Add the record"); await title("DNS record works");`);
+      await run(`await press("Continue"); await fill("Name of your Wi-Fi", "Home Wi-Fi"); await fill("Password", "not-a-password"); await fill("Security", "WPA2_PSK"); await press("Use this Wi-Fi"); await title("Connect your"); await pick("LGE_"); await press("Set this machine up"); await title("Name your machine"); await fill("Name", "Washer"); await press("Add it to Home Assistant"); await title("is connected");`);
+      await run(`await press("Check its codes"); await title("What Washer reports"); await until(() => by("main h2", "Add its courses"), "the section");`);
+      await shot("codes-similar", `rows(by("h2", "What it reports now"), by("main button", "Add them"))`);
+    }),
     // A reverse proxy that Home Assistant doesn't trust yet, and a broker
     walk(browser, 5292, "docker,untrusted", async (page) => {
       const { run, shot } = page;

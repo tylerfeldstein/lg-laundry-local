@@ -52,7 +52,7 @@ export type CodesState = {
 } & Look
 /** Working out what isn't known. `step` is null while the machine is being read, and `result` is there at the end. */
 export type DecodingState = {
-  what: 'all' | 'more'
+  what: 'all' | 'panel' | 'more'
   parts: string[]
   part: string
   done: string[]
@@ -60,7 +60,8 @@ export type DecodingState = {
   notes: { tone: 'good' | 'bad'; text: string }[]
   /** What was entered for the setting so far. */
   had: string[]
-  result: { usable: boolean; found: string[]; missing: string[]; unsure: boolean } | null
+  /** `kept`: the answers are, and going on asks only for what is missing. */
+  result: { usable: boolean; found: string[]; missing: string[]; unsure: boolean; kept: boolean } | null
 }
 
 /** A made-up cycle on an iOS device. `steps` is empty with an LG Laundry that plays all of it by itself. */

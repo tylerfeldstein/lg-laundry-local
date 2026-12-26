@@ -1,7 +1,7 @@
 // The whole setup in the browser without Home Assistant, a DNS server or an appliance, to work on the page:
 //   node tests/pretend.ts        or, with hot reload:   node src/web/dev.ts tests/pretend.ts
 // PRETEND picks what goes wrong or differs, separated by commas: no-home, not-admin, old, docker, yaml, proxy, port,
-// untrusted (with old-proxy-list: before 2026.12), new-model, unreadable, silent, no-record, other-dns, unifi, by-hand, two, not-arrived, no-phone,
+// untrusted (with old-proxy-list: before 2026.12), new-model, state-only, unreadable, silent, no-record, other-dns, unifi, by-hand, two, not-arrived, no-phone,
 // reconnects (at the end), and for the sample cycle: old-sample, no-card, silent-phone.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { type Check, Problem } from '../src/check.ts'
@@ -36,7 +36,8 @@ const now: Overview = {
 const machines: Machine[] = []
 
 // The washer's panel. Its spin has a code that no model file has, and its course too after a while.
-const WASHER = 'F3P2CYUBE__'
+// With state-only it is of a model that is read like this one, but only its state and times.
+const WASHER = has('state-only') ? 'T1789EFH_F' : 'F3P2CYUBE__'
 const panel = new Simulated(knownModels().find((m) => m.models[0] === WASHER) as ModelFile, 1)
 const records: { number: number; time: string; data: string }[] = []
 const report = () => {
@@ -59,7 +60,7 @@ const codes = {
   ownModel: async () => own,
   forgetModel: async () => {
     own = null
-    for (const m of machines) Object.assign(m, { own_file: false, listed: !has('new-model') })
+    for (const m of machines) Object.assign(m, { own_file: false, listed: !has('new-model') && !has('state-only') })
   },
 }
 if (!has('silent')) {
@@ -109,14 +110,14 @@ const home = (address: string, client: string) =>
           id,
           name,
           type,
-          model: has('new-model') || has('unreadable') ? 'T1889EFHUW' : WASHER,
+          model: has('new-model') || has('state-only') || has('unreadable') ? 'T1889EFHUW' : WASHER,
           prefix: name.toLowerCase(),
           connected: !has('slow'),
           state: 'washing',
           remaining: 42,
           total: 68,
           model_file: has('unreadable') ? null : WASHER,
-          listed: !has('new-model') && !has('unreadable'),
+          listed: !has('new-model') && !has('state-only') && !has('unreadable'),
           own_file: false,
         })
       const added = machines.find((m) => m.id === id)

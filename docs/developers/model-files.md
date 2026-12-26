@@ -61,5 +61,6 @@ and may have
 The settings with a name of their own are in `appliances/settings.py`, and their values in `translations/en.json`. A value
 that isn't there, such as `Nonna's Quilt`, is shown as it is.
 
-A mistake in a file of yours is in the log as `model_file_unusable`, with the reason. After a change by hand, restart Home
+A mistake in a file of yours is in the log as `model_file_unusable`, with the reason. If its `size` isn't that of the machine's
+records, the file isn't used, and the log has `model_file_unfit` with both sizes. After a change by hand, restart Home
 Assistant.

@@ -183,18 +183,25 @@ describe('naming', () => {
 })
 
 /** Answers the questions as someone at the panel does. */
-async function play({ panel, codes, cycle }: ReturnType<typeof start>, what: 'all' | 'more', names: string[] = []) {
+async function play(
+  { panel, codes, cycle }: ReturnType<typeof start>,
+  what: 'all' | 'panel' | 'more',
+  names: string[] = [],
+  again = false,
+  about: (part: string) => void = () => {},
+) {
   let starts = 0
   let last: DecodingState | null = null
   const seen = new Set<number>()
   const left = [...names]
   await codes.decode(
     what,
-    false,
+    again,
     (now) => {
       last = now
       const { step } = now ?? {}
       if (!step || seen.has(step.n)) return
+      about(now?.part ?? '')
       seen.add(step.n)
       void (async () => {
         const answer =
@@ -241,6 +248,51 @@ describe('working it out', () => {
     await codes.use()
     expect(own()).toMatchObject({ models: ['NEW_DRYER'], state: { at: dryer.state.at }, fields: { course: { at: 5 } } })
     expect(now().known).toBe('own')
+  }, 40_000)
+
+  // A 24-inch dryer of a model without a file is read like another one, but only its state and times.
+  const like = modelFile('RC90U2_WW') as { name: string; file: ModelFile }
+  it('adds the courses and settings of a model that is read like a similar one, without a cycle', async () => {
+    const real = knownModels().find((m) => m.models[0] === 'RC90V9_USA') as ModelFile
+    const home = start(real, { model: 'NEW_DRYER', model_file: 'RC90U2_WW', listed: false })
+    const { codes, own, now } = home
+    await codes.open()
+    expect(now()).toMatchObject({ known: 'similar', fits: true })
+    expect(now().readings.map((r) => r.key)).not.toContain('course')
+    const end = await play(home, 'panel')
+    expect(end?.parts).not.toContain('cycle')
+    expect(end?.result).toMatchObject({ usable: true, missing: [] })
+    await codes.use()
+    const file = whole(own() as ModelFile)
+    expect(file.models).toEqual(['NEW_DRYER'])
+    expect(file.state).toEqual(like.file.state)
+    expect(file.fields.course?.values).toMatchObject({ '0x04': 'bulky_large', '0x0E': 'heated_dry' })
+    // The other model's settings are still not taken for this one's.
+    expect(Object.keys(file.fields).sort()).toEqual(['course', 'dry_level'])
+    expect(now().known).toBe('own')
+  }, 40_000)
+
+  it('asks only for the cycle again when that went wrong', async () => {
+    const home = start(dryer, { model: 'NEW_DRYER', model_file: null, listed: false })
+    const { panel, cycle, codes, own, now } = home
+    await codes.open()
+    // Pause does nothing, so that nothing tells what the machine is doing.
+    const ask = panel.ask.bind(panel)
+    panel.ask = async (q, step) => (step.do === 'start' || step.do === 'pause' ? '' : ask(q, step))
+    const failed = await play(home, 'all')
+    expect(failed?.result).toMatchObject({ usable: false, kept: true })
+    expect(failed?.result?.found).toContain('Course')
+    expect(own()).toBeNull()
+    await codes.poll()
+    expect(now().resumable).toBe(true)
+    panel.ask = ask
+    cycle.runs = false
+    const asked: string[] = []
+    const end = await play(home, 'all', [], true, (part) => asked.push(part))
+    expect([...new Set(asked)]).toEqual(['cycle'])
+    expect(end?.result).toMatchObject({ usable: true, missing: [] })
+    await codes.use()
+    expect(own()).toMatchObject({ state: { at: dryer.state.at }, fields: { course: { at: 5 } } })
   }, 40_000)
 
   it('stops when the user stops it', async () => {

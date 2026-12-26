@@ -95,10 +95,11 @@ use `docker logs`.
 | `not_deployed` | warning | It registers but doesn't get to `deploy` |
 | `state` | info | Its state changed |
 | `off` | info | It answers nothing after registering, which means that it is off |
-| `layout` | info | The model file it is read with |
+| `layout` | info | The model file it is read with, once a status was read with it |
 | `new_appliance` | warning | It isn't added yet. You can do that in the **Machines** step of the setup app, or with the lines in Home Assistant's notifications |
 | `wrong_type`, `not_laundry` | warning | It is another kind of appliance than configured, or neither a washer nor a dryer |
 | `unknown_layout`, `unlisted_model` | warning | Its model has no file yet, see [Add your model](other-models.md) |
+| `model_file_unfit` | warning | There is a model file for its model, but for a status of another length, so it isn't used. `file_size` is what the file says, and `size` what the machine sends |
 | `unknown_state`, `unknown_value` | warning | A code its model file doesn't list |
 | `model_file` | info | The setup app or the decoding tool saved a model file |
 | `model_file_removed` | info | The names that were given in the setup app were taken out again |

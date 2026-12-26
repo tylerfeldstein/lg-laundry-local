@@ -6,7 +6,7 @@ import { config } from '../config.ts'
 import { build, type Session } from '../decoding/build.ts'
 import { added, look, named, ownFile, type Status } from '../decoding/codes.ts'
 import { clockBytes } from '../decoding/find.ts'
-import { Guide, PARTS, type Step } from '../decoding/guide.ts'
+import { Guide, PANEL_PARTS, PARTS, type Step } from '../decoding/guide.ts'
 import { bytes, LiveMachine } from '../decoding/live.ts'
 import { type FieldFile, knownModels, lookUp, type ModelFile, modelFile, names, whole } from '../decoding/models.ts'
 import { type HomeAssistant, type Machine, Refused } from './home.ts'
@@ -165,9 +165,12 @@ export class Codes {
     this.tell()
   }
 
-  /** `all`: everything, from nothing. `more`: only settings and buttons that the file doesn't have. */
+  /**
+   * `all`: everything, from nothing. `panel`: the courses and settings of a model whose state and times are read like
+   * another one's. `more`: only settings and buttons that the file doesn't have.
+   */
   async decode(
-    what: 'all' | 'more',
+    what: DecodingState['what'],
     again: boolean,
     show: (now: DecodingState | null) => void,
     signal: AbortSignal,
@@ -189,7 +192,7 @@ export class Codes {
       done: [],
     }
     const { now } = this
-    if (what === 'more' && now) {
+    if (what !== 'all' && now) {
       const times = [now.remaining, now.total, ...Object.values(now.fields)].filter(
         (f): f is FieldFile & { as: 'h:m' } => ['h:m', 'be16', 'le16'].includes(f?.as ?? ''),
       )
@@ -198,16 +201,16 @@ export class Codes {
       )
       session.taken = [...times.flatMap((f) => clockBytes({ at: f.at, as: f.as })), ...single.map((f) => f.at)]
     }
-    if (what === 'all' && again && existsSync(this.session)) {
+    if (what !== 'more' && again && existsSync(this.session)) {
       const old = JSON.parse(readFileSync(this.session, 'utf8')) as Session
       if (old.model === this.model && old.size === size) session = old
     }
     const keep = () => {
-      if (what !== 'all') return
+      if (what === 'more') return
       mkdirSync(config.capturesDir, { recursive: true })
       writeFileSync(this.session, JSON.stringify(session))
     }
-    const parts = what === 'all' ? PARTS(kind) : ['more', 'options']
+    const parts = { all: PARTS(kind), panel: PANEL_PARTS(kind), more: ['more', 'options'] }[what]
     let notes: DecodingState['notes'] = []
     let had: string[] = []
     let about = ''
@@ -245,14 +248,19 @@ export class Codes {
       await guide.run(parts)
       const { file, fields, found, missing, unsure } = build(session, known, today())
       this.result = what === 'all' ? { ...(file ? { file } : {}), fields } : { fields }
+      const needed: Record<string, string | undefined> = {
+        state: words.sensor.status?.name,
+        'time remaining': words.sensor.remaining?.name,
+      }
       const title = (key: string) =>
-        session.labels[key] ?? words.sensor[key]?.name ?? words.binary_sensor[key]?.name ?? key
+        needed[key] ?? session.labels[key] ?? words.sensor[key]?.name ?? words.binary_sensor[key]?.name ?? key
       tell(null, {
         usable: what === 'all' ? !!file : found.length > 0,
         found: found.map(title),
-        // In this one nothing was asked about the state and the times.
+        // In the others nothing was asked about the state and the times.
         missing: missing.filter((k) => what === 'all' || !['state', 'time remaining'].includes(k)).map(title),
         unsure: unsure.length > 0,
+        kept: what === 'all' && !file,
       })
     } finally {
       this.answers = undefined

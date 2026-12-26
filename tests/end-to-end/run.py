@@ -267,6 +267,11 @@ def model_file(home: Home) -> None:
         "remaining": {"at": 1, "as": "h:m"},
         "fields": {"course": {"at": 3, "values": {"0x01": "Cotton + Extra"}}, "water_level": {"at": 5, "name": "Water level"}},
     }
+    # One for a status of another length says so, and isn't in the log as the file the machine is read with.
+    home.api("POST", "/api/lg_laundry/model", {**file, "size": 47})
+    until(lambda: "| model_file_unfit |" in home.logs(), 40, "the warning about a model file that doesn't fit")
+    assert not [x for x in home.logs().splitlines() if "| layout |" in x and "file=ODD_MODEL" in x]
+    assert home.state("sensor.odd_dryer_status") == "unknown"
     saved = home.api("POST", "/api/lg_laundry/model", file)
     assert saved == {"file": "lg_laundry_models/ODD_MODEL.json"}, saved
     expect(home, "sensor.odd_dryer_status", "drying")

@@ -151,8 +151,16 @@ same record). Remote Start isn't in this dryer's record: the DLEX4000W has it at
 dryer is the drum.
 
 **24-inch dryers** (`RC90U2_WW`, `RC90V9_WW`) send `00 19` + 25 bytes. State, remaining time and cycle time are at the
-same place, `[9]` is the part of the cycle (5 = cooling), and the settings use other codes, so only state and times are
-read. From rethink (`cloud/devices/RC90U2_WW.ts`), tested with its captures.
+same place, `[9]` is the part of the cycle (5 = cooling), and the settings use other codes, so for a model without a file
+only state and times are read. From rethink (`cloud/devices/RC90U2_WW.ts`), tested with its captures.
+
+The American one (`RC90V9_USA`, DLHC1455W) has the same record with the courses of its own dial at `[5]`, which its owner read
+one by one. Its on and off options haven't been looked at. They aren't where the 27-inch dryers have them: at `[14]` and `[15]`
+these dryers send `0x08` and `0x04` while nothing is switched on, which would be Damp Dry Signal and Turbo Steam there.
+
+**American front-loader** (`F_V7_Y___W.A__EEUS`) sends 39 bytes, in the order of the 37-byte European front-loaders
+(`F_V8_Y___W.B_2QEUK`) but two bytes later: state at `[2]`, remaining time at `[3]`, cycle time at `[5]`, course at `[7]`. Most
+course codes mean the same on both. `0x12` and `0x20` have no name yet.
 
 ## Mapping a new model or code
 

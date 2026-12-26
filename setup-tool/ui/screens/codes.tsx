@@ -46,10 +46,14 @@ export function Codes() {
   return decoding ? <Decoding codes={codes} now={decoding} /> : <Overview codes={codes} />
 }
 
+/** Read like a similar model, whose courses and settings may have other codes, so they are left out. */
+const isBare = (codes: CodesState) => !codes.readings.some((r) => r.key === 'course')
+
 function Overview({ codes }: { codes: CodesState }) {
   const close = useJob('codes')
   const state = codes.readings.find((r) => r.key === 'state')
   const readable = codes.known !== 'no' && codes.fits
+  const bare = readable && isBare(codes)
   return (
     <Screen title={`What ${codes.name} reports`} lead={LEADS[codes.known](codes)}>
       <LiveMachine
@@ -65,7 +69,8 @@ function Overview({ codes }: { codes: CodesState }) {
         </p>
       ) : (
         <>
-          {readable && <Unknown codes={codes} />}
+          {/* A course without a name wouldn't be there as long as the courses aren't read. */}
+          {readable && (!bare || codes.unnamed.length > 0) && <Unknown codes={codes} />}
           {readable && <Readings codes={codes} />}
           <Missing codes={codes} readable={readable} />
           <Share codes={codes} />
@@ -258,6 +263,7 @@ function Readings({ codes }: { codes: CodesState }) {
 function Missing({ codes, readable }: { codes: CodesState; readable: boolean }) {
   const decode = useJob('decode')
   const all = (again: boolean) => decode.start({ what: 'all', again })
+  const bare = readable && isBare(codes)
   const everything = (
     <Actions>
       {codes.resumable && (
@@ -274,6 +280,45 @@ function Missing({ codes, readable }: { codes: CodesState; readable: boolean }) 
       </Button>
     </Actions>
   )
+  if (bare)
+    return (
+      <Section title="Add its courses and settings">
+        <p className="max-w-text">
+          LG Laundry reads only the status and the times of this machine. Its courses and settings may have other codes
+          than those of the similar model. This page tells you what to press, and asks what the machine’s display shows.
+          It takes about half an hour, without running a cycle, and you can stop at any time and go on later.
+        </p>
+        <p className="max-w-text">It only reads, so you press everything on the machine yourself.</p>
+        <Actions>
+          {codes.resumable && (
+            <Button kind="main" disabled={decode.blocked} onClick={() => decode.start({ what: 'panel', again: true })}>
+              Go on where you stopped
+            </Button>
+          )}
+          <Button
+            kind={codes.resumable ? 'plain' : 'main'}
+            disabled={decode.blocked}
+            onClick={() => decode.start({ what: 'panel', again: false })}
+          >
+            {codes.resumable ? 'Start over' : 'Add them'}
+          </Button>
+        </Actions>
+        <div className="border-t border-line">
+          <More title="The status or the times are wrong">
+            <p>
+              Then this model uses other codes than LG Laundry expects, and you can work out all of them from the start.
+              That needs one empty cycle at the end.
+            </p>
+            <Actions>
+              <Button disabled={decode.blocked} onClick={() => all(false)}>
+                Work out all of its codes
+              </Button>
+            </Actions>
+          </More>
+        </div>
+        <Failure of={['decode']} problem={decode.problem} />
+      </Section>
+    )
   return (
     <Section title={readable ? 'If something is missing' : 'Work out its codes'}>
       {readable ? (

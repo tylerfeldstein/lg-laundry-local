@@ -159,6 +159,30 @@ def test_24_inch_dryer(frame, expected):
     assert read(protocol.DRYER, frame, "RC90V9_WW").value("course") is not None
 
 
+def test_american_24_inch_dryer():
+    """Its record is that of the other 24-inch dryers, with the courses and dry levels of its own panel."""
+    status = read(protocol.DRYER, RC90V9_DRYING, "RC90V9_USA")
+    assert (status.state, status.remaining, status.total) == ("drying", 156, 180)
+    assert status.value("course") == "normal"
+    assert status.value("dry_level") is None and status.settings["dry_level"].code == 4, "its Very isn't known yet"
+    assert read(protocol.DRYER, RC90V9_COOLING, "RC90V9_USA").state == "cooling"
+    # Settings that nobody has seen on this model aren't shown.
+    assert set(status.settings) == {"course", "dry_level", "error"}
+
+
+def test_american_front_loader():
+    """A made-up record: the order of the other front-loaders, two bytes later."""
+    layout = LIBRARY.find("F_V7_Y___W.A__EEUS")
+    rec = bytearray(layout.size)
+    rec[2:8] = bytes([0x06, 0, 48, 1, 5, 0x05])
+    status = appliances.decode(layout, bytes(rec))
+    assert (status.state, status.remaining, status.total, status.value("course")) == ("washing", 48, 65, "bulky_large")
+    for code in (0x12, 0x20):  # not named, because it isn't certain what they are
+        rec[7] = code
+        assert appliances.decode(layout, bytes(rec)).value("course") is None
+    assert LIBRARY.similar(protocol.WASHER, 39) is None, "nothing says that others of this size are alike"
+
+
 def test_other_frames_are_not_a_status():
     """The machines send many other frames all the time; only status records may lead to a message about the layout."""
     for name, kind in (

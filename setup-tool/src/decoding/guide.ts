@@ -1,7 +1,7 @@
 // The conversation: what to do at the machine, one step at a time. It talks through `Talk` and sees the machine through
 // `Machine`, so tests/decoding.test.ts can play both.
 import { build, type Session, stateByte, stateFamily } from './build.ts'
-import { clockBytes, findClock, findValue, read, type Value } from './find.ts'
+import { clockBytes, findClock, findValue, read, type Sample, type Value } from './find.ts'
 import { hex, lookUp, type ModelFile, type names } from './models.ts'
 
 // What a question is about, for the page in the browser, which asks it in its own words, and for the tests' simulated person.
@@ -24,7 +24,9 @@ export interface Talk {
   /** `about`: whether it is good news. What has none only introduces the questions. */
   say(text: string, about?: 'good' | 'bad'): void
 }
-export const PARTS = (kind: Session['kind']) => ['course', ...PANEL[kind], 'more', 'options', 'delay', 'cycle']
+/** What can be asked with the machine standing still. */
+export const PANEL_PARTS = (kind: Session['kind']) => ['course', ...PANEL[kind], 'more', 'options', 'delay']
+export const PARTS = (kind: Session['kind']) => [...PANEL_PARTS(kind), 'cycle']
 export interface Machine {
   // The record as it is now, once the machine has settled after what was just done to it.
   settled(): Promise<number[]>
@@ -133,6 +135,26 @@ export class Guide {
     await this.part('options', parts, () => this.options())
     await this.part('delay', parts, () => this.delay())
     await this.part('cycle', parts, () => this.cycle())
+    if (parts.includes('cycle')) this.reopen()
+  }
+
+  // Without the state and the time there is no file. What they come from is asked for again in the next run, and only that.
+  private reopen(): void {
+    const { file, missing } = this.result()
+    if (file) return
+    const { s } = this
+    const only = (set: Sample['set'], ...keys: string[]) => Object.keys(set).every((k) => keys.includes(k))
+    if (missing.includes('state')) {
+      s.done = s.done.filter((id) => id !== 'cycle')
+      s.samples = s.samples.filter((x) => !only(x.set, 'state'))
+      s.cycle = []
+      s.states = {}
+    }
+    if (missing.includes('time remaining')) {
+      s.done = s.done.filter((id) => id !== 'course')
+      s.samples = s.samples.filter((x) => x.set.course === undefined || !only(x.set, 'state', 'course', 'time'))
+    }
+    this.keep()
   }
 
   private course = (): Record<string, Value> => {

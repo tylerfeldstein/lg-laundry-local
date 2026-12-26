@@ -1,0 +1,29 @@
+{
+  "models": [
+    "RC90V9_USA"
+  ],
+  "name": "LG DLHC1455W 24-inch heat pump dryer",
+  "extends": "RC90U2_WW",
+  "source": "The courses were read from the machine by its owner, one position of the dial at a time. The rest is that of RC90U2_WW.",
+  "notes": "0x01 and 0x11 are both Heavy Duty here: the owner's file had both, and only one of them is on the dial. The Downloaded position reported Normal. Of the dry levels, the code of Very isn't known. The on and off options of RC90U2_WW weren't tried on this model, so they are left out.",
+  "fields": {
+    "course": {
+      "at": 5,
+      "values": {
+        "0x01": "heavy_duty", "0x02": "towels", "0x04": "bulky_large", "0x05": "perm_press",
+        "0x07": "normal", "0x08": "sportswear", "0x09": "small_load", "0x0A": "delicates", "0x0B": "wool",
+        "0x0C": "rack_dry", "0x0D": "air_dry", "0x0E": "heated_dry", "0x10": "antibacterial",
+        "0x11": "heavy_duty"
+      }
+    },
+    "dry_level": {
+      "at": 7,
+      "values": {"0x00": "none", "0x01": "damp", "0x03": "normal"}
+    },
+    "delay_dry": null,
+    "wrinkle_care": null,
+    "child_lock": null,
+    "damp_dry_signal": null,
+    "hand_iron": null
+  }
+}

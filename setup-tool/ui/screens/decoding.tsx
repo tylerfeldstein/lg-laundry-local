@@ -63,7 +63,7 @@ export function Decoding({ codes, now }: { codes: CodesState; now: DecodingState
       <Actions
         main
         note={
-          now.what === 'all'
+          now.what !== 'more'
             ? 'You can stop at any time. The parts that are finished are kept.'
             : 'You can stop at any time. What isn’t finished is lost.'
         }
@@ -239,11 +239,13 @@ function Outcome({ codes, result }: { codes: CodesState; result: NonNullable<Dec
   const use = useJob('use-codes')
   return (
     <Screen
-      title={result.usable ? 'Found it' : 'Nothing was found'}
+      title={result.usable ? 'Found it' : result.kept ? 'Not everything it needs was found' : 'Nothing was found'}
       lead={
         result.usable
           ? `If you use it, Home Assistant reads ${codes.name} with it at once. You can undo that on the next page.`
-          : 'Either it was skipped, or what the machine reports doesn’t match the answers. One answer may have been off, or this model doesn’t report it.'
+          : result.kept
+            ? 'LG Laundry can’t read the machine without its status and the time remaining. Your other answers are kept. Go back, and select “Go on where you stopped” to repeat only the part that is missing.'
+            : 'Either it was skipped, or what the machine reports doesn’t match the answers. One answer may have been off, or this model doesn’t report it.'
       }
     >
       {result.found.length > 0 && (

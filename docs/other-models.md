@@ -42,6 +42,14 @@ press, and finds the place in the machine's status where it is. This takes a few
 
 It only reads, so you press everything on the machine yourself.
 
+## Add the courses and settings
+
+If LG Laundry reads your machine like a similar model but shows only its status and times, select **Add them** under **Add its courses
+and settings**. The app goes through the first three parts below. It doesn't need a cycle, because the status and the times are known
+already.
+
+<img src="images/setup/codes-similar.webp" width="720" alt="What it reports now: Status, Time remaining, and Cycle time. Below, Add its courses and settings, with the button Add them.">
+
 ## Work out all codes of a model
 
 Select **Work out all of its codes**. If LG Laundry can read some of the machine, the button is under **Most values are wrong**. The app
@@ -54,7 +62,8 @@ goes through these parts, one question at a time:
    what it's doing.
 
 The first three parts take about half an hour. During the cycle, you only have to stay nearby. If the app couldn't find something, it
-tells you after each part and offers to repeat it. You can select **Stop** at any time, and go on later with the parts that are left.
+tells you after each part and offers to repeat it. You can select **Stop** at any time, and go on later with the parts that are left. If
+the status or the time remaining wasn't found, your other answers are kept, and going on repeats only the part it needs for that.
 
 At the end, select **Use it in Home Assistant**. Turn the dial again, and compare what you see.
 
@@ -93,7 +102,9 @@ messages have an entirely different form.
 
 ## Models with a file
 
-The WM8900HBA and the 27-inch dryer (`UDV_TI4441_US`) were tested on real machines. The others are based on the captures and
+The WM8900HBA and the 27-inch dryer (`UDV_TI4441_US`) were tested on real machines. The courses of the DLHC1455W and of the American
+`F_V7_Y___W.A__EEUS` come from their owner, who went through the dial. Of these two, only the status, the times, and the courses are read,
+and of the dryer also the dry level and errors. The others are based on the captures and
 decoders of [anszom/rethink](https://github.com/anszom/rethink). Their results match, but we don't have those machines to try.
 
 | Machine | ThinQ model |
@@ -106,6 +117,7 @@ decoders of [anszom/rethink](https://github.com/anszom/rethink). Their results m
 | LG F4WV709P1 and WV5-1275W front-load washers | `F_C__Y___W.A__QEUK`, `F_V7_Y___W.A__QEUK` |
 | LG F4WV710ATR front-load washer | `F_VB_Y___W.B_2QEUK` |
 | LG F4X7511TWS front-load washer | `VCDWL2QEUK` |
+| LG front-load washer, American | `F_V7_Y___W.A__EEUS` |
 | LG FV1413H2BA washer-dryer | `F_V__F___W.B_1QEUK`, `F_VA_F___W.B__QEUK` |
 | LG W4WR70E61 washer-dryer | `Y_V8_F___W.B_2QEUK` |
 | LG WM3600HWA front-load washer | `F3P2CYVAT__` |
@@ -125,6 +137,7 @@ decoders of [anszom/rethink](https://github.com/anszom/rethink). Their results m
 | LG DLEX3900B dryer | `RV13B6BSD_D_US_WIFI` |
 | LG DLEX4000W dryer | `RV13D4ASJW_D_US` |
 | LG DLEX4200B dryer | `RV13D5JSD_D_US` |
+| LG DLHC1455W 24-inch heat pump dryer | `RC90V9_USA` |
 | LG DLHC5502V heat pump dryer | `BDH_D30007_US` |
 | LG RC10V9AV2W heat pump dryer | `RH90V9_WW` |
 | LG electric dryer | `RV13B6ES_D_US_WIFI` |

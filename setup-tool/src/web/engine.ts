@@ -413,7 +413,7 @@ export class Engine {
     },
     'forget-codes': () => this.run('forget-codes', 'Taking your names out', () => this.opened().forget()),
     decode: (input) => {
-      const what = input.what === 'more' ? 'more' : 'all'
+      const what = input.what === 'more' || input.what === 'panel' ? input.what : 'all'
       const show = (decoding: State['decoding']) => this.change({ decoding })
       return this.run('decode', 'Reading the machine', (signal) =>
         this.opened()
