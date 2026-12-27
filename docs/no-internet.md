@@ -145,7 +145,7 @@ nslookup common.lgthinq.com
 ```
 
 ```bash
-nslookup aic-common.lgthinq.com
+nslookup us.lgeapi.com
 ```
 
 The first one should give you the address of your Home Assistant or proxy, and the second one `0.0.0.0` or no address. If you blocked
