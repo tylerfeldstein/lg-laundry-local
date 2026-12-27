@@ -13,6 +13,7 @@ picture of every step, and you don't need to know anything about DNS or MQTT bef
 | need to add a DNS record and haven't done that before | [Add the DNS record](dns.md) |
 | already have nginx, Caddy, or Traefik on port 443, or want to use your own Mosquitto | [Use your own reverse proxy or broker](server-setup.md) |
 | keep smart devices on an IoT or guest network | [Machines on a separate network](separate-network.md) |
+| want to be sure that the machines never talk to LG | [Keep your machines off the internet](no-internet.md) |
 | prefer YAML and a terminal | [Set it up by hand](by-hand.md) |
 
 ## Use it

@@ -12,6 +12,9 @@ shows you the exact values, including a second record if you need one.
 
 This only changes what devices in your own network see. If you delete the record, everything goes back to the way it was.
 
+The record covers this one name. To block the rest of LG's servers too, see
+[Keep your machines off the internet](no-internet.md).
+
 ## Find out what handles your DNS
 
 If you've never changed anything about DNS, it's your router. If you once installed AdGuard Home or Pi-hole to block ads, it's

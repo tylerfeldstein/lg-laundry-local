@@ -182,6 +182,7 @@ something.
 ## What's next
 
 - [Look after your setup](maintenance.md) covers updates and explains which folder in Home Assistant you should keep.
+- [Keep your machines off the internet](no-internet.md) shows how to make sure that nothing gets out to LG.
 - [The laundry card](card.md) shows how to change the look of the cards.
 - [Your laundry on your phone](phones.md) explains what your phone shows, and has an automation that tells you when a load is done.
 - [Troubleshooting](troubleshooting.md) can help if the machine doesn't show up.

@@ -1,7 +1,8 @@
 # Machines on a separate network
 
 You can keep your washer and dryer on an IoT or guest network. They don't need internet access, so you can block everything
-except the connections below.
+except the connections below. If they share a network with your other devices, see
+[Keep your machines off the internet](no-internet.md).
 
 <img src="images/setup/diagram-network.webp" width="820" alt="The firewall lets the washer and dryer reach the DNS server on port 53, and Home Assistant on ports 443 and 8886.">
 

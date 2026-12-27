@@ -116,6 +116,7 @@ a tool that [works them out with you](docs/other-models.md), and you don't have 
 | [Set up your washer and dryer](docs/install.md) | The whole setup, with a picture of every step |
 | [Find the setup that fits your home](docs/homes.md) | Docker, a reverse proxy, your own broker, or a separate network |
 | [Add the DNS record](docs/dns.md) | Instructions for each router and DNS server |
+| [Keep your machines off the internet](docs/no-internet.md) | Making sure that nothing gets out to LG |
 | [The laundry card](docs/card.md) | Adding the cards to a dashboard, and changing how they look |
 | [Your laundry on your phone](docs/phones.md) | Following a cycle on your phone |
 | [Look after your setup](docs/maintenance.md) | Updates, changes in your home, and going back to LG |
@@ -129,6 +130,10 @@ A ThinQ machine always asks `common.lgthinq.com` where to send its status. With 
 Home Assistant instead of LG:
 
 <img src="docs/images/setup/diagram-after.webp" width="820" alt="The washer and dryer ask your DNS server where common.lgthinq.com is, ask Home Assistant on port 443 for the broker, and send their status to it on port 8886. Nothing goes to LG's cloud.">
+
+The record changes where the machines send their status, but it doesn't take them off the internet. If you want to be sure that they
+never talk to LG, either give them no default route, or block all of LG's domains in your DNS server.
+[Keep your machines off the internet](docs/no-internet.md) shows you how.
 
 [How it works](docs/how-it-works.md) explains this in more detail, along with what it means for your security.
 

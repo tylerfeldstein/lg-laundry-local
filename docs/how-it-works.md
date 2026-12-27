@@ -25,6 +25,9 @@ With a DNS record in your own network, the same name leads to Home Assistant:
    certificate authority to trust, and signs a certificate for it.
 3. The machine connects to the MQTT server in LG Laundry on port 8886, registers, and sends its status whenever something changes.
 
+The DNS record only changes where `common.lgthinq.com` leads. A machine that can reach the internet may still look up other servers of
+LG. To rule that out, [keep it off the internet](no-internet.md).
+
 The status is a block of bytes that's laid out differently from model to model. A [model file](developers/model-files.md) describes
 what each byte means, and LG Laundry turns it into entities.
 
