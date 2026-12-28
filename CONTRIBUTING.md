@@ -43,6 +43,9 @@ name is shown to everybody. [Adding a model](docs/developers/adding-a-model.md) 
 
 Keep serial numbers, complete machine ids, addresses, the name of your Wi-Fi, keys and certificates out of what you send.
 
+Leave the version number as it is. It goes up once for each release, and [Versions and releases](docs/developers/releasing.md) says which
+part of it.
+
 LG Laundry only reads what the machines say, and it works without a cloud or an account. I can't take a change that sends data out of
 the home.
 
