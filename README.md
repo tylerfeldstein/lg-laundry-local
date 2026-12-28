@@ -159,21 +159,25 @@ keyboards. If you've found a security problem, please [report it privately](SECU
 
 ## Donate
 
-It's free, and it stays that way. My bank account is open source too: anyone can look, and there's not much to see. If this keeps your laundry out of LG's cloud, buy me a coffee, or toss a few sats my way. It keeps me fed, and it keeps me tinkering until someone hires me.
+It's free, and it stays that way. My bank account is open source too: anyone can look, and there's not much to see. If this keeps your laundry out of LG's cloud, toss a few sats my way. It keeps me fed, and it keeps me tinkering until someone hires me.
 
 Better yet, hire me. My washer has steady work; I'd like some too. I taught my washer and dryer to talk to Home Assistant without LG's cloud for fun, so imagine what I'd do for a salary: [tylerfeldstein.us](https://tylerfeldstein.us).
 
 <table>
   <tr>
-    <td align="center" valign="top" width="50%">
-      <a href="https://buymeacoffee.com/tylerfeldstein" target="_blank" rel="noopener"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="50"></a><br>
-      <b>By card</b><br>
-      <sub>No account needed</sub>
+    <td align="center" width="200">
+      <a href="https://tylerfeldstein.us/?tip=1"><picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/coin-still.png">
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/coin-dark.gif">
+        <img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/coin-light.gif" width="150" alt="A gold Bitcoin that turns">
+      </picture></a>
     </td>
-    <td align="center" valign="top" width="50%">
-      <a href="https://tylerfeldstein.us/?tip=1" target="_blank" rel="noopener"><img src=".github/donate-bitcoin.svg" alt="Donate Bitcoin" height="50"></a><br>
-      <b>With Bitcoin</b><br>
-      <sub>Anonymous. Any wallet or exchange, Coinbase included</sub>
+    <td>
+      <b>Bitcoin is my favorite.</b><br>
+      Pick an amount and pay from any wallet or exchange app.<br><br>
+      <a href="https://tylerfeldstein.us/?tip=1"><img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/button.png" height="44" alt="Donate Bitcoin"></a><br><br>
+      Rather use a card or PayPal?<br><br>
+      <a href="https://buymeacoffee.com/tylerfeldstein"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="38" alt="Buy me a coffee"></a>
     </td>
   </tr>
 </table>
