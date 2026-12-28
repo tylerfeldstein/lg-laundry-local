@@ -272,6 +272,7 @@ const DIAL_Y = H - 0.172;
 
 // ---- shaders -------------------------------------------------------------------------------------------------------
 
+const SUN = [-0.33, 0.83, 0.45].map((x) => x / hypot(0.33, 0.83, 0.45)); // where the lamp's light comes from
 const COMMON = `#version 300 es
 precision highp float;
 precision highp int;
@@ -324,6 +325,20 @@ vec3 shine(vec3 n, vec3 v, vec3 base, float metal, float rough, float open) {
   float nv = clamp(dot(n, v), 0., 1.);
   vec3 f = f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.);
   return (base * (1. - metal) * light(n) + studio(reflect(-v, n), rough) * f) * open;
+}
+// the lamp's shadow: what the load covers, softly
+uniform mat4 uSun;
+uniform highp sampler2D uShadow;
+uniform float uShaded;
+#define SUN vec3(${SUN.map((x) => x.toFixed(4)).join()})
+float sunlight(vec3 p, vec3 n) {
+  if (uShaded < .01) return 1.;
+  vec3 q = (uSun * vec4(p + n * .022 + SUN * .012, 1.)).xyz * .5 + .5; float c = 0.;
+  for (int i = 0; i < 8; i++) { // compared here and not by the sampler: not every phone can do that
+    float a = float(i) * 2.4 + .4, r = .019 * sqrt((float(i) + .5) / 8.);
+    c += smoothstep(-.03, -.002, textureLod(uShadow, q.xy + vec2(cos(a), sin(a)) * r, 0.).r - q.z);
+  }
+  return mix(1., c / 8., uShaded);
 }
 vec3 film(vec3 c) { // linear light to the screen
   c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14);
@@ -381,7 +396,7 @@ vec3 inside(vec3 n, vec3 v, vec3 p, vec3 base, float metal, float rough) {
     shade *= 1. - uBlob[i].w * .75 * smoothstep(.52, .1, q) * clamp(.5 + .7 * dot(n, b / q), 0., 1.);
   }
   float front = smoothstep(-1.2, -.1, p.z);
-  vec3 c = base * (1. - metal * .8) * (uLamp * (max(dot(n, l), 0.) * .8 + .12) * fall * 2.1 + light(n) * (.07 + .3 * front) * vec3(.9, .95, 1.));
+  vec3 c = base * (1. - metal * .8) * (uLamp * (max(dot(n, l), 0.) * .8 * (.25 + .75 * sunlight(vPos, n)) + .12) * fall * 2.1 + light(n) * (.07 + .3 * front) * vec3(.9, .95, 1.));
   c += base * uHeat * (.07 + .2 * smoothstep(-.1, -1.2, p.z)) * (.55 + .45 * max(n.y * -.2 + .8, 0.));
   float sp = pow(max(dot(r, l), 0.), mix(90., 9., rough));
   vec3 f = mix(vec3(.05), base, metal);
@@ -583,74 +598,112 @@ void main() {
   o = vec4(film(c), 1.);
 }`;
 
-const CLOTH_VS = `${COMMON}
+// A garment is a sheet with a cut, drawn twice: its front and its back, which meet at the edges and have air between them
+const GARMENT = `
+uniform vec4 uColor[8], uTrim[8];                 // colour + cut, second colour + pattern
+uniform float uWet;
+float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }
+float rect(vec2 p, vec2 c, vec2 s, float r) { vec2 q = abs(p - c) - s + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+float shape(int cut, vec2 u) { // how far from the edge, less than 0 inside
+  vec2 m = vec2(abs(u.x - .5), u.y);
+  if (cut == 1) {        // T-shirt
+    float d = min(rect(m, vec2(0., .44), vec2(.29, .43), .04), seg(m, vec2(.2, .74), vec2(.42, .6)) - .1);
+    return max(d, .125 - length((u - vec2(.5, .89)) * vec2(1., 1.1)));
+  }
+  if (cut == 2) return min(rect(m, vec2(.2, .4), vec2(.17, .4), .02), rect(m, vec2(0., .78), vec2(.36, .2), .03)); // jeans
+  if (cut == 3) return min(rect(u, vec2(.36, .62), vec2(.24, .36), .05), seg(u, vec2(.38, .22), vec2(.72, .2)) - .2); // sock
+  return rect(u, vec2(.5), vec2(.49), .03);         // towel, sheet
+}
+float thick(int cut) { return (cut == 0 ? .028 : cut == 1 ? .019 : cut == 2 ? .023 : cut == 3 ? .028 : .017) * mix(1., .65, uWet); }
+float puff(int cut, float d) { float k = clamp(-d / (cut == 0 || cut == 4 ? .06 : .13), 0., 1.); return thick(cut) * sqrt(k * (2. - k)); }
+float ridge(vec2 p) { float a = 1. - abs(2. * noise(p) - 1.); return a * a; }
+float creases(int cut, int id, vec2 u) { // wet cloth has more and sharper ones, a thick towel fewer
+  vec2 q = u * vec2(2.3, 2.9) + float(id) * 7.3;
+  q += (vec2(noise(q * 1.3), noise(q * 1.3 + 5.)) - .5) * 1.7;
+  return (ridge(q) * .7 + ridge(q * 2.2 + 3.) * mix(.22, .42, uWet) - .4) * (cut == 0 ? .036 : cut == 2 ? .034 : .044);
+}`;
+
+const CLOTH_VS = `${COMMON}${GARMENT}
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
 layout(location = 2) in float aShade;
 layout(location = 3) in vec3 aUv;                 // and which garment
 uniform mat4 uCamera, uModel;
-out vec3 vPos, vNor; out vec2 vUv; out float vShade; flat out int vId;
+out vec3 vPos, vNor, vMid; out vec2 vUv; out float vShade; flat out int vId; flat out float vSide;
 void main() {
-  vec4 p = uModel * vec4(aPos, 1.);
-  vPos = p.xyz; vNor = mat3(uModel) * aNor; vUv = aUv.xy; vId = int(aUv.z + .5); vShade = aShade;
-  gl_Position = uCamera * p;
+  vId = int(aUv.z + .5); vUv = aUv.xy; vShade = aShade; vSide = gl_InstanceID == 0 ? 1. : -1.;
+  int cut = int(uColor[vId].w + .5);
+  vec3 n = mat3(uModel) * aNor;
+  vMid = (uModel * vec4(aPos, 1.)).xyz; vNor = n;
+  vPos = vMid + n * (vSide * puff(cut, shape(cut, vUv)) + creases(cut, vId, vUv));
+  gl_Position = uCamera * vec4(vPos, 1.);
 }`;
 
-const CLOTH_FS = `${COMMON}
-in vec3 vPos, vNor; in vec2 vUv; in float vShade; flat in int vId;
-uniform vec4 uColor[8], uTrim[8];                 // colour + cut, second colour + pattern
-uniform float uWet, uFade;
+// the load as the lamp sees it: only how far away it is
+const SHADE_FS = `${COMMON}${GARMENT}
+in vec2 vUv; flat in int vId;
+void main() { if (shape(int(uColor[vId].w + .5), vUv) > 0.) discard; }`;
+
+const CLOTH_FS = `${COMMON}${GARMENT}
+in vec3 vPos, vNor, vMid; in vec2 vUv; in float vShade; flat in int vId; flat in float vSide;
+uniform float uFade;
 out vec4 o;
-float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }
-float rect(vec2 p, vec2 c, vec2 s, float r) { vec2 q = abs(p - c) - s + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+float height(int cut, int id, vec2 u) {
+  float d = shape(cut, u); return puff(cut, d) + vSide * creases(cut, id, u) - .004 * smoothstep(.014, .0, abs(d + .028));
+}
 void main() {
-  vec3 p = vPos - vec3(0, CY, 0), v = normalize(uEye - vPos), n = normalize(vNor);
-  if (dot(n, v) < 0.) n = -n;
+  vec3 p = vPos - vec3(0, CY, 0), v = normalize(uEye - vPos), n = normalize(vNor) * vSide;
   vec2 u = vUv; vec4 A = uColor[vId], B = uTrim[vId];
   int cut = int(A.w + .5), pattern = int(B.w + .5);
-  vec3 base = A.rgb; float d, hem;
+  vec3 base = A.rgb, sx = dFdx(vMid), sy = dFdy(vMid); float d = shape(cut, u), w = fwidth(d) + 1e-4, hem;
+  float cover = clamp(.5 - d / w, 0., 1.) * uFade;
   vec2 m = vec2(abs(u.x - .5), u.y);
-  if (cut == 1) {          // T-shirt
-    d = rect(m, vec2(0., .44), vec2(.29, .43), .04);
-    d = min(d, seg(m, vec2(.2, .74), vec2(.42, .6)) - .1);
+  // round edges, creases and threads: they turn the light
+  float fine = 1. - smoothstep(.2, .55, max(fwidth(u.x), fwidth(u.y)) * (cut == 2 ? 70. : 95.)), rib;
+  if (cut == 0) rib = noise(u * vec2(95., 105.));                                          // terry
+  else if (cut == 2) rib = .5 + .5 * sin((u.x * .8 + u.y) * 230.);                         // twill
+  else if (cut == 3) rib = .5 + .5 * sin(u.x * 150.);
+  else rib = noise(u * 130.);
+  float hem_line = smoothstep(.012, .0, abs(d + .028));                                    // the seam along the edge
+  vec2 e = vec2(.005, 0.); float at = height(cut, vId, u), hu = (height(cut, vId, u + e.xy) - at) / e.x, hv = (height(cut, vId, u + e.yx) - at) / e.x;
+  vec2 ux = dFdx(u), uy = dFdy(u);
+  vec3 r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
+  vec3 slope = sign(det) * (clamp(hu * ux.x + hv * ux.y, -.05, .05) * r1 + clamp(hu * uy.x + hv * uy.y, -.05, .05) * r2);
+  float area = abs(det) + 1e-9; slope *= min(1., 2.6 * area / (length(slope) + 1e-9));
+  n = normalize(area * n - slope);
+  if (cover < .02) discard;
+  if (dot(n, v) < 0.) n = normalize(n - v * dot(n, v) * 1.02);
+  if (cut == 1) {
     float neck = length((u - vec2(.5, .89)) * vec2(1., 1.1)) - .125;
-    d = max(d, -neck);
-    hem = max(smoothstep(.045, .03, abs(neck - .0)), smoothstep(.02, .01, abs(u.y - .06)) * .5);
-  } else if (cut == 2) {   // jeans
-    d = rect(m, vec2(.2, .4), vec2(.17, .4), .02);
-    d = min(d, rect(m, vec2(0., .78), vec2(.36, .2), .03));
+    hem = max(smoothstep(.045, .03, abs(neck)), smoothstep(.02, .01, abs(u.y - .06)) * .5);
+  } else if (cut == 2) {
     hem = max(smoothstep(.045, .035, abs(u.y - .945)), smoothstep(.014, .006, abs(m.x - .3 - (u.y - .5) * .05)));
     hem = max(hem, smoothstep(.012, .005, abs(rect(m, vec2(.17, .66), vec2(.1, .09), .03))));
     base *= .85 + .5 * smoothstep(.17, .0, abs(m.x - .19)) * smoothstep(.75, .4, u.y);   // worn at the thighs
-  } else if (cut == 3) {   // sock
-    d = min(rect(u, vec2(.36, .62), vec2(.24, .36), .05), seg(u, vec2(.38, .22), vec2(.72, .2)) - .2);
-    hem = step(.84, u.y) * step(.5, fract(u.y * 22.));
-    hem = max(hem, smoothstep(.02, .0, .66 - u.x) * step(u.y, .42));
-  } else {                 // towel, sheet
-    d = rect(u, vec2(.5), vec2(.49), .03);
+  } else if (cut == 3) {
+    hem = max(step(.84, u.y) * step(.5, fract(u.y * 22.)), smoothstep(.02, .0, .66 - u.x) * step(u.y, .42));
+  } else {
     hem = cut == 4 ? smoothstep(.02, .01, abs(u.y - .93)) : max(max(smoothstep(.03, .024, abs(u.y - .13)), smoothstep(.03, .024, abs(u.y - .87))), smoothstep(.01, .006, abs(abs(u.y - .5) - .44)));
   }
-  float w = fwidth(d) + 1e-4, cover = clamp(.5 - d / w, 0., 1.) * uFade;
-  if (cover < .02) discard;
   if (pattern == 1) base = mix(base, B.rgb, smoothstep(.45, .5, abs(fract(u.y * 7.) - .5) * 2.) * step(m.x, .32));
   if (pattern == 2) { vec2 g = fract(u * 7. + vec2(.5 * mod(floor(u.y * 7.), 2.), 0)) - .5; base = mix(base, B.rgb, smoothstep(.22, .16, length(g))); }
   if (pattern == 3) base = mix(base, B.rgb, .55 * step(.5, fract(u.x * 6.)) + .35 * step(.5, fract(u.y * 7.)));
   if (pattern == 4) base = mix(base, B.rgb, smoothstep(.02, .0, abs(u.y - .62) - .07) * step(m.x, .3));
   base = mix(base, pattern == 0 || pattern == 4 ? B.rgb : base * .55, hem * .8);
-  // threads and folds
-  float weave = noise(u * vec2(150., 150.)), fold = fbm(u * 7. + float(vId) * 3.);
-  base *= .86 + .2 * weave + (fold - .5) * .16;
-  base *= mix(1., .72, uWet);
-  n = normalize(n + (vec3(noise(u * 60.), noise(u * 60. + 9.), noise(u * 60. + 5.)) - .5) * .22);
-  vec3 l = vec3(0., .58, -.08) - p; float dist = length(l); l /= dist;
-  float fall = 1. / (1. + 1.1 * dist * dist), front = smoothstep(-1.2, -.1, p.z), nv = max(dot(n, v), 0.);
-  float wrap = max((dot(n, l) + .35) / 1.35, 0.);
-  vec3 c = base * uLamp * (wrap * 1.15 + .16) * fall * 2.9;
-  c += base * light(n) * (.1 + .42 * front);
-  c += base * uHeat * (.3 + .4 * smoothstep(0., -1.2, p.z) + .9 * pow(1. - nv, 2.));
-  c += (uLamp * .35 * fall + .05) * mix(base, vec3(1), .35) * pow(1. - nv, 3.);                          // fuzz
-  c += uLamp * uWet * .5 * fall * pow(max(dot(reflect(-v, n), l), 0.), 28.);                            // wet
-  c *= vShade * (.45 + .55 * smoothstep(-.85, -.3, p.y + .25 * p.z + .1));
+  base *= mix(1., (cut == 0 ? .74 : .87) + (cut == 0 ? .5 : .24) * rib, fine) * (1. - .3 * hem_line);
+  float dip = clamp(.5 + vSide * creases(cut, vId, u) * 14., 0., 1.);                      // less light reaches the bottom of a crease
+  base = mix(base, base * base, .22 * uWet) * mix(1., .72, uWet);
+  // the lamp at the top of the opening, with its shadows; what the drum throws back; the heater
+  vec3 l = vec3(0., .58, -.08) - p; float dist = length(l); l = normalize(mix(l / dist, SUN, .55));
+  float fall = 1. / (1. + .8 * dist * dist), front = smoothstep(-1.2, -.1, p.z), nv = max(dot(n, v), 0.), nl = dot(n, l);
+  float sun = sunlight(vPos, normalize(vNor) * vSide), wrap = max((nl + .12) / 1.12, 0.) * sun, open = vShade * mix(.6, 1.08, dip);
+  vec3 c = base * uLamp * (wrap * 1.75 + (.17 + .1 * n.y) * open) * fall * 2.7;
+  c += base * uLamp * vec3(1., .9, .8) * max(-nl, 0.) * .14 * fall * (cut == 2 ? 0. : 1.);                 // light through thin cloth
+  c += base * light(n) * (.05 + .36 * front) * open * (.45 + .55 * sun);
+  c += base * uHeat * (.22 + .34 * smoothstep(0., -1.2, p.z) + .7 * pow(1. - nv, 2.)) * open;
+  c += (uLamp * .3 * fall * (.35 + .65 * sun) + .03) * mix(base, vec3(1), .3) * pow(1. - nv, 3.5) * (1. - .7 * uWet) * open; // fuzz
+  c += uLamp * uWet * fall * sun * (mix(.42, .1, fine) * (.4 + .9 * rib) * pow(max(dot(reflect(-v, n), l), 0.), 26.) + .07 * pow(max(dot(reflect(-v, n), l), 0.), 6.)); // wet
+  c *= mix(.62, 1., smoothstep(-.8, -.3, p.y + .25 * p.z + .1));
   o = vec4(film(under(c, p)), cover);
 }`;
 
@@ -830,11 +883,11 @@ const SIZE = { towel: [8, 10, 0.094], shirt: [9, 9, 0.097], jeans: [8, 11, 0.094
 const STIFF = { towel: 0.35, shirt: 0.12, jeans: 0.4, sock: 0.25, sheet: 0.1 };
 // cut, colour, second colour, pattern (0 plain, 1 stripes, 2 dots, 3 checks, 4 a band)
 const LOADS = {
-  mixed: [["jeans", "#3d5f94", "#d9a05b", 0], ["shirt", "#e8604c", "#ffd9cf", 0], ["towel", "#f0b83e", "#fff3d6", 0],
-    ["shirt", "#f2f4f6", "#2f5d8c", 1], ["sock", "#eceff1", "#e8604c", 0], ["shirt", "#4fae7c", "#e6f7ec", 4], ["towel", "#7c6bb0", "#e9e3f7", 0]],
+  mixed: [["jeans", "#3f5a80", "#c99a5e", 0], ["shirt", "#cf5847", "#f6d3c9", 0], ["towel", "#dfae48", "#fbeed2", 0],
+    ["shirt", "#f2f4f6", "#2f5d8c", 1], ["sock", "#eceff1", "#e8604c", 0], ["shirt", "#4c9a75", "#e3f0e8", 4], ["towel", "#776a9e", "#e2dcee", 0]],
   towels: [["towel", "#f3f1ec", "#c9b79c", 0], ["towel", "#3f9fa8", "#dff3f4", 0], ["towel", "#f0b83e", "#fff3d6", 0],
     ["towel", "#e07a5f", "#fbe3da", 0], ["towel", "#8fa3b5", "#eef2f5", 0], ["towel", "#e9e4da", "#3f9fa8", 0]],
-  jeans: [["jeans", "#3d5f94", "#d9a05b", 0], ["jeans", "#26395c", "#d9a05b", 0], ["jeans", "#7fa3cf", "#e8c79a", 0], ["jeans", "#34373d", "#9a9da3", 0], ["jeans", "#4f77ab", "#d9a05b", 0]],
+  jeans: [["jeans", "#3f5a80", "#d9a05b", 0], ["jeans", "#26395c", "#d9a05b", 0], ["jeans", "#7c98ba", "#dcc09a", 0], ["jeans", "#34373d", "#9a9da3", 0], ["jeans", "#4d6d95", "#d9a05b", 0]],
   bedding: [["sheet", "#dfe8f2", "#8fb0cf", 1], ["towel", "#dfe8f2", "#8fb0cf", 1], ["towel", "#8fb0cf", "#f1f6fb", 0]],
   whites: [["shirt", "#f4f6f8", "#cfd8df", 0], ["towel", "#f5f3ef", "#d9d2c5", 0], ["shirt", "#eef2f5", "#bfcad3", 0],
     ["sock", "#f4f6f8", "#9fb3c1", 0], ["towel", "#eef1f4", "#c5d0d8", 0], ["sock", "#f0f3f5", "#c98f86", 0]],
@@ -842,7 +895,7 @@ const LOADS = {
   sports: [["shirt", "#ff5a3c", "#20242b", 4], ["shirt", "#20242b", "#c6f135", 4], ["shirt", "#19a7e0", "#ffffff", 1],
     ["sock", "#f4f6f8", "#20242b", 0], ["sock", "#c6f135", "#20242b", 0], ["towel", "#dfe5ea", "#19a7e0", 0]],
   kids: [["shirt", "#ffcf48", "#ef6f53", 2], ["shirt", "#58b9e8", "#ffffff", 1], ["sock", "#ef6f53", "#ffffff", 0], ["sock", "#7bc47f", "#ffffff", 0],
-    ["shirt", "#ef8fb0", "#ffffff", 2], ["jeans", "#5e86bd", "#f0c27a", 0]],
+    ["shirt", "#ef8fb0", "#ffffff", 2], ["jeans", "#5a7ba6", "#f0c27a", 0]],
   none: [],
 };
 const GRAVITY = 13, FINE = 3, TOUCH = 0.108; // FINE: how many drawn cells per simulated one
@@ -861,9 +914,10 @@ class Load {
         own.push(g);
       }
       const id = (i, j) => first + j * nx + i, bend = STIFF[cut];
+      // crumpled: at some places the cloth would rather be bent than flat
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) for (const [di, dj, k] of [[1, 0, 1], [0, 1, 1], [1, 1, 0.5], [-1, 1, 0.5], [2, 0, bend], [0, 2, bend]]) {
         const a = i + di, b = j + dj;
-        if (a >= 0 && a < nx && b < ny) links.push(id(i, j), id(a, b), hypot(di, dj) * gap, k);
+        if (a >= 0 && a < nx && b < ny) links.push(id(i, j), id(a, b), hypot(di, dj) * gap * (di + dj === 2 && di * dj === 0 ? mix(0.74, 1, rnd()) : 1), k);
       }
       return { first, nx, ny, gap };
     });
@@ -871,6 +925,9 @@ class Load {
     this.p = new Float32Array(at); this.q = new Float32Array(at);
     this.own = new Uint8Array(own);
     this.links = new Float32Array(links);
+    this.nor = new Float32Array(this.n * 3);  // which way the cloth faces: across it, air and water hold it back
+    this.wetness = new Uint8Array(this.n);    // 1: this point is under water
+    this.spray = []; this.chance = random(3); // drops: { x, y, z, vx, vy, vz, s }
     this.shade = new Float32Array(this.n).fill(1); this.near = new Float32Array(this.n);
     this.head = new Int16Array(20 * 20 * 13); this.next = new Int16Array(this.n);
     this.turned = 0;       // how far the load has turned with the drum while it is pressed to it
@@ -906,36 +963,53 @@ class Load {
     }
   }
 
-  step(dt, w) { // w: { omega, angle, water(x, z), chop }
+  step(dt, w) { // w: { omega, angle, water(x, z), wet, wind }
     if (!this.n) { this.speed = 0; return; }
     // fast enough to stay on the wall: from here on the drum stands still and the load is pushed outwards
-    if (!this.pinned && abs(w.omega) > 7) { this.pinned = true; this.turned = 0; this.slow(0); }
+    if (!this.pinned && abs(w.omega) > 7) { this.pinned = true; this.turned = 0; this.spray.length = 0; this.slow(0); }
     if (this.pinned && abs(w.omega) < 5) {
       this.pinned = false; this.rotate(this.turned); this.turned = 0;
       const { p, q } = this;
       for (let i = 0; i < p.length; i += 3) { q[i] = p[i] + w.omega * p[i + 1] * dt / 2; q[i + 1] = p[i + 1] - w.omega * p[i] * dt / 2; }
     }
-    if (this.pinned) this.turned += w.omega * dt;
-    const n = 2, h = dt / n;
+    if (this.pinned) this.turned += w.omega * dt; else this.face();
+    const n = 2, h = dt / n; this.time = (this.time || 0) + dt;
     for (let k = 0; k < n; k++) this.substep(h, w, (w.angle - w.omega * dt * (1 - (k + 1) / n)) - (this.pinned ? this.turned : 0));
+    this.drip(dt, w);
   }
 
   slow(keep) { const { p, q } = this; for (let i = 0; i < p.length; i++) q[i] = p[i] - (p[i] - q[i]) * keep; }
 
+  face() {
+    const { p, nor } = this;
+    for (const { first, nx, ny } of this.parts) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const o = (first + j * nx + i) * 3, l = i ? o - 3 : o, r = i < nx - 1 ? o + 3 : o, d = j ? o - 3 * nx : o, u = j < ny - 1 ? o + 3 * nx : o;
+      const ax = p[r] - p[l], ay = p[r + 1] - p[l + 1], az = p[r + 2] - p[l + 2], bx = p[u] - p[d], by = p[u + 1] - p[d + 1], bz = p[u + 2] - p[d + 2];
+      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, k = 1 / (sqrt(x * x + y * y + z * z) || 1);
+      nor[o] = x * k; nor[o + 1] = y * k; nor[o + 2] = z * k;
+    }
+  }
+
   substep(h, w, angle) {
-    const { p, q, n, links, pinned } = this, g = GRAVITY * h * h, most = 0.05;
+    const { p, q, n, links, pinned, nor, wetness, time } = this, g = GRAVITY * h * h, most = 0.05, wet = w.wet || 0, wind = w.wind || 0;
+    const sail = mix(0.045, 0.012, wet), swirl = w.omega * h * 0.3, rough = min(1, abs(w.omega) / 3) * 0.45 * h;
     let fast = 0;
     for (let i = 0; i < n * 3; i += 3) {
       let vx = p[i] - q[i], vy = p[i + 1] - q[i + 1], vz = p[i + 2] - q[i + 2];
-      const x = p[i], y = p[i + 1];
+      const x = p[i], y = p[i + 1], z = p[i + 2];
       if (pinned) {
         const r = hypot(x, y) || 1; vx = vx * 0.9 + (x / r) * g * 2.4; vy = vy * 0.9 + (y / r) * g * 2.4; vz *= 0.9;
       } else {
-        const deep = w.water(x, p[i + 2]) - y;
-        if (deep > 0) { // it floats a little and goes with the water, which goes with the drum
-          const k = min(1, deep * 8), drag = 1 - 0.07 * k, u = w.omega * h * 0.45;
-          vx = vx * drag - u * y * 0.07 * k; vy = vy * drag + u * x * 0.07 * k - g * (1 - 0.86 * k); vz *= drag;
-        } else { vx *= 0.996; vy = vy * 0.996 - g; vz *= 0.99; }
+        const deep = w.water(x, z) - y, under = deep > 0 ? 1 : 0;
+        if (under && !wetness[i / 3] && vy < -1.5 * h) this.splash(x, y + deep, z, -vy / h);
+        wetness[i / 3] = under;
+        // what is around it moves too: water is dragged along by the drum and swirls, a dryer's fan blows from the back
+        const k = min(1, deep * 8), a = under ? w.omega * h * 0.42 : swirl;
+        let ux = -a * y, uy = a * x, uz = under ? 0 : wind * 0.55 * h;
+        if (under) { ux += rough * sin(4.1 * y + 2.7 * time + 3 * z); uy += rough * sin(3.7 * x - 2.2 * time); uz += rough * 0.7 * sin(5 * x + 1.9 * time + 2 * y); }
+        const rx = vx - ux, ry = vy - uy, rz = vz - uz, across = (rx * nor[i] + ry * nor[i + 1] + rz * nor[i + 2]) * (under ? 0.05 + 0.2 * k : sail * (1 + wind)), along = under ? 0.035 * k : 0.003;
+        vx -= across * nor[i] + along * rx; vy -= across * nor[i + 1] + along * ry; vz -= across * nor[i + 2] + along * rz;
+        vy -= under ? g * (1 - 0.9 * k) : g;
       }
       const v = hypot(vx, vy, vz);
       if (v > most) { const k = most / v; vx *= k; vy *= k; vz *= k; }
@@ -950,12 +1024,29 @@ class Load {
       const f = ((d - want) / d) * 0.5 * links[k + 3];
       p[a] += dx * f; p[a + 1] += dy * f; p[a + 2] += dz * f; p[b] -= dx * f; p[b + 1] -= dy * f; p[b + 2] -= dz * f;
     }
-    this.collide();
-    this.walls(h, w, angle);
+    this.collide(mix(0.03, 0.11, wet)); // wet clothes hold on to each other
+    this.walls(h, w, angle, mix(0.32, 0.5, wet));
   }
 
-  collide() { // points that come too close push each other away; those with others above them are in the shade
-    const { p, n, own, head, next, near } = this, S = 9.2;
+  // drops thrown up where cloth falls into the water, and those that run off a wet load
+  splash(x, y, z, hard) {
+    const { spray, chance } = this; if (spray.length > 90 || chance() > 0.5) return;
+    for (let i = 0; i < 2; i++) { const a = chance() * TAU, v = (0.25 + 0.4 * chance()) * min(3.5, hard); spray.push({ x, y: y + 0.01, z: min(z, FRONT - 0.03), vx: cos(a) * v * 0.5, vy: v * 1.1, vz: sin(a) * v * 0.4, s: 0.5 + chance() }); }
+  }
+  drip(dt, w) {
+    const { p, n, spray, chance, pinned } = this, wet = w.wet || 0;
+    if (!pinned && wet > 0.55 && spray.length < 70) for (let i = 0; i < 3; i++) {
+      const o = floor(chance() * n) * 3; if (this.wetness[o / 3] || chance() > 0.4 * wet || p[o + 1] < -0.25) continue;
+      spray.push({ x: p[o], y: p[o + 1] - 0.04, z: p[o + 2], vx: (p[o] - this.q[o]) / dt, vy: (p[o + 1] - this.q[o + 1]) / dt, vz: 0, s: 0.4 + 0.5 * chance() });
+    }
+    for (let i = spray.length - 1; i >= 0; i--) {
+      const b = spray[i]; b.vy -= 9 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      if (hypot(b.x, b.y) > DRUM - 0.02 || b.y < w.water(b.x, b.z)) { spray[i] = spray[spray.length - 1]; spray.pop(); }
+    }
+  }
+
+  collide(cling) { // points that come too close push each other away; those with others above them are in the shade
+    const { p, q, n, own, head, next, near } = this, S = 9.2;
     head.fill(-1); near.fill(0);
     const cell = (v, o, m) => max(0, min(m - 1, floor((v + o) * S)));
     for (let i = 0; i < n; i++) {
@@ -973,32 +1064,33 @@ class Load {
           if (d2 > r * r || d2 < 1e-9) continue;
           const d = sqrt(d2), f = ((r - d) / d) * (same ? 0.15 : 0.3);
           p[a] -= dx * f; p[a + 1] -= dy * f; p[a + 2] -= dz * f; p[b] += dx * f; p[b + 1] += dy * f; p[b + 2] += dz * f;
+          if (!same) for (let e = 0; e < 3; e++) { const slip = (p[b + e] - q[b + e] - p[a + e] + q[a + e]) * cling; q[a + e] -= slip; q[b + e] += slip; }
         }
       }
     }
   }
 
-  walls(h, w, angle) {
+  walls(h, w, angle, hold) {
     const { p, q, n, pinned } = this, spin = pinned ? 0 : w.omega * h, back = BACK + 0.09;
     for (let i = 0; i < n * 3; i += 3) {
       const x = p[i], y = p[i + 1], r = hypot(x, y) || 1e-6;
-      if (r > DRUM - LIFT - 0.05) {
+      if (r > DRUM - LIFT - 0.07) {
         // the wall, with the lifters
         const a = atan2(y, x) - angle, k = (((a / TAU) * LIFTERS) % 1 + 1.5) % 1 - 0.5, u = (k * TAU) / LIFTERS / LIFT_WIDTH;
-        const bump = abs(u) < 1 ? LIFT * cos((u * PI) / 2) ** 1.6 : 0, limit = DRUM - 0.028 - bump;
+        const bump = abs(u) < 1 ? LIFT * cos((u * PI) / 2) ** 1.6 : 0, limit = DRUM - 0.05 - bump;
         if (r > limit) {
           const nx = x / r, ny = y / r, push = r - limit;
           p[i] -= nx * push; p[i + 1] -= ny * push;
           if (abs(u) < 1) { // the lifter's side
             const side = (u > 0 ? 1 : -1) * min(push, 0.03) * 0.5; p[i] -= ny * side; p[i + 1] += nx * side;
           }
-          const vt = (p[i] - q[i]) * -ny + (p[i + 1] - q[i + 1]) * nx, grip = pinned ? 0.6 : abs(u) < 1 ? 0.7 : 0.4, dv = (spin * r - vt) * grip;
+          const vt = (p[i] - q[i]) * -ny + (p[i + 1] - q[i + 1]) * nx, grip = pinned ? 0.6 : abs(u) < 1 ? 0.7 : hold, dv = (spin * r - vt) * grip;
           q[i] -= -ny * dv; q[i + 1] -= nx * dv;
           q[i + 2] = mix(q[i + 2], p[i + 2], grip);
         }
       }
       // the back wall, and the door's bowl in front
-      const r2 = p[i] * p[i] + p[i + 1] * p[i + 1], front = FRONT - 0.03 - 0.07 * clamp(1 - r2 / 0.33);
+      const r2 = p[i] * p[i] + p[i + 1] * p[i + 1], front = FRONT - 0.05 - 0.07 * clamp(1 - r2 / 0.33);
       if (p[i + 2] < back) p[i + 2] = back;
       else if (p[i + 2] > front) { p[i + 2] -= (p[i + 2] - front) * 0.6; }
     }
@@ -1060,12 +1152,12 @@ const SCENES = {
   delayed: { lamp: 0.22 },
   confirm_start: { lamp: 0.85 },
   detecting: { lamp: 0.7, scan: 1 },
-  filling: { water: -0.3, chop: 0.03, inlet: 1, drops: 0.35, fog: 0.1, wet: 0.7, bubbles: 0.4 },
-  detergent: { water: -0.24, chop: 0.03, inlet: 1, soap: 1, foam: 0.35, drops: 0.35, fog: 0.12, wet: 0.8, bubbles: 0.7 },
-  pre_wash: { water: -0.34, chop: 0.035, foam: 0.35, murk: 0.6, drops: 0.5, fog: 0.15, wet: 1, bubbles: 0.6 },
-  washing: { water: -0.2, chop: 0.045, foam: 1, murk: 1, drops: 0.6, fog: 0.2, wet: 1, bubbles: 1 },
-  rinsing: { water: -0.12, chop: 0.035, shower: 1, foam: 0.06, drops: 0.8, fog: 0.08, wet: 1, bubbles: 0.5 },
-  rinse_hold: { water: -0.05, chop: 0.008, drops: 0.4, fog: 0.05, wet: 1, lamp: 0.6 },
+  filling: { water: -0.36, chop: 0.03, inlet: 1, drops: 0.35, fog: 0.1, wet: 0.7, bubbles: 0.4 },
+  detergent: { water: -0.33, chop: 0.03, inlet: 1, soap: 1, foam: 0.35, drops: 0.35, fog: 0.12, wet: 0.8, bubbles: 0.7 },
+  pre_wash: { water: -0.4, chop: 0.035, foam: 0.35, murk: 0.6, drops: 0.5, fog: 0.15, wet: 1, bubbles: 0.6 },
+  washing: { water: -0.33, chop: 0.045, foam: 1, murk: 1, drops: 0.6, fog: 0.2, wet: 1, bubbles: 1 },
+  rinsing: { water: -0.27, chop: 0.035, shower: 1, foam: 0.06, drops: 0.8, fog: 0.08, wet: 1, bubbles: 0.5 },
+  rinse_hold: { water: -0.16, chop: 0.008, drops: 0.4, fog: 0.05, wet: 1, lamp: 0.6 },
   spinning: { fling: 1, drops: 0.45, fog: 0.08, wet: 0.6 },
   drying: { heat: 1, lamp: 0.62 },
   cooling: { cool: 1, lamp: 0.7 },
@@ -1084,16 +1176,28 @@ const wave = (t, on, rest) => { // one way, rest, the other way, rest
   return (k < on + rest ? 1 : -1) * smooth(0, 0.8, half) * (1 - smooth(on - 0.8, on, half));
 };
 const now_and_then = (t) => { const k = t % 15; return smooth(0.3, 1.2, k) * (1 - smooth(5.5, 6.6, k)); };
+// one movement after the other, over and over: [seconds, speed at time t of it]; the drum rests between two
+const turns = (t, list) => {
+  let k = t % list.reduce((sum, [on]) => sum + on + 1, 0);
+  for (const [on, speed] of list) { if (k < on) return speed(k) * (1 - smooth(on - 0.6, on, k)); k -= on + 1; if (k < 0) return 0; }
+  return 0;
+};
+const tumble = (v) => (t) => v * smooth(0, 0.8, t);
+const swing = (v) => (t) => v * sin(t * 2.5);                          // to and fro: the load stays low and rolls
+const lift = (v) => (t) => (t % 2.4 < 1.5 ? v : 0);                    // carried to the top, then the drum stops and it drops
 const TURN = {
   detecting: (t) => 1.9 * sin(t * 1.7) * smooth(0, 1, t),
   filling: (t) => 0.9 * wave(t, 3, 1.4),
   detergent: (t) => 1.5 * wave(t, 3.2, 1),
   pre_wash: (t) => 2.1 * wave(t, 4, 1),
-  washing: (t) => -3.05 * wave(t, 7, 1.1),
+  washing: (t, d) => turns(t, d.load === "delicates" ? [[7, tumble(-2.3)], [6.3, swing(2.3)], [7, tumble(2.3)], [6.3, swing(-2.3)]]
+    : ["towels", "jeans", "bedding"].includes(d.load) ? [[7, tumble(-3.05)], [7.2, lift(-4.5)], [7, tumble(3.05)], [7.2, lift(4.5)]]
+      : [[8, tumble(-3.05)], [6.3, swing(2.7)], [7, tumble(3.05)], [7.2, lift(-4.5)]]),
   rinsing: (t) => -2.5 * wave(t, 6, 1.3),
-  spinning: (t, d) => (d.spin ? -mix(11, 24, d.spin) * smooth(0, 6, t) : 0),
-  drying: () => -3.15,
-  cooling: () => -2.7,
+  // first the load is spread along the wall, then the drum speeds up; now and then it slows down, and the load comes loose
+  spinning: (t, d) => { const k = t % 48; return d.spin ? -mix(4.3 * smooth(0, 1.2, k), mix(11, 24, d.spin), smooth(4.5, 11, k)) * (1 - 0.88 * smooth(41, 45.5, k)) : 0; },
+  drying: (t) => -3.2 - 0.22 * sin(t * 0.37),
+  cooling: (t) => -2.95 - 0.15 * sin(t * 0.4),
   wrinkle_care: (t, d) => (d.turning === undefined ? -3 * now_and_then(t) : -3),
   refreshing: (t) => -2.9 * now_and_then(t),
   diagnosis: () => 0,
@@ -1327,6 +1431,8 @@ class Flying {
         b.put(r * cos(a), r * sin(a), u.z, -way * sin(a) + 0.35 * cos(a), way * cos(a) + 0.35 * sin(a), 0, 0.02 + 0.045 * k0, 0.006 + 0.006 * u.s, 2, col([0.75, 0.9, 1], bright), s.fling * k0 * 0.75 * (1 - k));
       }
     }
+    // off the load itself
+    for (const u of view.load.spray) b.put(u.x, u.y, u.z, u.vx, u.vy, u.vz, 0.012 + 0.012 * min(2, abs(u.vy)), 0.007 + 0.006 * u.s, 2, col([0.8, 0.93, 1], bright), 0.8);
     // steam in the drum
     if (s.steam > 0.02) for (const u of this.puffs) {
       const k = (u.p + t * 0.12 * u.v) % 1;
@@ -1353,6 +1459,7 @@ class Flying {
 
 let stage = null;
 
+const SHADOW = 512; // the shadow's points along each side
 class Stage {
   constructor() {
     this.canvas = document.createElement("canvas"); this.canvas.width = this.canvas.height = 64;
@@ -1383,7 +1490,7 @@ class Stage {
       }
       return { p, u };
     };
-    this.solid = program(SOLID_VS, SOLID_FS); this.glass = program(SOLID_VS, GLASS_FS); this.cloth = program(CLOTH_VS, CLOTH_FS);
+    this.solid = program(SOLID_VS, SOLID_FS); this.glass = program(SOLID_VS, GLASS_FS); this.cloth = program(CLOTH_VS, CLOTH_FS); this.shade = program(CLOTH_VS, SHADE_FS);
     this.water = program(WATER_VS, WATER_FS); this.bit = program(BIT_VS, BIT_FS); this.flat = program(FLAT_VS, FLAT_FS);
     this.meshes = { washer: this.mesh(cabinet("washer")), dryer: this.mesh(cabinet("dryer")), drum: this.mesh(drum()), doors: { washer: this.mesh(door("washer")), dryer: this.mesh(door("dryer")) },
       outer: this.mesh(glassOuter()), inner: this.mesh(glassInner()), dial: this.mesh(dial()) };
@@ -1396,6 +1503,14 @@ class Stage {
     for (let i = 0; i < 48; i++) { const o = first + i * 2; idx.push(o, o + 2, o + 3, o, o + 3, o + 1); }
     this.waterMesh = this.vao([[new Float32Array(v), [[0, 3, 0]], 12]], new Uint16Array(idx));
     const corner = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+    // what the lamp sees: straight along SUN, wide enough for the whole drum
+    const [x, y, z] = SUN, f = hypot(y, z), a = [f, -x * y / f, -x * z / f], up = [0, z / f, -y / f], k = 1 / 0.9, mid = [0, CY, -0.68];
+    this.sun = M.mul(new Float32Array([a[0] * k, up[0] * k, -x * k, 0, a[1] * k, up[1] * k, -y * k, 0, a[2] * k, up[2] * k, -z * k, 0, 0, 0, 0, 1]), M.move(-mid[0], -mid[1], -mid[2]));
+    this.shadowMap = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadowMap); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT16, SHADOW, SHADOW);
+    for (const [name, value] of [["MIN_FILTER", gl.NEAREST], ["MAG_FILTER", gl.NEAREST], ["WRAP_S", gl.CLAMP_TO_EDGE], ["WRAP_T", gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${name}`], value);
+    gl.activeTexture(gl.TEXTURE0);
+    this.shadowBuffer = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowBuffer); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowMap, 0);
+    gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.square = this.vao([[corner, [[0, 2, 0]], 8]]);
     this.bitBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.bitBuffer); gl.bufferData(gl.ARRAY_BUFFER, BITS * BIT * 4, gl.DYNAMIC_DRAW);
     this.bitMesh = this.vao([[corner, [[0, 2, 0]], 8], [this.bitBuffer, [[1, 3, 0], [2, 3, 12], [3, 3, 24], [4, 4, 36]], BIT * 4, 1]]);
@@ -1527,6 +1642,7 @@ class View {
     if (wash) { s.murk = d.soil * (d.phase === "pre_wash" ? 1.6 : 1); s.fog += d.temp === "hot" ? 0.4 : d.temp === "cold" ? -0.12 : 0; }
     if (wash && d.temp === "hot") s.steam = 0.45;
     if (d.phase === "drying") s.fog = 0.42 * clamp(1 - d.progress / 0.8);              // the glass clears as the load dries
+    if (d.phase === "drying") s.wet = 0.6 * clamp(1 - d.progress / 0.7);               // and the clothes get lighter
     if (d.phase === "cooling") s.fog = 0.05;
     if (d.steam) s.steam = 1;
     if (d.turbo && (wash || d.phase === "rinsing")) s.jets = 1;
@@ -1562,7 +1678,7 @@ class View {
 
   move(dt, speed) {
     this.time += dt; this.omega = speed; this.angle += speed * dt;
-    this.load.step(dt, { omega: speed, angle: this.angle, water: this.surface });
+    this.load.step(dt, { omega: speed, angle: this.angle, water: this.surface, wet: this.scene.wet, wind: this.kind === "dryer" && speed ? 1 : 0 });
   }
 
   goTint(k) {
@@ -1707,19 +1823,33 @@ class View {
     const doorModel = M.mul(base, M.mul(M.move(hinge, CY, 0), M.mul(M.turnY(1.75 * this.open * Math.sign(hinge)), M.move(-hinge, 0, 0))));
     const dialModel = M.mul(base, M.mul(M.move(0, DIAL_Y, 0), M.turnZ(-this.dial * 135 * (PI / 180))));
     const lit = !["off", "unavailable"].includes(d.state), still = lit ? 1 : 0;
+    const shaded = this.load.n ? s.load : 0;
     const use = (program, more = {}) => {
       const { p, u } = program; gl.useProgram(p);
       const set = { uEye: this.eye, uLamp: lamp, uHeat: heat, uTint: this.tint, uTime: t, uTheme: d.dark ? 0 : 1, uGlow: still, uWater: [s.water, s.chop, this.tilt, s.murk], uCamera: this.both, uView: this.view, uLens: this.lens, uShift: shift,
-        uPanel: 0, uRing: 1, uBody: this.white ? [0.8, 0.81, 0.825] : [0.1, 0.095, 0.092], uWhite: this.white ? 1 : 0, uAccent: d.error ? rgb(RED) : this.accent, uKind: this.kind === "washer" ? 0 : 1, uBlur: blur, uOpen: this.open, uDial: still, uTurn: [cos(this.dial * 135 * (PI / 180)), -sin(this.dial * 135 * (PI / 180)), 0], uBlob: this.load.blobs, ...more };
+        uPanel: 0, uRing: 1, uShadow: 2, uSun: st.sun, uShaded: shaded, uBody: this.white ? [0.8, 0.81, 0.825] : [0.1, 0.095, 0.092], uWhite: this.white ? 1 : 0, uAccent: d.error ? rgb(RED) : this.accent, uKind: this.kind === "washer" ? 0 : 1, uBlur: blur, uOpen: this.open, uDial: still, uTurn: [cos(this.dial * 135 * (PI / 180)), -sin(this.dial * 135 * (PI / 180)), 0], uBlob: this.load.blobs, ...more };
       for (const k in u) {
         const v = set[k], at = u[k]; if (v === undefined) continue;
-        if (k === "uPanel" || k === "uRing") gl.uniform1i(at, v);
+        if (k === "uPanel" || k === "uRing" || k === "uShadow") gl.uniform1i(at, v);
         else if (typeof v === "number") gl.uniform1f(at, v);
         else if (v.length === 3) gl.uniform3fv(at, v); else if (v.length === 16) gl.uniformMatrix4fv(at, false, v); else gl.uniform4fv(at, v);
       }
       return u;
     };
     const mesh = (m, count = m.count, from = 0) => { gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, from); };
+
+    // the load's shadow, while it can be seen moving; at full speed everything is a blur
+    let garments = null;
+    const clothes = () => { gl.bindVertexArray(garments.vao); gl.drawElementsInstanced(gl.TRIANGLES, garments.count, gl.UNSIGNED_SHORT, 0, 2); };
+    if (this.load.n && s.load > 0.02) {
+      garments = st.clothes(this.load); gl.bindBuffer(gl.ARRAY_BUFFER, garments.b); if (upload) gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.load.out);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, st.shadowBuffer); gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, SHADOW, SHADOW);
+      gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
+      use(st.shade, { uCamera: st.sun, uModel: clothModel, uColor: garments.color, uWet: s.wet }); clothes();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, st.shadowMap); gl.activeTexture(gl.TEXTURE0);
 
     gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1739,11 +1869,10 @@ class View {
     gl.uniformMatrix4fv(u.uModel, false, doorModel); mesh(st.meshes.doors[this.kind]);
 
     // the load
-    if (this.load.n && s.load > 0.02) {
-      const m = st.clothes(this.load); gl.bindBuffer(gl.ARRAY_BUFFER, m.b); if (upload) gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.load.out);
-      use(st.cloth, { uModel: clothModel, uColor: m.color, uTrim: m.trim, uWet: s.wet, uFade: s.load });
+    if (garments) {
+      use(st.cloth, { uModel: clothModel, uColor: garments.color, uTrim: garments.trim, uWet: s.wet, uFade: s.load });
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(true, true, true, false);
-      mesh(m);
+      clothes();
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(true, true, true, true);
     }
 

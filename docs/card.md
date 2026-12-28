@@ -9,7 +9,10 @@
 The card shows your washer or dryer in 3D, and it moves the way the machine does:
 
 - The display shows the time left, and the light around the window fills with progress.
-- The clothes tumble with the drum and stick to its wall in a spin. The faster the spin setting, the faster it turns.
+- The drum tumbles, rocks to and fro, or carries the load to the top and drops it, as fits the course. Before a spin, it spreads
+  the load along its wall. The faster the spin setting, the faster it turns.
+- The clothes crumple, fall over each other, and cast shadows. Wet ones are heavy, cling together, drip, and splash. In the dryer,
+  they get lighter and looser as they dry.
 - Water runs in, rises, and is let out. Its color follows the temperature, and more soil means murkier water.
 - The dryer glows warm while drying and cool while cooling. A steam course fills the drum with steam.
 - The load follows the course: towels, jeans, bedding, or an empty drum for Tub Clean.
