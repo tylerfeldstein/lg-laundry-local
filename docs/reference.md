@@ -24,7 +24,7 @@ each machine again.
 
 ## Entities
 
-<img src="images/device.png" width="620" alt="The page of a washer in Home Assistant, with its sensors.">
+<img src="images/servers/device.webp" width="620" alt="The page of a washer in Home Assistant, with its sensors.">
 
 Every machine has these:
 

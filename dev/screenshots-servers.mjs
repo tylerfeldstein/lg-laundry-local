@@ -143,9 +143,17 @@ const SCENES = {
     await go(`${url}/manifest.json`, 500);
     await run(`localStorage.setItem("hassTokens", ${JSON.stringify(JSON.stringify(tokens))}); localStorage.setItem("dockedSidebar", '"always_hidden"');`);
     await go(`${url}/config/integrations/integration/lg_laundry`, 3000);
+    // The machines need a moment until they have reported, and the page reads their entities once.
+    await run(`const { conn } = await window.hassConnection; for (let i = 0; i < 60; i++) { const s = await conn.sendMessagePromise({ type: "get_states" }); if (["sensor.washer_course", "sensor.dryer_course"].every((id) => s.some((e) => e.entity_id === id && e.state !== "unknown"))) return; await wait(1000); } throw new Error("the machines never reported");`);
+    await go(`${url}/config/integrations/integration/lg_laundry`, 3000);
+    await shot("integration", `[named("LG Laundry (local)"), all("img").find((e) => seen(e) && /lg_laundry/.test(e.src)), named("Dryer"), named("Hubs"), named("Add hub"), { getBoundingClientRect: () => { const r = named("Washer").getBoundingClientRect(); return new DOMRect(r.x, r.y, r.width, r.height + 22); } }]`, 24);
     const [x, y] = await run(`const r = all("ha-icon-button").filter((e) => seen(e) && e.label === "Menu")[1].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];`);
     await at(x, y); await sleep(600);
     await shot("diagnostics", `[named("LG Laundry (local)"), all("img").find((e) => seen(e) && /lg_laundry/.test(e.src)), named("Delete"), named("Dryer").closest("ha-card") ?? named("Dryer"), all("ha-icon-button").filter((e) => seen(e) && e.label === "Menu")[1], named("Hubs")]`, 24);
+
+    await size(1000, 1750);
+    await go(url + await run(`const { conn } = await window.hassConnection; const d = await conn.sendMessagePromise({ type: "config/device_registry/list" }); return "/config/devices/device/" + d.find((x) => (x.name_by_user || x.name) === "Washer" && x.manufacturer === "LG").id;`), 3000);
+    await shot("device", `all("ha-card").filter(seen)`, 8);
 
     await size(1000, 1500); await go(`${url}/config/mqtt`, 2500);
     await click("Topic to subscribe to"); await type("$aws/rules/#"); await click("Start listening"); await sleep(700);

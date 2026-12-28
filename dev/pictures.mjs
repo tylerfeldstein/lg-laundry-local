@@ -1,5 +1,5 @@
 // Makes the still pictures from the card's own drawing: frontend/washer.png and dryer.png (for notifications), the icon, and
-// the whole cards that the setup app shows (setup-tool/ui/pictures/card-*.webp).
+// what the setup app shows: the machines (setup-tool/ui/pictures/washer-*.webp, dryer-*.webp) and whole cards (card-*.webp).
 //
 //     node dev/pictures.mjs           needs Node 22 or newer and Google Chrome (CHROME=/path/to/chrome for another place)
 //
@@ -18,6 +18,7 @@ const PICTURES = [ // file, size, kind, state
   [`${ours}/brand/icon@2x.png`, 512, "washer", "washing"],
 ];
 
+const MACHINES = [["washer", "washing"], ["dryer", "drying"]].flatMap(([kind, state]) => ["black", "white"].map((finish) => ({ kind, state, finish })));
 const CARDS = [["washer", "washing"], ["dryer", "drying"]].flatMap(([kind, state]) => ["light", "dark"].map((theme) => ({ kind, state, theme })));
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
@@ -56,6 +57,18 @@ try {
       g.imageSmoothingQuality = "high"; g.drawImage(from, (${size} - w) / 2, 0, w, ${size});
       return to.toDataURL("image/png").split(",")[1]; })()` });
     if (!result?.value) throw new Error(`${file}: ${exceptionDetails?.exception?.description || "nothing drawn"}`);
+    writeFileSync(join(root, file), Buffer.from(result.value, "base64"));
+    console.log(file);
+  }
+  for (const { kind, state, finish } of MACHINES) {
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/dev/states.html?picture=1&width=250&kind=${kind}&state=${state}&finish=${finish}` });
+    const { result } = await send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `(async () => {
+      let from; while (!(from = window.cards?.[0]?.shadowRoot?.querySelector(".art canvas")) || from.width < 389) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 500));
+      const to = Object.assign(document.createElement("canvas"), { width: 480, height: 632 }), g = to.getContext("2d");
+      g.imageSmoothingQuality = "high"; g.drawImage(from, 0, 0, 480, 632);
+      return to.toDataURL("image/webp", 0.88).split(",")[1]; })()` });
+    const file = `setup-tool/ui/pictures/${kind}-${finish}.webp`;
     writeFileSync(join(root, file), Buffer.from(result.value, "base64"));
     console.log(file);
   }

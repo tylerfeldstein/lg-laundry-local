@@ -139,7 +139,7 @@ The entities are named after the machine, so `Washer` gives you `sensor.washer_s
 You should then see your machines in **Settings** > **Devices & services** > **LG Laundry**. Turn a machine on, and its status
 changes to **Idle**:
 
-<img src="images/integration.png" width="620" alt="The page of LG Laundry in Home Assistant, with the devices Dryer and Washer.">
+<img src="images/servers/integration.webp" width="620" alt="The page of LG Laundry in Home Assistant, with the devices Dryer and Washer.">
 
 If the status stays **Unknown** or most entities are missing, see
 [Connected, but values are missing](troubleshooting.md#connected-but-values-are-missing).
