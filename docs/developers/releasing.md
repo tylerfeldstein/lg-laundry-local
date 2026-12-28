@@ -1,12 +1,23 @@
 # Versions and releases
 
+## Release or only a push
+
+The version belongs to the integration, `custom_components/lg_laundry`. It tells Home Assistant and HACS that there is something to
+update, so a release is only for a change that people get through that update.
+
+| What changed | What to do |
+|---|---|
+| The integration or its card | A release with a new version |
+| Only the setup app, the guides, or the tools and tests | Push to `main`, without a new version. People download the setup from `main`, so they get it right away |
+| The integration too, but nobody would notice, such as a comment | Push to `main`. It goes out with the next release |
+
 ## Which number goes up
 
 A version has three numbers, such as 1.1.1. What the release means for the people who install it decides which one goes up:
 
 | Number | It goes up when | Example |
 |---|---|---|
-| The last: 1.1.0 → **1.1.1** | What is already there gets better: a fix, a nicer look, one more setting or detail, another model file, better guides | The card shows when a load ended |
+| The last: 1.1.0 → **1.1.1** | What is already there gets better: a fix, a nicer look, one more setting or detail, another model file | The card shows when a load ended |
 | The middle: 1.1.1 → **1.2.0** | LG Laundry can do something big that it couldn't do before | A new kind of machine, or a new app |
 | The first: 1.2.0 → **2.0.0** | People have to change something themselves after the update, or something stops working for them: a renamed entity or setting, a removed feature, a newer Home Assistant than before | The card's `prefix` gets another name |
 
@@ -20,10 +31,10 @@ A version has three numbers, such as 1.1.1. What the release means for the peopl
 
 ## Make a release
 
-1. See what has changed since the last release, and choose the number:
+1. See what has changed in the integration since the last release, and choose the number:
 
    ```bash
-   git log --oneline "$(git describe --tags --abbrev=0)"..main
+   git log --oneline "$(git describe --tags --abbrev=0)"..main -- custom_components
    ```
 
 2. Run the tests in [Contributing](../../CONTRIBUTING.md#change-the-code) that fit the changes. If the card's drawing changed, also look
@@ -38,7 +49,7 @@ A version has three numbers, such as 1.1.1. What the release means for the peopl
    ```
 
 5. Publish a release with the same number as its title. Home Assistant shows its notes in the update window, and HACS offers the
-   update because of it. A push alone reaches nobody.
+   update because of it. A push alone changes nothing for those who have it installed.
 
    ```bash
    gh release create 1.1.1 --verify-tag --title 1.1.1 --notes-file notes.md
