@@ -8,7 +8,7 @@
 //   view.destroy()
 //
 // All cards share one WebGL context (browsers allow only a few) that draws each machine and copies it to the card's own
-// canvas. A view that has nothing moving isn't drawn at all; the frame rate goes down on slow devices.
+// canvas. A view that has nothing moving isn't drawn at all, nor is one under a dialog; the frame rate goes down on slow devices.
 //
 // The parts, in this order: numbers and matrices, shapes, shaders, the load (cloth), the scenes (what each state looks
 // like), the light ring, the display, the small things that fly (suds, drops, steam, air), the stage, the view.
@@ -980,7 +980,7 @@ const TURN = {
 const LIGHTS = 128;
 function lights(out, d, t) {
   const accent = rgb(d.accent), set = (i, c, k) => { for (let e = 0; e < 3; e++) out[i * 4 + e] = clamp(c[e] ** (1 / 2.2) * k * 255, 0, 255); out[i * 4 + 3] = 255; };
-  const { state } = d, green = rgb(GREEN), breath = 0.5 + 0.5 * sin(t * 2.1);
+  const { state } = d, green = rgb(GREEN), breath = d.still ? 0.8 : 0.5 + 0.5 * sin(t * 2.1);
   const comet = (x, at, length) => { const k = ((at - x) % 1 + 1) % 1; return k < length ? (1 - k / length) ** 2 : 0; };
   for (let i = 0; i < LIGHTS; i++) {
     const x = i / LIGHTS;
@@ -1001,7 +1001,8 @@ function lights(out, d, t) {
       const on = max(0.02, d.progress), edge = clamp((on - x) * LIGHTS + 0.5), run = (t * 0.28) % 1.35;
       k = 0.055 + edge * (0.72 + 0.55 * exp(-(((x / on - run) * 5) ** 2)));
       k += 0.7 * exp(-abs(x - on) * 60) * (0.55 + 0.45 * breath);
-      if (d.held) { c = state === "door_open_pause" ? accent : rgb(AMBER); k = (0.05 + edge * 0.8) * (0.45 + 0.55 * breath); }
+      // paused: broken into short dashes that glow slowly, so that it doesn't take its colour to tell it from a running one
+      if (d.held) { c = state === "door_open_pause" ? accent : rgb(AMBER); k = ((x * 32) % 1 < 0.5 ? 1 : 0) * (0.07 + edge * 0.95) * (0.55 + 0.45 * breath); }
       if (state === "rinse_hold") k *= ((x * 24) % 1 > 0.35 ? 1 : 0.1) * (0.55 + 0.45 * breath);
     }
     set(i, c, k);
@@ -1309,13 +1310,18 @@ class Stage {
     return t;
   }
 
+  // the next picture; while every card that moves is under a dialog, only a look now and then whether it's still there
   wake() { if (!this.frame && !this.closed) this.frame = requestAnimationFrame(this.tick); }
   tick(now) {
     this.frame = 0;
     if (document.hidden || this.lost) return;
-    let more = false;
-    for (const v of this.views) if (v.shown) more = v.tick(now) || more;
+    let more = false, later = false;
+    for (const v of this.views) {
+      if (!v.shown) continue;
+      if (v.under(now)) later = true; else more = v.tick(now) || more;
+    }
     if (more) this.wake();
+    else if (later && !this.look) this.look = setTimeout(() => { this.look = 0; this.wake(); }, LOOK);
   }
 
   remove(view) {
@@ -1329,6 +1335,31 @@ class Stage {
       if (stage === this) stage = null;
     }, 1500);
   }
+}
+
+// Is a dialog over the whole picture? Only a dialog counts: a dashboard may lay a clear button over the card, and then it can
+// still be seen.
+const LOOK = 500; // how often to look, in ms
+const DIALOG = /dialog|sheet|pop-?up/;
+const parent = (node) => node.assignedSlot || node.parentNode || node.host;
+function covered(canvas) {
+  const box = canvas.getBoundingClientRect(), ours = new Set();
+  for (let node = canvas; node; node = parent(node)) ours.add(node);
+  let over = false;
+  for (const part of [0.15, 0.5, 0.85]) {
+    let top = null;
+    for (let root = document; root;) {
+      const hit = root.elementFromPoint(box.left + box.width / 2, box.top + box.height * part);
+      if (!hit || hit === top) break;
+      top = hit; root = hit.shadowRoot;
+    }
+    if (!top) continue; // this part is outside the window
+    let node = top;
+    while (node && !ours.has(node) && !(node.nodeType === 1 && (DIALOG.test(node.localName) || DIALOG.test(node.role || node.getAttribute("role") || "")))) node = parent(node);
+    if (!node || ours.has(node)) return false;
+    over = true;
+  }
+  return over;
 }
 
 // ---- the view: one machine in one card -----------------------------------------------------------------------------
@@ -1378,7 +1409,7 @@ class View {
     if (d.phase === "spinning" && !d.spin) s.fling = 0;
     if (d.load === "none") s.foam *= 0.5;
     if (d.fill !== undefined && s.wet) s.water = mix(-0.7, 0.62, clamp(d.fill));
-    if (d.held) { Object.assign(s, { inlet: 0, shower: 0, jets: 0, fling: 0, scan: 0, steam: s.steam * 0.3, chop: 0.006, bubbles: 0.15, foam: s.foam * 0.7, heat: s.heat * 0.45, cool: s.cool * 0.3, lamp: 0.6 }); }
+    if (d.held) { Object.assign(s, { inlet: 0, shower: 0, jets: 0, fling: 0, scan: 0, steam: s.steam * 0.3, chop: 0.006, bubbles: 0.15, foam: s.foam * 0.7, heat: 0, cool: 0, lamp: 0.16 }); }   // its light is off
     if (d.door) Object.assign(s, { water: -0.86, foam: 0, bubbles: 0, lamp: 1.15, steam: 0, fog: s.fog * 0.6, heat: 0, cool: 0 });
     if (d.error) Object.assign(s, { inlet: 0, shower: 0, jets: 0, fling: 0, scan: 0, sparkle: 0, steam: 0, chop: 0.005, lamp: 0.3, heat: 0 });
     return s;
@@ -1393,8 +1424,11 @@ class View {
 
   // straight to how it looks after a while: the first picture, and every one while nothing may move
   settle() {
-    const moving = { ...this.target };
-    this.scene = moving; this.open = this.data.door ? 1 : 0; this.dial = this.data.dial; this.goTint(1);
+    this.scene = { ...this.target }; this.open = this.data.door ? 1 : 0; this.dial = this.data.dial; this.goTint(1);
+    // the load stays as it lies until something else happens to it: only the time and the ring change every minute
+    const { load, phase, held, door, error, spin, turning, fill, still } = this.data, lies = [load, phase, held, door, error, spin, turning, fill].join();
+    if (still && lies === this.lies) return;
+    this.lies = lies;
     this.phaseTime = 8.2;
     const steps = this.data.still ? 260 : 70;
     this.omega = this.data.still && this.data.phase === "spinning" ? 0 : this.drumSpeed();
@@ -1413,6 +1447,7 @@ class View {
   }
 
   advance(dt) {
+    this.lies = undefined;
     const s = this.scene, to = this.target, near = (rate) => 1 - exp(-dt * rate);
     for (const k in to) s[k] += (to[k] - s[k]) * near(k === "water" ? (to.water > s.water ? 0.35 : 0.8) : k === "foam" ? 0.6 : k === "fog" || k === "wet" ? 0.5 : 2.2);
     this.goTint(near(0.8)); this.phaseTime += dt;
@@ -1438,6 +1473,14 @@ class View {
     if (this.moving || this.quiet < 5 || s.steam > 0.02 || s.scan > 0.02 || s.inlet > 0.02 || s.heat > 0.02) return this.best || 60;
     if (["off", "unavailable", "idle"].includes(d.state) && !d.error) return 0;
     return 20;
+  }
+
+  // under a dialog: the picture stays as it is. What has changed is still drawn, once.
+  under(now) {
+    if (this.dirty || !this.rate()) return false;
+    if (!(now - this.looked < LOOK - 50)) { this.looked = now; this.hidden = covered(this.canvas); }
+    if (this.hidden) this.last = 0;
+    return this.hidden;
   }
 
   tick(now) {

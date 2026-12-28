@@ -3,7 +3,8 @@
        python3 -m http.server 8000      then http://localhost:8000/dev/states.html
      ?state=washing,done  only these     ?kind=dryer     ?theme=dark     ?width=420  a card's width
      ?finish=white   ?flat=1  without WebGL   ?course=towels   ?temperature=hot   ?spin=low   ?steam=1   ?turbowash=1   ?progress=70   ?picture=1  the drawing only
-     ?busy=1  every option on, with the longest settings
+     ?busy=1  every option on, with the longest settings     ?error=tE1  the code of the error     ?only=1  picture_only
+     ?ended=3  how many days ago the last load ended, for a machine that is off (1; -1 is a time that is still to come)
      It says at the top whether all cards have the same height: they have to, whatever the machine does.
      dev/pictures.mjs makes the still pictures with it, and dev/moving.mjs the moving one in the README. -->
 <meta charset="utf-8"><title>Every state</title>
@@ -39,11 +40,12 @@
     const minutes = on ? Math.round(total * (1 - progress / 100)) : 0;
     sensor("time_remaining", minutes); sensor("progress", progress); sensor("cycle_time", total);
     sensor("finishes_at", on ? new Date(new Date("2026-01-15T10:30:00").getTime() + minutes * 6e4).toISOString() : "2026-01-15T10:30:00");
+    if (state === "off") { const end = new Date(Date.now() - Number(get("ended", 1)) * 864e5); end.setHours(18, 42, 0, 0); sensor("finishes_at", end.toISOString()); }
     const options = washer ? ["normal", "heavy_duty", "towels", "jeans", "bedding", "bright_whites", "delicates", "sportswear", "kidswear", "tub_clean"] : ["normal", "towels", "jeans", "bedding", "delicates", "time_dry"];
     sensor("course", get("course", "normal"), { options });
     if (washer) { sensor("temperature", get("temperature", "warm")); sensor("spin", get("spin", "high")); sensor("soil_level", get("soil", "normal")); sensor("delay_wash", state === "delayed" ? 190 : 0); sensor("washes_since_tub_clean", 12); }
     else { sensor("temperature", get("temperature", "mid_high")); sensor("dry_level", "normal"); sensor("delay", state === "delayed" ? 190 : 0); }
-    flag("error", state === "error", { error: state === "error" ? (washer ? "OE" : "d80") : null });
+    flag("error", state === "error", { error: state === "error" ? get("error", washer ? "OE" : "tE1") : null });
     flag("remote_start", washer); flag("child_lock", get("lock")); flag("steam", get("steam")); flag("turbowash", get("turbowash"));
     if (get("busy")) {
       sensor("rinse", "rinse_hold"); sensor("drying_mode", "low_temperature"); sensor("extra_rinse", 2); sensor("more_less_time", 10);
@@ -60,7 +62,7 @@
     const figure = document.createElement("figure"); figure.style.width = `${width}px`;
     if (!get("picture")) figure.innerHTML = `<figcaption>${kind}: ${state}</figcaption>`;
     const card = document.createElement("laundry-machine-card");
-    card.setConfig({ type: "custom:laundry-machine-card", kind, finish: get("finish") });
+    card.setConfig({ type: "custom:laundry-machine-card", kind, finish: get("finish"), picture_only: Boolean(get("only")) });
     if (state === "paused" || state === "door_open_pause") { card.hass = hassFor(kind, kind === "washer" ? "washing" : "drying"); }
     card.hass = hassFor(kind, state);
     figure.append(card); document.querySelector("main").append(figure); window.cards.push(card);

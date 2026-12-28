@@ -10,6 +10,7 @@
 //   prefix: washer               (optional)
 //   name: Washer                 (optional)
 //   finish: black | white        (optional, the machine's colour; black is black steel)
+//   picture_only: true           (optional: the machine alone, without the words and the card round it, for a page of your own)
 //   preview: washing             (optional, for trying the drawing: show this state whatever the machine reports)
 //
 // The machine is a 3D model that shows what is going on inside (laundry-machine-3d.js, loaded when it is first needed): the
@@ -23,7 +24,7 @@
 //   drying      hot air blows through the drum, warmer or cooler with the temperature, and the glass clears as the load
 //               dries; cooling: cool air
 //   Wrinkle Care, FreshCare   the finished load is tumbled now and then (the dryer's as its drum reports it)
-//   paused      the drum stops, the load settles, the ring turns amber; door open pause: the door swings open
+//   paused      the drum stops and goes dark, the load settles, the ring breaks into amber dashes; door open pause: the door swings open
 //   delayed     the drum is dark and the ring is a clock; confirm start: the ring runs and Start blinks
 //   done        the drum is lit, the ring is green and the clean load sparkles
 //   error       the display shows the code, the ring and the drum are red; diagnosis: violet lights scan
@@ -31,7 +32,7 @@
 // The load goes with the course: towels, jeans, bedding, whites and so on, nothing for Tub Clean. The ring fills with
 // progress. The display shows the time left as the machine does (H:MM, the delay while delayed, "End" when done), the
 // steps of the cycle, Wi-Fi, Remote Start and Child Lock, and the dial points to the course.
-// It stands still with prefers-reduced-motion, and costs nothing while it is off screen or nothing moves. Without WebGL 2
+// It stands still with prefers-reduced-motion, and costs nothing while it is off screen, under a dialog, or nothing moves. Without WebGL 2
 // the drawing is washer.svg or dryer.svg, with the ring, the display, the water and the heat.
 
 // lg_laundry appliances.RUNNING
@@ -85,6 +86,55 @@ const LOADS = [
   ["sports", /sport|swim|active|gym|outerwear|down_jacket|waterproof/],
   ["kids", /kid|baby/],
 ];
+// What the codes on the display mean and what to do first, in short, from LG's own manuals and support pages. A code whose meaning
+// depends on the model (AE and PF on washers) or that LG doesn't explain isn't here: the card then shows the code alone.
+const SERVICE = "If it comes back, call LG service";
+const FAULTS = {
+  washer: {
+    ie: ["No water comes in", "Open the taps, straighten the inlet hose and clean its filter"],
+    oe: ["Can't drain", "Straighten the drain hose, then clean the drain pump filter"],
+    ue: ["Load is unbalanced", "Spread the laundry out, or add a few items"],
+    fe: ["Too much water", "Close the taps, then call LG service"],
+    pe: ["Water level sensor fault", `Unplug it for a minute. ${SERVICE}`],
+    te: ["Heating fault", `Unplug it for an hour. ${SERVICE}`],
+    le: ["Motor is overloaded", "Take out some laundry, wait 30 minutes and start again"],
+    ce: ["Motor fault", `Unplug it for a minute. ${SERVICE}`],
+    dhe: ["Drying doesn't work", `Unplug it for 5 minutes. ${SERVICE}`],
+    ff: ["Frozen", "Thaw the hoses with warm water, never boiling"],
+    ee: ["Control board fault", `Unplug it for 10 minutes. ${SERVICE}`],
+    loe: ["Detergent doesn't come out"],
+    ps: ["Wrong supply voltage", "Plug it straight into the wall, not into a power strip"],
+    de: ["Door isn't closed", "Make sure nothing is caught in it, then close it firmly"],
+    de2: ["Door isn't locked", "Make sure nothing is caught in it, then close it firmly"],
+    vs: ["Vibration sensor fault", `Press Start again. ${SERVICE}`],
+    sud: ["Too many suds", "The washer rinses them away. Use less detergent next time"],
+    ed1: ["Dispenser fault", `Clean the detergent drawer. ${SERVICE}`],
+    ed5: ["Dispenser fault", `Unplug it for a minute. ${SERVICE}`],
+  },
+  dryer: {
+    te1: ["Temperature fault", `Unplug it for a minute. ${SERVICE}`],
+    te2: ["Temperature fault", "Clean the lint filter and the vent outside, then start again"],
+    ce1: ["Compressor fault", `Unplug it for a minute. ${SERVICE}`],
+    le1: ["Drum can't turn", "Take out some laundry, then start again"],
+    le3: ["Fan motor fault", `Unplug it for a minute. ${SERVICE}`],
+    e1: ["Steam fault", `Unplug it for a minute. ${SERVICE}`],
+    e5: ["No water for the steam", "Open the tap, straighten the inlet hose and clean its filter"],
+    oe: ["Water can't drain", "Empty the water container and straighten the drain hose"],
+    de1: ["Door is open", "Close it firmly"],
+    de2: ["Door switch fault", "Call LG service"],
+    de4: ["Door isn't closed", "Seat the lint filter, then close the door firmly"],
+    f1: ["Heating fault", `Unplug it for a minute. ${SERVICE}`],
+    ps: ["Power cord is wired wrong", "Have the cord's wiring checked"],
+    hs: ["Humidity sensor fault", "Clean the sensors below the lint filter and let them dry"],
+    np: ["No power for the heater", "Check the plug, then switch the breaker off and on"],
+    cc: ["Cover is missing", "Open the access panel and fit the cover"],
+    d80: ["Exhaust duct is blocked", "Clean the lint filter, the duct and the vent outside"],
+  },
+};
+for (const [kind, as] of [["washer", { le1: "le", de1: "de", de4: "de", ed2: "ed1", ed3: "ed1", ed4: "ed1" }],
+  ["dryer", { te3: "te1", te4: "te1", te5: "te1", te6: "te1", le2: "ce1", ae: "ce1", e4: "e1", de: "de1", d90: "d80", d95: "d80" }]])
+  for (const code in as) FAULTS[kind][code] = FAULTS[kind][as[code]];
+
 const load = (course = "") => LOADS.find(([, words]) => words.test(course))?.[0] || "mixed";
 
 // The 3D model, once for all cards; with this file's ?v=, so that both are loaded anew together.
@@ -106,6 +156,7 @@ const STYLE = `
   .name { font-size: 0.95em; line-height: 1.4; height: 1.4em; color: var(--secondary-text-color); }
   .name .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; background: var(--disabled-color, #666); }
   .running .name .dot { background: var(--accent); }
+  .held .name .dot { background: none; box-shadow: inset 0 0 0 2px var(--secondary-text-color); }
   .ended .name .dot { background: var(--success-color, #43a047); }
   .has-error .name .dot { background: var(--error-color, #db4437); }
   .status { font-size: clamp(1.25em, 6.2cqi, 1.7em); font-weight: 600; line-height: 1.25; height: 1.25em; margin-top: 2px; }
@@ -116,6 +167,7 @@ const STYLE = `
   .small { font-size: 0.95em; line-height: 1.4; height: 1.4em; color: var(--secondary-text-color); }
   .bar { height: 6px; border-radius: 3px; background: var(--divider-color, rgba(127,127,127,.25)); margin-top: 10px; overflow: hidden; }
   .bar div { height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width 1s; }
+  .held .bar div { background: var(--secondary-text-color); }
   .ended .bar div { background: var(--success-color, #43a047); }
   .has-error .bar div { background: var(--error-color, #db4437); }
   .chips { display: flex; gap: 6px; margin-top: 12px; height: 28px; overflow: hidden; }
@@ -127,13 +179,22 @@ const STYLE = `
   @container (max-width: 310px) { .wrap { grid-template-columns: minmax(0, 1fr); padding: 14px; } .art { width: 100%; max-width: 230px; margin: -8px auto; } .course { --lines: 2; } }
   [hidden] { display: none !important; }
 
+  /* picture_only: as wide as the place it gets. Never see-through, because something may be behind it. */
+  ha-card.picture { background: none; border: 0; box-shadow: none; backdrop-filter: none; border-radius: 0; }
+  .picture .wrap { display: block; padding: 0; }
+  .picture .art { width: 100%; max-width: none; margin: 0; }
+  .picture .info { display: none; }
+  .picture .s-unavailable .art canvas { opacity: 1; filter: grayscale(.7) brightness(.8); }
+
   /* the drawing without WebGL: the parts of washer.svg and dryer.svg that show something */
   .art svg { width: 100%; height: 100%; display: block; transition: opacity .6s, filter .6s; }
-    .art svg .ring { stroke: var(--accent); stroke-dasharray: calc(var(--done) * 100) 100; transition: stroke-dasharray 1s; }
+    .art svg .ring { stroke: var(--accent); stroke-dasharray: var(--dashes); transition: stroke-dasharray 1s; }
   .art svg .water { opacity: 1; transform: translateY(calc((1 - var(--water)) * 90px)); fill: var(--tint); transition: transform 3s ease-in-out; }
   .art svg .heat { opacity: var(--heat); transition: opacity 2s; }
   .art svg .load, .art svg .sparkle { opacity: 0; transition: opacity 1s; }
   .loaded .art svg .load, .ended .art svg .sparkle { opacity: 1; }
+  .held .art svg .ring { stroke: #ffb02e; stroke-linecap: butt; transition: none; }
+  .held .art svg .load, .held .art svg .water { opacity: .4; }
   .ended .art svg .ring { stroke: var(--success-color, #43a047); }
   .has-error .art svg .ring { stroke: var(--error-color, #db4437); }
   .has-error .art svg .lcd { fill: var(--error-color, #db4437); }
@@ -146,6 +207,7 @@ class LaundryMachineCard extends HTMLElement {
     this.config = { kind, prefix: kind, name: kind === "dryer" ? "Dryer" : "Washer", ...config };
     this._key = undefined;
     if (this.shadowRoot) {
+      this.look();
       this.style.setProperty("--accent", ACCENT[kind]);
       if (this._kind !== kind) this.stop();
     }
@@ -172,9 +234,16 @@ class LaundryMachineCard extends HTMLElement {
       </ha-card>`;
     this.$ = (s) => root.querySelector(s);
     this.style.setProperty("--accent", ACCENT[this.config.kind]);
+    this.look();
     this.$("ha-card").addEventListener("click", () =>
       this.dispatchEvent(new CustomEvent("hass-more-info", {
         detail: { entityId: `sensor.${this.config.prefix}_status` }, bubbles: true, composed: true })));
+  }
+
+  look() {
+    const only = Boolean(this.config.picture_only), art = this.$(".art");
+    this.$("ha-card").classList.toggle("picture", only);
+    if (only) art.setAttribute("role", "img"); else for (const name of ["role", "aria-label"]) art.removeAttribute(name);
   }
 
   // The drawing lives while the card is on the page; its WebGL context and cloth are given back when the card goes.
@@ -234,17 +303,23 @@ class LaundryMachineCard extends HTMLElement {
     const wet = { filling: 0.75, detergent: 0.8, pre_wash: 0.7, washing: 0.85, rinsing: 0.95, rinse_hold: 1 }[d.phase] || 0;
     const style = this.$(".wrap").style;
     lcd.textContent = d.display;
-    style.setProperty("--done", d.ended || d.error ? 1 : d.progress);
+    const done = d.ended || d.error ? 100 : Math.round(d.progress * 100);
+    let dashes = `${done} 100`;
+    if (d.held && done) { // the same length, in pieces
+      const pieces = Array.from({ length: Math.ceil(done / 3) }, (_, i) => Math.min(1.5, done - i * 3));
+      dashes = pieces.map((piece, i) => `${piece} ${i < pieces.length - 1 ? 3 - piece : 100}`).join(" ");
+    }
+    style.setProperty("--dashes", dashes);
     style.setProperty("--water", d.door ? 0 : wet);
     style.setProperty("--tint", { cold: "#3f8fd6", warm: "#36a9bd", hot: "#4bb0a0" }[d.temp]);
-    style.setProperty("--heat", d.phase === "drying" ? 1 : 0);
+    style.setProperty("--heat", d.phase === "drying" && !d.held ? 1 : 0);
   }
 
   set hass(hass) {
     this._hass = hass;
     const p = this.config.prefix;
     const ids = Object.keys(hass.states).filter((id) => id.startsWith(`sensor.${p}_`) || id.startsWith(`binary_sensor.${p}_`));
-    const key = [hass.themes?.darkMode, ...ids.map((id) => id + "=" + hass.states[id].state)].join("|");
+    const key = [hass.themes?.darkMode, new Date().toDateString(), ...ids.map((id) => id + "=" + hass.states[id].state), hass.states[`binary_sensor.${p}_error`]?.attributes.error].join("|");
     if (key === this._key) return;
     this._key = key;
     if (!this.shadowRoot) this.build();
@@ -272,6 +347,14 @@ class LaundryMachineCard extends HTMLElement {
     return date.toLocaleTimeString(this._hass.locale?.language || undefined, { hour: "numeric", minute: "2-digit" });
   }
 
+  // "today", "yesterday", "Friday" in the last week, then "Jan 5"
+  day(date) {
+    const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()), now = new Date();
+    const ago = Math.round((start(now) - start(date)) / 864e5);
+    return ago < 1 ? "today" : ago === 1 ? "yesterday"
+      : date.toLocaleDateString("en", ago < 7 ? { weekday: "long" } : { month: "short", day: "numeric", year: ago < 300 ? undefined : "numeric" });
+  }
+
   update() {
     const { kind } = this.config;
     const washer = kind === "washer";
@@ -294,7 +377,7 @@ class LaundryMachineCard extends HTMLElement {
     const failed = this.on("error") || state === "error";
     const steam = running && !held && (this.on("steam") || this.on("turbo_steam") || /steam/.test(course?.state || ""));
     const off = ["off", "unavailable"].includes(state);
-    this.$(".wrap").className = ["wrap", kind, `s-${state}`, running && "running", off && "off", ended && "ended", failed && "has-error",
+    this.$(".wrap").className = ["wrap", kind, `s-${state}`, running && "running", held && "held", off && "off", ended && "ended", failed && "has-error",
       !running && !ended && !failed && state !== "delayed" && "quiet",
       !off && state !== "unknown" && load(course?.state) !== "none" && "loaded"].filter(Boolean).join(" ");
 
@@ -302,12 +385,14 @@ class LaundryMachineCard extends HTMLElement {
     const hm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
     const delay = Number((this.value("delay_wash") || this.value("delay"))?.state || 0);
     const code = this.get("binary_sensor", "error")?.attributes.error;
+    const spelled = /\s/.test(code || "");       // some models' files have words instead of a code: "Filter missing"
+    const [wrong, help] = failed ? (spelled ? [code] : FAULTS[kind][String(code).toLowerCase()]) || [] : [];
     const options = course?.attributes.options || [];
     const index = course ? options.indexOf(course.state) : -1;
     this._drawing = {
       state, phase, held, ended, door: state === "door_open_pause", error: failed,
       progress: Math.min(1, progress / 100),
-      display: String(failed ? code || "Err" : running ? hm(remaining) : ended ? "End" : state === "delayed" && delay ? hm(delay)
+      display: String(failed ? (!spelled && code) || "Err" : running ? hm(remaining) : ended ? "End" : state === "delayed" && delay ? hm(delay)
         : off ? "" : "--").slice(0, 5),
       temp: TEMP[temp?.state] || "warm",
       soil: SOIL[soil?.state] ?? 0.15,
@@ -327,8 +412,8 @@ class LaundryMachineCard extends HTMLElement {
 
     // the words
     this.$(".label").textContent = this.config.name;
-    this.$(".status span").textContent = !status ? "Not found" : state === "unavailable" ? "Unavailable"
-      : state === "unknown" ? "No report yet" : this.text(status, this.config.preview);
+    this.$(".status span").textContent = wrong || (!status ? "Not found" : state === "unavailable" ? "Unavailable"
+      : state === "unknown" ? "No report yet" : this.text(status, this.config.preview));
     const parts = [course && this.text(course)];
     if (temp && temp.state !== "none") parts.push(washer ? this.text(temp) : `${this.text(temp)} heat`);
     if (washer && spin && spin.state !== "none") parts.push(`${this.text(spin)} spin`);
@@ -351,8 +436,9 @@ class LaundryMachineCard extends HTMLElement {
     const length = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
     let about = parts.filter(Boolean).map((part) => part.replaceAll(" ", "\u00a0")).join("\u00a0· "), big = "–", small = "";
     if (failed) {
-      big = code || "–";
-      small = `See the ${kind}'s display`;
+      big = (!spelled && code) || "–";
+      small = wrong && !spelled ? "error code" : `See the ${kind}'s display`;
+      if (help) about = help;
     } else if (running) {
       big = length(remaining);
       const finish = this.value("finishes_at");
@@ -374,15 +460,22 @@ class LaundryMachineCard extends HTMLElement {
     } else if (state === "unavailable") {
       about = "";
     } else {
-      const last = this.value("cycle_time");
+      const last = this.value("cycle_time"), took = last && length(Number(last.state));
       const washes = this.value("washes_since_tub_clean");
-      // while off the machine still holds the last load's settings
-      if (state === "off") about = washes ? `${washes.state} washes since Tub Clean` : "";
-      if (last) [big, small] = [length(Number(last.state)), "last cycle"];
+      const finished = this.value("finishes_at"), end = finished && new Date(finished.state);
+      if (last) [big, small] = [took, "last cycle"];
+      if (state === "off") {
+        const known = end <= new Date(); // it's still to come if the cycle ended while Home Assistant was down
+        if (known) [big, small] = [this.clock(end), `ended ${this.day(end)}`];
+        // not the settings: while off the machine still holds the last load's
+        about = [known && last && `took ${took}`, washes && `${washes.state} washes since Tub Clean`].filter(Boolean)
+          .map((part) => part.replaceAll(" ", "\u00a0")).join("\u00a0· ").replace(/^t/, "T");
+      }
     }
     this.$(".course").textContent = about;
     this.$(".big").textContent = big;
     this.$(".small").textContent = small;
+    if (this.config.picture_only) this.$(".art").setAttribute("aria-label", [this.config.name, this.$(".status span").textContent, `${big} ${small}`].join(", "));
     this.$(".bar div").style.width = `${ended ? 100 : running || failed ? progress : 0}%`;
 
     // One row: what needs attention first, and "+2" for what doesn't fit.
@@ -440,11 +533,13 @@ class LaundryMachineCard extends HTMLElement {
       schema: [
         { name: "kind", required: true, selector: { select: { mode: "dropdown", options: [{ value: "washer", label: "Washer" }, { value: "dryer", label: "Dryer" }] } } },
         { name: "finish", selector: { select: { mode: "dropdown", options: [{ value: "black", label: "Black steel" }, { value: "white", label: "White" }] } } },
+        { name: "picture_only", selector: { boolean: {} } },
         { name: "prefix", selector: { text: {} } },
         { name: "name", selector: { text: {} } },
       ],
-      computeLabel: ({ name }) => ({ kind: "Machine", finish: "Colour", prefix: "Entity prefix", name: "Name on the card" })[name],
+      computeLabel: ({ name }) => ({ kind: "Machine", finish: "Colour", picture_only: "Picture only", prefix: "Entity prefix", name: "Name on the card" })[name],
       computeHelper: ({ name }) => ({
+        picture_only: "The machine alone, without the words and without a card around it",
         prefix: "Only if the appliance has another name than Washer or Dryer: my_washer for sensor.my_washer_status",
       })[name],
     };
