@@ -1,7 +1,7 @@
 # LG Laundry (local) for Home Assistant
 
-<a href="https://buymeacoffee.com/tylerfeldstein" target="_blank" rel="noopener"><img src="https://img.shields.io/badge/Buy%20me%20a-coffee-ffdd00?logo=buymeacoffee&amp;logoColor=black" alt="Buy me a coffee"></a>
 <a href="https://tylerfeldstein.us/?tip=1" target="_blank" rel="noopener"><img src="https://img.shields.io/badge/Donate-Bitcoin-f7931a?logo=bitcoin&amp;logoColor=white" alt="Donate with Bitcoin"></a>
+<a href="https://buymeacoffee.com/tylerfeldstein" target="_blank" rel="noopener"><img src="https://img.shields.io/badge/Buy%20me%20a-coffee-ffdd00?logo=buymeacoffee&amp;logoColor=black" alt="Buy me a coffee"></a>
 [![Hire me](https://img.shields.io/badge/hire-me-0a7ea4)](https://tylerfeldstein.us)
 
 See what your LG ThinQ washer and dryer are doing in Home Assistant, without LG's cloud or an LG account. The machines connect
