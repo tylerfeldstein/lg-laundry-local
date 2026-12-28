@@ -151,6 +151,12 @@ never talk to LG, either give them no default route, or block all of LG's domain
 | `tests/` | `unit/` (`pip install pytest cryptography aiohttp && pytest tests/unit`), `end-to-end/` (a real Home Assistant in Docker), the `simulator/` both use, and `recordings/` of real cycles |
 | `dev/` | `record.py` records an appliance's frames from your own broker; `show.py` decodes a recording, byte by byte; `states.html` shows the card in every state, `pictures.mjs` makes the still pictures from it, `moving.mjs` the moving one above, and `screenshots.mjs` takes the pictures of the setup app for the guides |
 
+## Contributing
+
+Problems, files for other machines, and code are all welcome. [Contributing](CONTRIBUTING.md) shows how, and everybody who takes part
+follows the [Code of Conduct](CODE_OF_CONDUCT.md). [Accessibility](ACCESSIBILITY.md) says what there is for screen readers and
+keyboards. If you've found a security problem, please [report it privately](SECURITY.md) and not in an issue.
+
 ## Donate
 
 It's free, and it stays that way. My bank account is open source too: anyone can look, and there's not much to see. If this keeps your laundry out of LG's cloud, buy me a coffee, or toss a few sats my way. It keeps me fed, and it keeps me tinkering until someone hires me.
