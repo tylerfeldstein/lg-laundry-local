@@ -165,7 +165,7 @@ Better yet, hire me. My washer has steady work; I'd like some too. I taught my w
 
 <table>
   <tr>
-    <td align="center" width="200">
+    <td align="center" width="34%">
       <a href="https://tylerfeldstein.us/?tip=1"><picture>
         <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/coin-still.png">
         <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/coin-dark.gif">
