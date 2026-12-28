@@ -76,9 +76,10 @@ const W = 1, H = 2.84, D = 1.6, CY = 1.55, FOOT = 0.06;
 const DRUM = 0.69, BACK = -1.2, FRONT = -0.2;      // the drum: radius, its back and its mouth
 const LIFTERS = 3, LIFT = 0.12, LIFT_WIDTH = 0.25; // the ridges that carry the load up
 const WINDOW = 0.585, LINE = 0.612;               // the glass, and the thin light round it
+const PAN = -0.056;                                // how deep the door sits in the front
 const HINGE = { washer: -0.96, dryer: 0.96 };
 
-const MAT = { BODY: 0, RUBBER: 2, PLASTIC: 3, CHROME: 4, COVER: 5, DRUM: 6, DRUM_BACK: 7, LIFTER: 8, DIAL: 9, SATIN: 10 };
+const MAT = { BODY: 0, RUBBER: 2, PLASTIC: 3, CHROME: 4, COVER: 5, DRUM: 6, DRUM_BACK: 7, LIFTER: 8, DIAL: 9, SATIN: 10, CAST: 11, PAN: 12, BACK: 13, LINT: 14 };
 
 class Shape { // position 3, normal 3, uv 2, material 1
   constructor() { this.v = []; this.i = []; }
@@ -128,6 +129,18 @@ class Shape { // position 3, normal 3, uv 2, material 1
     return this;
   }
 
+  // a piece of cast metal with a soft edge: from x0 to x1(t), t = -1..1 from its bottom to its top
+  slab(x0, x1, y0, y1, z0, z1, mat = MAT.CAST) {
+    const n = 16, e = min(0.012, (z1 - z0) * 0.7), first = this.v.length / 9, rows = [], side = Math.sign(x1(0) - x0);
+    for (let j = 0; j <= n + 2; j++) {
+      const end = j === 0 || j === n + 2, t = clamp((j - 1) / n) * 2 - 1, y = mix(y0, y1, (t + 1) / 2) + (j === 0 ? -e : end ? e : 0), a = x0, b = x1(t), z = end ? z0 : z1;
+      rows.push([[a - side * e, y, z0], [a, y, z], [mix(a, b, 0.33), y, z], [mix(a, b, 0.67), y, z], [b, y, z], [b + side * e, y, z0]]);
+    }
+    this.loft(rows, mat, false);
+    for (let i = first * 9; i < this.v.length; i += 9) if (this.v[i + 5] < 0) for (const k of [3, 4, 5]) this.v[i + k] *= -1; // it faces the front
+    return this;
+  }
+
   put(other, x = 0, y = 0, z = 0) { // another shape, moved
     const o = this.v.length / 9, v = other.v;
     for (let i = 0; i < v.length; i += 9) this.v.push(v[i] + x, v[i + 1] + y, v[i + 2] + z, ...v.slice(i + 3, i + 9));
@@ -148,7 +161,7 @@ function reach(a, side, top, bottom, r) {
 const around = (n, f) => Array.from({ length: n }, (_, i) => f(-(i / n) * TAU)); // clockwise, so that loft() faces the front
 
 function cabinet(kind) {
-  const s = new Shape(), hole = 0.66, r = 0.06, edge = 0.035, angles = Array.from({ length: 160 }, (_, i) => (i / 160) * TAU);
+  const s = new Shape(), r = 0.06, edge = 0.035, angles = Array.from({ length: 160 }, (_, i) => (i / 160) * TAU);
   for (const x of [1, -1]) for (const y of [H - CY, FOOT - CY]) for (let i = 0; i <= 14; i++) { // more points where it bends
     const a = atan2(y, x), t = (i / 14 - 0.5) * 0.085; angles.push((a + t + TAU) % TAU);
   }
@@ -157,15 +170,33 @@ function cabinet(kind) {
   const rows = [outline(0, -D)];
   for (let i = 0; i <= 5; i++) { const a = (i / 5) * (PI / 2); rows.push(outline(edge * (1 - cos(a)), -edge * (1 - sin(a)))); }
   s.loft(rows, MAT.BODY);
-  s.loft([outline(edge, 0), angles.map((a) => [hole * cos(a), CY + hole * sin(a), 0])], MAT.BODY);
+  // the front, with a pressed pan that the closed door sits in, and what is in the pan: the hinge, the latch and the opening
+  const washer = kind === "washer", to = Math.sign(HINGE[kind]);
+  const bay = (inset, z) => angles.map((a) => { const [x, y] = reach(a, 0.962 - inset, 0.862 - inset, 0.862 - inset, 0.462 - inset * 0.8); return [x, y + CY, z]; });
+  const round = (q, z) => angles.map((a) => [q * cos(a), CY + q * sin(a), z]);
+  s.loft([outline(edge, 0), bay(0, 0)], MAT.BODY);
+  s.loft([bay(0, 0), bay(0.004, -0.004), bay(0.012, -0.014), bay(0.028, -0.036), bay(0.042, -0.05), bay(0.058, PAN)], MAT.PAN);
+  if (washer) s.loft([bay(0.058, PAN), round(0.7, PAN), round(0.69, PAN - 0.004)], MAT.PAN);
+  else { // a flat ring round the dryer's opening, turned inwards at its edge
+    s.loft([bay(0.058, PAN), round(0.795, PAN), round(0.785, PAN + 0.003), round(0.77, PAN + 0.014), round(0.755, PAN + 0.017), round(0.685, PAN + 0.017),
+      round(0.668, PAN + 0.012), round(0.66, PAN - 0.004), round(0.658, PAN - 0.03)], MAT.PAN);
+  }
+  s.put(new Shape().slab(to * 0.9, (t) => to * ((washer ? 0.785 : 0.835) - 0.1 * abs(t) ** 2.4), -0.36, 0.36, PAN, PAN + 0.02), 0, CY, 0);
+  for (const y of [-0.25, 0.25]) s.put(new Shape().slab(to * 0.955, () => to * 0.84, -0.07, 0.07, PAN, -0.012), 0, CY + y, 0);
+  if (!washer) s.put(new Shape().slab(-to * 0.85, () => -to * 0.8, -0.1, 0.1, PAN, PAN + 0.008), 0, CY, 0);
   for (const x of [-0.92, 0.92]) { // feet
     const wide = 0.045, f = new Shape().lathe([[wide, 0], [wide, 0.012], [wide * 0.55, 0.014], [wide * 0.55, 0.09]], 0, { seg: 20 });
     for (let i = 0; i < f.v.length; i += 9) for (const o of [1, 4]) [f.v[i + o], f.v[i + o + 1]] = [f.v[i + o + 1], f.v[i + o]];
-    for (let i = 8; i < f.v.length; i += 9) f.v[i] = kind === "washer" ? MAT.CHROME : MAT.PLASTIC;
+    for (let i = 8; i < f.v.length; i += 9) f.v[i] = washer ? MAT.CHROME : MAT.PLASTIC;
     s.put(f, x, 0, -0.12);
   }
-  // the door's gasket
-  s.put(new Shape().lathe([[0.665, 0.004], [0.645, -0.012], [0.625, -0.03], [0.615, -0.06], [0.622, -0.085], [0.64, -0.1], [0.642, -0.12],
+  if (!washer) { // the way into the drum, and the lint filter's grille at its bottom
+    s.put(new Shape().lathe([[0.658, PAN - 0.02], [0.644, -0.09], [0.628, -0.13], [0.628, -0.165], [0.645, -0.19], [0.71, -0.2]], MAT.RUBBER), 0, CY, 0);
+    s.put(new Shape().lathe([[0.652, -0.08], [0.622, -0.085], [0.606, -0.1], [0.598, -0.13], [0.6, -0.2]], MAT.LINT, { seg: 40, from: -PI / 2 - 0.5, to: -PI / 2 + 0.5 }), 0, CY, 0);
+    return s;
+  }
+  // the washer's gasket
+  s.put(new Shape().lathe([[0.694, PAN - 0.004], [0.69, -0.02], [0.682, -0.002], [0.665, 0.004], [0.645, -0.012], [0.625, -0.03], [0.615, -0.06], [0.622, -0.085], [0.64, -0.1], [0.642, -0.12],
     [0.63, -0.14], [0.628, -0.165], [0.645, -0.19], [0.71, -0.2]], MAT.RUBBER), 0, CY, 0);
   return s;
 }
@@ -203,7 +234,7 @@ function drum() {
 const arc = (r, z, q, from, to, k = 8) =>
   Array.from({ length: k + 1 }, (_, i) => { const a = mix(from, to, i / k); return [r + q * cos(a), z + q * sin(a)]; });
 
-function door() { // round its own middle
+function door(kind) { // round its own middle
   const s = new Shape(), n = 200, circle = (r, z) => around(n, (a) => [r * cos(a), r * sin(a), z]);
   // a wide satin frame, broad at the sides and slim above and below, round a dished black cover
   const outer = (k, z) => around(n, (a) => [...reach(a, 0.968 - k, 0.836 - k, 0.836 - k, 0.45 - k), z]);
@@ -213,8 +244,17 @@ function door() { // round its own middle
   s.loft([between(0, 0.068), between(0.25, 0.078), between(0.5, 0.082), between(0.75, 0.08), between(1, 0.07), inner(0, 0.058)], MAT.SATIN);
   const face = (t) => { const a = inner(0, 0), b = circle(0.6, 0), z = 0.056 + 0.03 * smooth(0, 0.5, t) - 0.028 * smooth(0.55, 1, t); return a.map((p, i) => [mix(p[0], b[i][0], t), mix(p[1], b[i][1], t), z]); };
   s.loft(Array.from({ length: 15 }, (_, i) => face(i / 14)), MAT.COVER);
-  s.loft([circle(0.59, 0.002), inner(0, 0.002), outer(0, 0.003)].reverse().map((row) => [...row].reverse()), MAT.PLASTIC);
-  s.lathe([[0.6, 0.058], [0.592, 0.03], [0.588, -0.03]], MAT.PLASTIC);
+  // its back: painted steel, pressed round the window, where a seal lies; and the hinge's two leaves
+  const back = (rows, mat) => s.loft(rows.map((row) => [...row].reverse()), mat);
+  back([outer(0, 0.004), outer(0.008, -0.004), outer(0.02, -0.007), outer(0.05, -0.007), circle(0.75, -0.007), circle(0.735, -0.009), circle(0.71, -0.017), circle(0.69, -0.019), circle(0.645, -0.019)], MAT.BACK);
+  back([circle(0.645, -0.015), circle(0.64, -0.028), circle(0.625, -0.034), circle(0.605, -0.032), circle(0.594, -0.02)], MAT.RUBBER);
+  const to = Math.sign(HINGE[kind]);
+  for (const y of [-0.25, 0.25]) {
+    const leaf = new Shape().slab(to * 0.95, () => to * 0.8, -0.07, 0.07, 0, 0.026);
+    for (let i = 0; i < leaf.v.length; i += 9) { leaf.v[i + 2] = -0.007 - leaf.v[i + 2]; leaf.v[i + 5] *= -1; }
+    s.put(leaf, 0, y, 0);
+  }
+  s.lathe([[0.612, 0.05], [0.6, 0.0565], [0.592, 0.03], [0.589, -0.014]], MAT.PLASTIC);
   return s;
 }
 
@@ -314,9 +354,21 @@ uniform sampler2D uPanel, uRing;
 uniform vec3 uBody, uAccent;
 uniform vec4 uBlob[8];                    // the garments, for the shade under them
 uniform float uBlur, uKind, uOpen, uDial, uWhite;
+uniform vec3 uTurn;
 out vec4 o;
 float rect(vec2 p, vec2 c, vec2 s, float r) { vec2 q = abs(p - c) - s + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 float line(float x, float w) { float a = fwidth(x) + 1e-5; return 1. - smoothstep(w, w + a, abs(x)); }
+
+// a cross-head screw at c, in a small dimple: turns the normal, gives the metal's share
+float screw(vec2 q, vec2 c, float r, inout vec3 n, inout float shade) {
+  q -= c; float l = length(q); if (l > r * 2.6) return 0.;
+  vec2 to = q / max(l, 1e-4); float w = fwidth(l) + 1e-5;
+  float head = smoothstep(r + w, r - w, l), dimple = smoothstep(r * 2.5, r * 1.8, l) * (1. - head);
+  n = normalize(n + vec3(to * (head * .55 * smoothstep(.2, 1., l / r) - dimple * .5), 0.));
+  shade *= 1. - .55 * smoothstep(r * 1.7, r, l) * (1. - head);
+  vec2 k = abs(q); shade *= 1. - .75 * head * step(max(k.x, k.y), r * .62) * smoothstep(r * .2 + w, r * .2 - w, min(k.x, k.y));
+  return head;
+}
 
 // inside the drum: its lamp at the top of the opening, the heater behind the back wall, a little daylight from the front
 vec3 inside(vec3 n, vec3 v, vec3 p, vec3 base, float metal, float rough) {
@@ -352,10 +404,11 @@ void main() {
     if (front) {
       open *= mix(mix(.3, .62, uWhite), 1., smoothstep(-.01, .05, d));
       open *= mix(mix(.6, .84, uWhite), 1., smoothstep(-.03, .16, under));
-      if (uOpen > .02) open = mix(open, 1., min(1., uOpen * 2.) * step(0., length(p.xy) - .7));
+      if (uOpen > .02) open = mix(open, 1., min(1., uOpen * 2.));
+      open *= 1. + mix(.5, .1, uWhite) * exp(-pow((d - .07) / .024, 2.)) * smoothstep(.35, .8, p.y);     // the brow over the door
       // the panel: what is printed on it, and what lights up
       float top = ${H.toFixed(3)} - vPos.y;
-      if (top < .5) {
+      if (top < .46) {
         vec2 at = vec2(vPos.x * .5 + .5, top / .5 * .5);
         vec4 ink = texture(uPanel, at);
         base = mix(base, pow(ink.rgb, vec3(2.2)), ink.a); open = mix(open, 1., ink.a * .5);
@@ -371,9 +424,69 @@ void main() {
     }
     open *= mix(.6, .86, uWhite) + mix(.4, .14, uWhite) * smoothstep(.02, .8, vPos.y);
     c = shine(n, v, base, .55 * (1. - uWhite), mix(.4, .3, uWhite) + grain * .1, open) + lit;
+  } else if (vMat == ${MAT.PAN}) { // the pan the door sits in: the body's steel, in the shade of its own edge
+    float r = length(p.xy), hx = p.x * (uKind < .5 ? 1. : -1.), shade = 1., head = 0.;                   // hx: the hinge is on the left
+    float grain = (noise(vec2(vPos.x * 3., vPos.y * 330.)) - .5) * (1. - uWhite);
+    float in2 = -rect(p.xy, vec2(0), vec2(.904, .804), .416);
+    shade *= mix(.5, 1., smoothstep(-.03, .1, in2)) * 1.12 * mix(.8, 1., smoothstep(-.02, .3, in2 + .22 * smoothstep(.5, -.6, p.y)));
+    shade *= mix(.7, 1., smoothstep(-.95, -.6, hx));                                                   // the open door keeps light away
+    n = normalize(n + vec3(0., grain * .02, 0.));
+    if (uKind > .5) {
+      for (int i = 0; i < 4; i++) head = max(head, screw(p.xy, vec2(i % 2 == 0 ? -.565 : .565, i < 2 ? .665 : -.665), .021, n, shade));
+      shade *= 1. - .6 * line(r - .795, .006);
+    } else {
+      // the latch: a black slot in a flat that is pressed into the pan
+      float flat2 = rect(vec2(hx, p.y), vec2(.86, 0.), vec2(.13, .15), .035);
+      n = normalize(n + vec3(normalize(vec2(p.x, p.y * 2.) + 1e-4) * smoothstep(.014, .0, abs(flat2)) * .45, 0.)); shade *= 1. - .3 * line(flat2, .004);
+      float slot = rect(vec2(hx, p.y), vec2(.815, 0.), vec2(.032, .052), .008), tongue = rect(vec2(hx, p.y), vec2(.808, 0.), vec2(.007, .028), .003);
+      for (int i = 0; i < 2; i++) head = max(head, screw(vec2(hx, p.y), vec2(.815, i == 0 ? .1 : -.1), .017, n, shade));
+      shade *= mix(1., .06, smoothstep(.004, -.002, slot)); shade += .5 * smoothstep(.002, -.002, tongue);
+      shade *= 1. - .75 * smoothstep(.735, .69, r);                                                      // under the gasket's edge
+    }
+    c = shine(n, v, mix(uBody, vec3(.6, .605, .615), head), mix(.55 * (1. - uWhite), 1., head), mix(mix(.4, .3, uWhite) + grain * .1, .3, head), shade * mix(.3, .95, min(1., uOpen * 2.)));
+  } else if (vMat == ${MAT.BACK}) { // the door's back: painted steel with its screws, plugs and the latch's tongue
+    vec2 q = vec2(vObj.x * (uKind < .5 ? 1. : -1.), vObj.y); float r = length(q), shade = 1., head = 0., side = uKind < .5 ? 1. : -1.;
+    vec3 m = vec3(0., 0., 1.);
+    const vec2 S[11] = vec2[11](vec2(-.82, .6), vec2(-.875, .43), vec2(-.76, .43), vec2(-.875, .125), vec2(-.79, 0.), vec2(-.28, .72), vec2(.28, .72), vec2(.55, .54), vec2(.8, .6), vec2(.89, .34), vec2(-.55, .54));
+    vec2 up = vec2(q.x, abs(q.y));
+    for (int i = 0; i < 11; i++) head = max(head, screw(up, S[i], .016, m, shade));
+    float plug = min(rect(up, vec2(0., .755), vec2(.06, .026), .02), length(up - vec2(.68, .62)) - .032);
+    m = normalize(m + vec3(normalize(up - vec2(up.x > .4 ? .68 : 0., up.x > .4 ? .62 : .755) + 1e-4) * smoothstep(.012, .0, abs(plug)) * .7, 0.)); shade *= 1. - .35 * line(plug, .004);
+    // a raised field round the tongue, joined to the ring round the window
+    float field = min(r - .775, rect(q, vec2(.6, 0.), vec2(.17, .27), .05));
+    m = normalize(m + vec3(normalize(q + vec2(r < .8 && abs(q.y) > .3 ? 0. : -.55, 0.) + 1e-4) * smoothstep(.02, .0, abs(field)) * .55, 0.)); shade *= 1. - .22 * line(field, .006);
+    float tab = rect(q, vec2(.84, 0.), vec2(.026, .085), .016), hook = rect(q, vec2(.84, 0.), vec2(.01, .024), .005);
+    float metal = max(head, smoothstep(.002, -.002, tab)); shade *= 1. - .6 * smoothstep(.012, .0, abs(tab)); shade *= 1. - .8 * smoothstep(.002, -.002, hook);
+    // from the flat drawing into the turned door
+    vec3 nn = n, ax = normalize(cross(vec3(0., 1., 0.), nn));
+    n = normalize(nn + ax * m.x * (dot(ax, vec3(0., 0., 1.)) > 0. ? -side : side) + vec3(0., m.y * (q.y < 0. ? -1. : 1.), 0.));
+    vec3 paint = mix(vec3(.118, .108, .102), vec3(.62, .63, .64), uWhite);
+    c = shine(n, v, mix(paint, vec3(.62, .625, .635), metal), metal, mix(.42, .3, metal), shade * mix(.75, 1., smoothstep(.62, .8, r)));
+  } else if (vMat == ${MAT.CAST}) { // the hinge and the latch's plate: cast metal, a little coarse
+    float hx = vPos.x * (uKind < .5 ? 1. : -1.), shade = 1., head = 0.; bool fixed2 = abs(vObj.x - vPos.x) < .02 && uOpen > .5 || vObj.y > 1.;
+    n = normalize(n + vec3((hash(floor(vObj.xy * 260.)) - .5) * .1, (hash(floor(vObj.yx * 260.)) - .5) * .1, 0.));
+    if (fixed2 && n.z > .7) {
+      vec2 q = vec2(hx, abs(p.y));
+      if (hx < 0.) { head = max(screw(q, vec2(-.865, .335), .017, n, shade), max(screw(q, vec2(uKind < .5 ? -.735 : -.785, .335), .017, n, shade), uKind < .5 ? screw(q, vec2(-.83, .11), .017, n, shade) : 0.)); shade *= mix(.6, 1., smoothstep(.0, .02, abs(q.y - .25) - .07 + step(-.82, hx))); }
+      else { head = screw(q, vec2(.825, .072), .015, n, shade); shade *= mix(.05, 1., smoothstep(-.002, .003, rect(vec2(hx, p.y), vec2(.822, 0.), vec2(.014, .026), .004))); }
+    }
+    c = shine(n, v, mix(vec3(.5, .5, .505), vec3(.66), head), 1., mix(.5, .28, head), shade * mix(.4, 1., min(1., uOpen * 2.))) + light(n) * .07 * shade;
+  } else if (vMat == ${MAT.LINT}) { // the lint filter's grille: light plastic with slots
+    float a = atan(p.x, -p.y), k = abs(fract(a * 24.) - .5), w = fwidth(a * 24.);
+    float slot = smoothstep(.34 + w, .34 - w, k) * smoothstep(.626, .62, length(p.xy)) * step(.07, abs(a)) * smoothstep(.48, .465, abs(a));
+    c = (shine(n, v, vec3(.5, .52, .535), 0., .45, .55) * smoothstep(-.22, -.05, p.z) + inside(n, v, p, vec3(.4, .41, .42), 0., .5)) * (1. - .8 * slot) * mix(.3, .62, uOpen) * smoothstep(.5, .44, abs(a));
   } else if (vMat == ${MAT.RUBBER}) {
     float r = length(p.xy);
-    c = shine(n, v, vec3(.1, .104, .112), 0., .6, .35 * smoothstep(-.2, .02, p.z) + .03) + inside(n, v, p, vec3(.13, .135, .145), 0., .6) * smoothstep(.0, -.1, p.z);
+    if (vObj.y < 1. && vObj.z < .02 && abs(length(vObj.xy) - .617) < .035 && vObj.z > -.04) c = shine(n, v, vec3(.085, .088, .1), 0., .5, .8); // the seal on the door
+    else {
+      vec3 grey = uKind < .5 ? vec3(.095, .1, .11) : vec3(.05, .052, .056);
+      float fold = 1. - (.55 * smoothstep(.014, .0, abs(p.z + .1)) + .4 * smoothstep(.006, .0, abs(r - .668)) + .3 * smoothstep(.005, .0, abs(r - .64))) * (1. - uKind);
+      c = (shine(n, v, grey, 0., .5, .62 * smoothstep(-.2, .02, p.z) + .03) + inside(n, v, p, grey * 1.25, 0., .55) * smoothstep(.02, -.1, p.z)) * fold;
+      if (uKind < .5) { // the drum's lamp in the gasket, and the drain holes at its lowest point
+        vec2 q = vec2(atan(p.x, p.y) + .16, p.z + .075); c += uLamp * 1.6 * smoothstep(1., .4, length(q / vec2(.05, .02)));
+        float a = abs(atan(p.x, -p.y)); c *= 1. - .85 * smoothstep(1., .7, length(vec2(abs(a - .07) - .035, p.z + .09) / vec2(.016, .014)));
+      }
+    }
     c = under(c, p);
   } else if (vMat == ${MAT.PLASTIC}) {
     c = shine(n, v, vec3(.02, .021, .024), 0., .42, .7);
@@ -393,9 +506,17 @@ void main() {
     float dish = smoothstep(.64, .98, r);
     c += vec3(.03, .0305, .033) * dish * (.35 + .8 * smoothstep(.35, -.75, vObj.y) + .55 * smoothstep(.2, -.8, vObj.x));
     c += vec3(.05, .051, .055) * smoothstep(.09, .0, abs(r - .75 - .1 * vObj.x * vObj.x)) * smoothstep(.1, -.6, vObj.y - .15) * .55;
-    { // the hand grip, across from the hinge
-      vec2 q = (vec2(vObj.x * (uKind < .5 ? 1. : -1.), vObj.y) - vec2(.84, 0.)) / vec2(.15, .29); float g = length(q);
-      c = mix(c, vec3(.0015), smoothstep(1.02, .97, g)); c += vec3(.12, .125, .13) * smoothstep(.05, .0, abs(g - 1.)) * smoothstep(.4, -.8, q.y) * .6;
+    // the thin bright lines a lamp leaves in the bend of the dish, over the window and low at its sides
+    float turn = atan(vObj.x, vObj.y), w2 = fwidth(r) * .8;
+    c += vec3(.3, .31, .33) * (smoothstep(.0035 + w2, .0, abs(r - .735 - .012 * turn * turn)) * smoothstep(.85, .3, abs(turn)) * .5
+      + smoothstep(.0025 + w2, .0, abs(r - .668 - .01 * turn * turn)) * smoothstep(.55, .2, abs(turn)) * .32
+      + smoothstep(.003 + w2, .0, abs(r - .745)) * smoothstep(.1, .02, abs(abs(turn) - 2.12)) * .4);
+    float rim = -rect(vObj.xy, vec2(0), vec2(.815, .788), .33); c *= mix(.12, 1., smoothstep(.004, .016, rim));  // the gap to the frame
+    { // the hand grip, across from the hinge: a pocket behind the frame, its inner wall just catching the light
+      vec2 q = (vec2(vObj.x * (uKind < .5 ? 1. : -1.), vObj.y) - vec2(.845, 0.)) / vec2(.155, .29); q = abs(q) * sign(q);
+      float g = pow(pow(abs(q.x), 2.4) + pow(abs(q.y), 2.4), 1. / 2.4), deep = length((q - vec2(.16, 0.)) / vec2(.82, .86));
+      vec3 wall = vec3(.016, .0165, .018) * (1.3 - .7 * q.y);
+      c = mix(c, mix(wall, vec3(.0012), smoothstep(1.08, .92, deep)), smoothstep(1.02, .98, g)); c += vec3(.12, .125, .13) * smoothstep(.035, .0, abs(g - 1.)) * smoothstep(.6, -.8, q.y) * .5;
     }
     vec3 led = textureLod(uRing, vec2(a, .5), 0.).rgb; led *= led;
     float w = fwidth(r), band = smoothstep(.0095 + w, .0095 - w, abs(r - ${LINE.toFixed(3)}));
@@ -420,22 +541,25 @@ void main() {
     float hole = 0., rough = .3, dark = 1.;
     if (uKind < .5) {
       // the washer's: a round cap, three smooth ribs from it and an oval sieve between each two
-      float lobe = cos(a * 3.), sieve = smoothstep(.0, .06, 1. - length(vec2((fract(a / 2.0944 + .5) - .5) * 2.0944 * r / .27, (r - .42) / .185)));
-      float rim = sieve * (1. - sieve) * 4.;
-      n = normalize(n + vec3((side * sin(a * 3.) * .34 + out2 * rim * .3) * still * smoothstep(.12, .2, r), 0.));
+      float from = (fract(a / 2.0944 + .5) - .5) * 2.0944;
+      vec2 seg = vec2(r * sin(from), r * cos(from) - .3);                           // three segments of the round back, flat towards the middle
+      float edge2 = min(seg.y, .575 - r), far = max(0., .06 - seg.y) * max(0., .06 - (.575 - r)); edge2 = min(edge2 - far * 9., (.8 - abs(from)) * r - .02);
+      float sieve = smoothstep(.0, .022, edge2), rim = sieve * (1. - sieve) * 4.;
+      n = normalize(n + vec3((side * sin(a * 3.) * .3 + (r * cos(from) < .4 ? -1. : 1.) * out2 * rim * .55) * still * smoothstep(.12, .2, r), 0.));
       vec2 q = vObj.xy / .037; q.x += .5 * mod(floor(q.y), 2.); vec2 h = fract(q) - .5; float w = fwidth(q.x) + .03;
       hole = smoothstep(.2 + w, .2 - w, length(h)) * sieve * still;
       dark = mix(1., .72, sieve * still);
       float cap = smoothstep(.135, .128, r); n = normalize(mix(n, vec3(out2 * smoothstep(.0, .13, r) * .6, 1.), cap));
-      dark *= 1. - .7 * line(r - .137, .006);
+      dark *= 1. - .7 * line(r - .137, .006); dark *= 1. + .5 * exp(-pow((r - .118) / .012, 2.)) * smoothstep(-.02, .12, p.y);
+      dark *= 1. - .35 * smoothstep(.012, .0, abs(edge2 + .006)) * still * step(.14, r);
     } else {
       // the dryer's stands still: plain steel with a pressed rib, and the vent at the upper right where the hot air comes in
       vec2 q0 = p.xy, turned = vec2(q0.x * .974 + q0.y * .225, -q0.x * .225 + q0.y * .974);
       float rib = abs(turned.x + .06), k = smoothstep(.1, .075, rib) * smoothstep(.62, .56, r);
       n = normalize(n + vec3(vec2(.974, .225) * sign(turned.x + .06) * smoothstep(.03, .0, abs(rib - .085)) * .75 * smoothstep(.62, .56, r), 0.));
       n = normalize(n + vec3(out2 * .5 * smoothstep(.025, .0, abs(r - .56)), 0.));
-      vec2 c0 = turned - vec2(.27, .2); float slope = c0.y * .22;
-      float vent = rect(vec2(c0.x + slope, c0.y), vec2(0), vec2(.19, .2), .07);
+      vec2 c0 = turned - vec2(.3, .215); float slope = c0.y * .16;
+      float vent = max(rect(vec2(c0.x + slope, c0.y), vec2(0), vec2(.215, .245), .07), r - .545);
       n = normalize(n + vec3(normalize(c0 + 1e-4) * smoothstep(.022, .0, abs(vent + .004)) * .9, 0.));
       vec2 q = q0 / vec2(.036, .031); q.x += .5 * mod(floor(q.y), 2.); vec2 h = (fract(q) - .5) * vec2(1.15, 1.); float w = fwidth(q.x) + .03, plate = smoothstep(-.015, -.025, vent);
       hole = smoothstep(.31 + w, .31 - w, length(h)) * plate;
@@ -451,8 +575,8 @@ void main() {
     c = under(inside(n, v, p, uKind < .5 ? vec3(.26, .285, .33) : vec3(.27, .275, .29), .45, .4), p);
   } else { // the knob's face: turned metal with a mark
     float r = length(vObj.xy), b = atan(vObj.y, vObj.x);
-    float turned = .5 + .5 * cos(b * 2. - 2.2);
-    c = shine(n, v, vec3(.62, .625, .64), 1., .3, 1.) * (.55 + .8 * pow(turned, 3.)) + vec3(.09, .092, .096);
+    float turned = .5 + .5 * cos(b * 2. - 2.2 - 2. * atan(uTurn.y, uTurn.x)), bow = pow(turned, 3.);        // the light stays where it is while the knob turns
+    c = shine(n, v, vec3(.72, .725, .735), 1., .3, 1.) * (.6 + .9 * bow) + vec3(.2, .203, .21) * (.7 + .8 * bow);
     c *= .95 + .1 * noise(vec2(r * 900., 2.));
     c *= 1. - .85 * smoothstep(.006, .003, abs(vObj.x)) * smoothstep(.05, .053, vObj.y) * smoothstep(.077, .074, vObj.y);
   }
@@ -1261,7 +1385,7 @@ class Stage {
     };
     this.solid = program(SOLID_VS, SOLID_FS); this.glass = program(SOLID_VS, GLASS_FS); this.cloth = program(CLOTH_VS, CLOTH_FS);
     this.water = program(WATER_VS, WATER_FS); this.bit = program(BIT_VS, BIT_FS); this.flat = program(FLAT_VS, FLAT_FS);
-    this.meshes = { washer: this.mesh(cabinet("washer")), dryer: this.mesh(cabinet("dryer")), drum: this.mesh(drum()), door: this.mesh(door()),
+    this.meshes = { washer: this.mesh(cabinet("washer")), dryer: this.mesh(cabinet("dryer")), drum: this.mesh(drum()), doors: { washer: this.mesh(door("washer")), dryer: this.mesh(door("dryer")) },
       outer: this.mesh(glassOuter()), inner: this.mesh(glassInner()), dial: this.mesh(dial()) };
     // the water: its surface as a grid, its front as a strip
     const v = [], idx = [], nx = 36, nz = 16;
@@ -1586,7 +1710,7 @@ class View {
     const use = (program, more = {}) => {
       const { p, u } = program; gl.useProgram(p);
       const set = { uEye: this.eye, uLamp: lamp, uHeat: heat, uTint: this.tint, uTime: t, uTheme: d.dark ? 0 : 1, uGlow: still, uWater: [s.water, s.chop, this.tilt, s.murk], uCamera: this.both, uView: this.view, uLens: this.lens, uShift: shift,
-        uPanel: 0, uRing: 1, uBody: this.white ? [0.8, 0.81, 0.825] : [0.1, 0.095, 0.092], uWhite: this.white ? 1 : 0, uAccent: d.error ? rgb(RED) : this.accent, uKind: this.kind === "washer" ? 0 : 1, uBlur: blur, uOpen: this.open, uDial: still, uBlob: this.load.blobs, ...more };
+        uPanel: 0, uRing: 1, uBody: this.white ? [0.8, 0.81, 0.825] : [0.1, 0.095, 0.092], uWhite: this.white ? 1 : 0, uAccent: d.error ? rgb(RED) : this.accent, uKind: this.kind === "washer" ? 0 : 1, uBlur: blur, uOpen: this.open, uDial: still, uTurn: [cos(this.dial * 135 * (PI / 180)), -sin(this.dial * 135 * (PI / 180)), 0], uBlob: this.load.blobs, ...more };
       for (const k in u) {
         const v = set[k], at = u[k]; if (v === undefined) continue;
         if (k === "uPanel" || k === "uRing") gl.uniform1i(at, v);
@@ -1612,7 +1736,7 @@ class View {
     let u = use(st.solid, { uModel: base }); mesh(st.meshes[this.kind]);
     gl.uniformMatrix4fv(u.uModel, false, drumModel); mesh(st.meshes.drum);
     gl.uniformMatrix4fv(u.uModel, false, dialModel); mesh(st.meshes.dial);
-    gl.uniformMatrix4fv(u.uModel, false, doorModel); mesh(st.meshes.door);
+    gl.uniformMatrix4fv(u.uModel, false, doorModel); mesh(st.meshes.doors[this.kind]);
 
     // the load
     if (this.load.n && s.load > 0.02) {

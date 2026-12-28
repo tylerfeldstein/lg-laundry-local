@@ -22,6 +22,8 @@ The measure is [WCAG 2.2](https://www.w3.org/TR/WCAG22/), level AA.
 - Everything on the machine's display is also an entity with words and numbers. You can read those with a screen reader, have them
   spoken, or use them in an automation, without the card.
 - The moving card stands still if reduced motion is turned on.
+- A paused machine has a dashed ring, so its color isn't the only sign. With **Picture only**, a screen reader reads what the
+  machine is doing.
 
 **The guides** describe their pictures in words.
 

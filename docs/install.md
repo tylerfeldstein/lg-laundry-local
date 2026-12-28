@@ -3,7 +3,7 @@
 In this guide you'll connect an LG washer or dryer to Home Assistant. A small web app on your computer takes you through it
 in six steps. By the end, your machine shows up on a dashboard like this one:
 
-<img src="images/card.png" width="620" alt="Two cards in Home Assistant. The washer is washing and has 56 minutes left, and the dryer is drying and has 34 minutes left.">
+<img src="images/card.png" width="620" alt="Two cards in Home Assistant. The washer is washing and has 38 minutes left, and the dryer is drying and has 23 minutes left.">
 
 It takes about 15 minutes, plus a few more for each extra machine.
 

@@ -13,19 +13,27 @@ The card shows your washer or dryer in 3D, and it moves the way the machine does
 - Water runs in, rises, and is let out. Its color follows the temperature, and more soil means murkier water.
 - The dryer glows warm while drying and cool while cooling. A steam course fills the drum with steam.
 - The load follows the course: towels, jeans, bedding, or an empty drum for Tub Clean.
+- While the machine is paused, the drum is dark, and the light around the window breaks into short dashes. The bar turns gray.
 - The door opens on a door-open pause, and the light turns red with the code on the display on an error.
 
-To save power, the card only draws while you can see it and something moves. If you turned on reduced motion on your device, the
-picture stays still. A browser without WebGL 2 shows a simpler drawing.
+To save power, the card only draws while you can see it and something moves. It also stops while a dialog is open over it. If you
+turned on reduced motion on your device, the picture stays still. A browser without WebGL 2 shows a simpler drawing.
+
+<img src="images/card-door.png" width="620" alt="A washer and a dryer that are paused with their doors open. You see the hinges, the latches, the seals and the laundry in the drums.">
 
 Next to the picture, you see the status, the course and its settings, and the time that's left. Below the progress bar, there's
 room for the options that are on, and for a reminder when detergent or softener has to be refilled. If they don't all fit, you'll
 see one and a number such as **+3**.
 
-While a machine is off, its card shows how long the last cycle took. The cards keep the same height whatever the machines are
-doing, so nothing on your dashboard moves when a cycle starts:
+While a machine is off, its card shows when the last load ended and how long it took. The cards keep the same height whatever the
+machines are doing, so nothing on your dashboard moves when a cycle starts:
 
-<img src="images/card-off.png" width="620" alt="A washer that is washing, with 56 minutes left, next to a dryer that is off. Both cards have the same height.">
+<img src="images/card-off.png" width="620" alt="A washer that is washing, with 38 minutes left, next to a dryer that is off. Its last load ended yesterday at 6:42 PM and took 41 minutes. Both cards have the same height.">
+
+On an error, the card says in words what is wrong and what you can do first, next to the code from the display. The words come from
+LG's own manuals and support pages. Not every code is explained there. For the others, the card shows only the code.
+
+<img src="images/card-error.png" width="620" alt="A washer that can't drain. Its card says what to check, and shows the code OE. Next to it is a dryer that is paused, with a dark drum, a dashed light and a gray bar.">
 
 Select the card to open the status entity.
 
@@ -59,8 +67,15 @@ kind: washer          # washer or dryer: the drawing, and the default prefix and
 prefix: washer        # optional: the entity prefix (sensor.<prefix>_status); set it if you named the appliance differently
 name: Washer          # optional
 finish: black         # optional: black (black steel, the default) or white
+picture_only: true    # optional: only the machine, without the words and without a card around it
 preview: washing      # optional, for trying it out: show this state whatever the machine reports
 ```
+
+With `picture_only`, or **Picture only** in the card's settings, you can put the machine on a page of your own, for example in a
+picture of your laundry room. It has no background and is as wide as the place it gets. A screen reader reads what the machine is
+doing.
+
+<img src="images/card-picture-only.png" width="380" alt="A washer and a dryer side by side, only the machines, without words and without cards.">
 
 The card leaves out what your machine doesn't report. For a page with both machines, you can copy
 [dashboard.yaml](../examples/home-assistant/dashboard.yaml).
