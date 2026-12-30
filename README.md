@@ -1,6 +1,6 @@
 # LG Laundry (local) for Home Assistant
 
-<a href="https://tylerfeldstein.us/?tip=1" target="_blank" rel="noopener"><img src="https://img.shields.io/badge/Donate-Bitcoin%20%C2%B7%20Zcash%20%C2%B7%20Monero-f7931a?logo=bitcoin&amp;logoColor=white" alt="Donate with Bitcoin, Zcash or Monero"></a>
+<a href="https://tylerfeldstein.us/?tip=1" target="_blank" rel="noopener"><img src="https://img.shields.io/badge/Donate-Bitcoin%20%C2%B7%20Lightning%20%C2%B7%20Ethereum%20%C2%B7%20Zcash%20%C2%B7%20Monero-f7931a?logo=bitcoin&amp;logoColor=white" alt="Donate with Bitcoin, Lightning, Ethereum, Zcash or Monero"></a>
 <a href="https://buymeacoffee.com/tylerfeldstein" target="_blank" rel="noopener"><img src="https://img.shields.io/badge/Buy%20me%20a-coffee-ffdd00?logo=buymeacoffee&amp;logoColor=black" alt="Buy me a coffee"></a>
 [![Hire me](https://img.shields.io/badge/hire-me-0a7ea4)](https://tylerfeldstein.us)
 
@@ -164,6 +164,7 @@ It's free, and it stays that way. My bank account is open source too: anyone can
 Better yet, hire me. My washer has steady work; I'd like some too. I taught my washer and dryer to talk to Home Assistant without LG's cloud for fun, so imagine what I'd do for a salary: [tylerfeldstein.us](https://tylerfeldstein.us).
 
 <table>
+  <tbody>
   <tr>
     <td align="center" width="33%">
       <a href="https://tylerfeldstein.us/?tip=bitcoin"><picture>
@@ -171,8 +172,28 @@ Better yet, hire me. My washer has steady work; I'd like some too. I taught my w
         <img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/bitcoin.webp" width="130" alt="A gold Bitcoin that turns">
       </picture></a><br>
       <a href="https://tylerfeldstein.us/?tip=bitcoin"><img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/bitcoin-button.png" width="130" alt="Donate Bitcoin"></a><br>
-      <sub>My favorite</sub>
+      <sub>On-chain</sub>
     </td>
+    <td align="center" width="33%">
+      <a href="https://tylerfeldstein.us/?tip=lightning"><picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/lightning.png">
+        <img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/lightning.webp" width="130" alt="A violet and gold Lightning coin that turns">
+      </picture></a><br>
+      <a href="https://tylerfeldstein.us/?tip=lightning"><img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/lightning-button.png" width="130" alt="Donate Lightning"></a><br>
+      <sub>Instant</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://tylerfeldstein.us/?tip=ethereum"><picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/ethereum.png">
+        <img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/ethereum.webp" width="130" alt="A blue and silver Ethereum coin that turns">
+      </picture></a><br>
+      <a href="https://tylerfeldstein.us/?tip=ethereum"><img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/ethereum-button.png" width="130" alt="Donate Ethereum"></a><br>
+      <sub>On-chain</sub>
+    </td>
+  </tr>
+  </tbody>
+  <tbody>
+  <tr>
     <td align="center" width="33%">
       <a href="https://tylerfeldstein.us/?tip=zcash"><picture>
         <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/zcash.png">
@@ -189,13 +210,19 @@ Better yet, hire me. My washer has steady work; I'd like some too. I taught my w
       <a href="https://tylerfeldstein.us/?tip=monero"><img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/monero-button.png" width="130" alt="Donate Monero"></a><br>
       <sub>Private</sub>
     </td>
-  </tr>
-  <tr>
-    <td align="center" colspan="3">
-      Pick a coin to get its address and QR code. Rather use a card or PayPal?<br><br>
-      <a href="https://buymeacoffee.com/tylerfeldstein"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="38" alt="Buy me a coffee"></a>
+    <td align="center" width="33%">
+      <a href="https://buymeacoffee.com/tylerfeldstein"><picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/latte.png">
+        <img src="https://raw.githubusercontent.com/tylerfeldstein/tylerfeldstein/main/images/donate/latte.webp" width="130" alt="A latte in a double-walled glass that turns">
+      </picture></a><br>
+      <a href="https://buymeacoffee.com/tylerfeldstein"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="130" alt="Buy me a coffee"></a><br>
+      <sub>Card</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="3">Pick a coin to get its payment details and QR code.</td>
+  </tr>
+  </tbody>
 </table>
 
 ## Credits and license
